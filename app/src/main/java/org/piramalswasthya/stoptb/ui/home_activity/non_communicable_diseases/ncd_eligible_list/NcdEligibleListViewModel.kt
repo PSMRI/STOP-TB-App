@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.combineTransform
 import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
+import org.piramalswasthya.stoptb.helpers.benSearchRank
 import org.piramalswasthya.stoptb.helpers.filterBenList
 import org.piramalswasthya.stoptb.model.User
 import org.piramalswasthya.stoptb.repositories.RecordsRepo
@@ -49,7 +50,7 @@ class NcdEligibleListViewModel @Inject constructor(
             resources.getString(R.string.screened) -> list.filter { it.savedCbacRecords.isNotEmpty() && (it.ben.benId in filteredIds) }
             resources.getString(R.string.not_screened) -> list.filter { it.savedCbacRecords.isEmpty() && (it.ben.benId in filteredIds) }
             else -> list.filter { it.ben.benId in filteredIds }
-        }
+        }.sortedBy { item -> benSearchRank(item.ben, filterText) }
     }
 
     fun setSelectedCategory(cat: String) {

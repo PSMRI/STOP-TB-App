@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
+import org.piramalswasthya.stoptb.helpers.benSearchRank
 import org.piramalswasthya.stoptb.helpers.filterBenList
 import org.piramalswasthya.stoptb.model.User
 import org.piramalswasthya.stoptb.repositories.RecordsRepo
@@ -70,6 +71,7 @@ class NcdRefferedListViewModel @Inject constructor(
         // Set lookup: `any { }` per row was O(list x matches).
         val searchedBenIds = filterBenList(benList, searchText).mapTo(HashSet()) { ben -> ben.benId }
         domainList.filter { domain -> domain.ben.benId in searchedBenIds }
+            .sortedBy { domain -> benSearchRank(domain.ben, searchText) }
     }.flowOn(Dispatchers.Default)
     var selectedPosition = 0
 

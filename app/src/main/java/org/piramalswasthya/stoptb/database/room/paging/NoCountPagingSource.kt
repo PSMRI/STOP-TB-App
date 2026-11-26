@@ -28,7 +28,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 class NoCountPagingSource<T : Any>(
     private val db: RoomDatabase,
     tables: Array<String>,
-    private val loadRange: suspend (limit: Int, offset: Int) -> List<T>
+    private val loadRange: suspend (limit: Int, offset: Int) -> List<T>,
+    /** Whether [rows] (asked for [limit]) end the list; by default a short page does. */
+    private val isLastPage: (rows: List<T>, limit: Int) -> Boolean = { rows, limit -> rows.size < limit },
 ) : PagingSource<Int, T>() {
 
     private val observer = object : InvalidationTracker.Observer(tables) {
@@ -85,7 +87,7 @@ class NoCountPagingSource<T : Any>(
             LoadResult.Page(
                 data = rows,
                 prevKey = if (offset == 0) null else offset,
-                nextKey = if (rows.size < limit) null else offset + rows.size
+                nextKey = if (isLastPage(rows, limit)) null else offset + rows.size
             )
         } catch (error: Exception) {
             LoadResult.Error(error)

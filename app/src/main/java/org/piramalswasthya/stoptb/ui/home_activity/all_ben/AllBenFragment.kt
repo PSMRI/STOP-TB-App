@@ -565,9 +565,10 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         benAdapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
             override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
                 val rv = _binding?.rvAny ?: return
-                val lm = rv.layoutManager as? LinearLayoutManager
-                    ?: return
-                if (positionStart == 0 && lm.findFirstCompletelyVisibleItemPosition() <= 0) {
+                // Only while rows are shown and the list is at its top: a new registration then
+                // appears at the top. Rows filling an empty list (back from a details page) must
+                // not scroll, or the saved scroll position is lost.
+                if (positionStart == 0 && rv.childCount > 0 && !rv.canScrollVertically(-1)) {
                     rv.scrollToPosition(0)
                 }
             }
@@ -601,6 +602,22 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     // This fires whether the list has rows or is empty, so it is the trigger
                     // rather than first-content-drawn (which never happens on an empty list).
                     startRowDecorationCollectors()
+                }
+            }
+        }
+
+        // A new search starts at the top, where its closest matches are. Without this the list
+        // kept its scroll offset and could hide the first result. Reloads from sync keep the
+        // same generation, so they don't move the list; nor does coming back to the screen, which
+        // shows the cached result of the search already on screen.
+        var scrolledForGeneration = viewModel.searchGeneration.value
+        viewLifecycleOwner.lifecycleScope.launch {
+            // After the new rows are in the adapter; at refresh NotLoading the old rows can still be shown.
+            benAdapter.onPagesUpdatedFlow.collect {
+                if (submittedGeneration != scrolledForGeneration) {
+                    scrolledForGeneration = submittedGeneration
+                    val rv = _binding?.rvAny ?: return@collect
+                    rv.post { (rv.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0) }
                 }
             }
         }

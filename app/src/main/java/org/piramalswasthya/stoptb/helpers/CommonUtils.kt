@@ -24,8 +24,34 @@ import java.util.concurrent.TimeUnit
 fun filterBenList(list: List<BenBasicDomain>, text: String): List<BenBasicDomain> {
     if (text == "") return list
     val filterText = text.lowercase()
-    return list.filter { filterForBen(it, filterText) }
+    // sortedBy is stable: within a rank the list keeps its own order.
+    return list.filter { ben -> filterForBen(ben, filterText) }
+        .sortedBy { ben -> benSearchRank(ben, filterText) }
 }
+
+/**
+ * How closely a row matches the search text, for putting the closest matches first:
+ * 0 full name, ID or mobile equals it, 1 first name equals it, 2 name starts with it,
+ * 3 a word of the name starts with it, 4 name contains it, 5 matched on another field
+ * (family head, spouse, father, ...). Case-insensitive; blank text ranks everything 0.
+ */
+fun searchRank(text: String, firstName: String?, surname: String?, id: Long?, mobile: String?): Int {
+    val query = text.trim().lowercase()
+    if (query.isEmpty()) return 0
+    val first = firstName.orEmpty().trim().lowercase()
+    val fullName = listOfNotNull(firstName, surname).joinToString(" ").trim().lowercase()
+    return when {
+        fullName == query || id?.toString() == query || (mobile != null && mobile == query.replace(" ", "")) -> 0
+        first == query -> 1
+        fullName.startsWith(query) -> 2
+        " $fullName".contains(" $query") -> 3
+        fullName.contains(query) -> 4
+        else -> 5
+    }
+}
+
+fun benSearchRank(ben: BenBasicDomain, text: String): Int =
+    searchRank(text, ben.benName, ben.benSurname, ben.benId, ben.mobileNo)
 
 fun filterBenList(list: List<BenBasicDomain>, rchPresent: Boolean) =
     if (rchPresent) {
