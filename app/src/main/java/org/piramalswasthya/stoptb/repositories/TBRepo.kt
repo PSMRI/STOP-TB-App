@@ -1584,8 +1584,7 @@ class TBRepo @Inject constructor(
                             val jsonObj = JSONObject(responseString)
                             when (val responseStatusCode = jsonObj.getInt("statusCode")) {
                                 200 -> {
-                                    updateSyncStatusGeneralOpd(prepared)
-                                    successCount += prepared.size
+                                    successCount += updateSyncStatusGeneralOpd(prepared)
                                 }
 
                                 401, 5002 -> {
@@ -1618,7 +1617,7 @@ class TBRepo @Inject constructor(
                 }
             }
 
-            Timber.d("General OPD push complete: $successCount succeeded, $failCount failed out of ${opdList.size}")
+            Timber.d("General OPD push complete: $successCount locally synced, $failCount failed, ${opdList.size - successCount - failCount} remaining out of ${opdList.size}")
             return@withContext if (networkFailed) PUSH_NETWORK_ERROR else 1
         } }
     }
@@ -1965,18 +1964,27 @@ class TBRepo @Inject constructor(
         }
     }
 
-    private suspend fun updateSyncStatusGeneralOpd(opdList: List<Pair<GeneralOpdCache, GeneralOpdSaveRequest>>) {
-        database.withTransaction {
+    private suspend fun updateSyncStatusGeneralOpd(opdList: List<Pair<GeneralOpdCache, GeneralOpdSaveRequest>>): Int {
+        return database.withTransaction {
+            var markedSynced = 0
             opdList.forEach { (pushed, request) ->
                 val current = tbDao.getGeneralOpdById(pushed.id)
-                if (current != null && current == pushed) {
+                if (current != null && current.matchesPushedSnapshot(pushed)) {
                     val currentPayload = runCatching {
                         GeneralOpdSaveRequest.from(current, tbDao.getGeneralOpdPrescriptions(current.id),
                             request.beneficiaryRegID, request.providerServiceMapID, request.createdBy)
                     }.getOrNull()
-                    if (currentPayload == request) tbDao.updateGeneralOpd(current.copy(syncState = SyncState.SYNCED))
+                    if (currentPayload == request) {
+                        tbDao.updateGeneralOpd(current.copy(syncState = SyncState.SYNCED))
+                        markedSynced++
+                    } else {
+                        Timber.w("General OPD id=%s acknowledged but not marked synced: current prescription payload differs or is invalid", pushed.id)
+                    }
+                } else {
+                    Timber.w("General OPD id=%s acknowledged but not marked synced: local record changed or is missing", pushed.id)
                 }
             }
+            markedSynced
         }
     }
 
