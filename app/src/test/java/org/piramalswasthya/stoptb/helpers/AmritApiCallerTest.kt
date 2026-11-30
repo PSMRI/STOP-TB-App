@@ -204,6 +204,9 @@ class AmritApiCallerTest {
     fun `bodyStatusCode matches optInt behaviour`() {
         assertThat(AmritApiCaller.bodyStatusCode("""{"statusCode":5002}""")).isEqualTo(5002)
         assertThat(AmritApiCaller.bodyStatusCode("""{"statusCode":"5002"}""")).isEqualTo(5002)
+        assertThat(AmritApiCaller.bodyStatusCode("""{"statusCode":"5002.0"}""")).isEqualTo(5002)
+        assertThat(AmritApiCaller.bodyStatusCode("""{"statusCode":5002.0}""")).isEqualTo(5002)
+        assertThat(AmritApiCaller.bodyStatusCode("""{"statusCode":true}""")).isEqualTo(0)
         assertThat(AmritApiCaller.bodyStatusCode("""{"data":[]}""")).isEqualTo(0)
         assertThat(AmritApiCaller.bodyStatusCode("""{"statusCode":null}""")).isEqualTo(0)
         assertThat(AmritApiCaller.bodyStatusCode("not json")).isEqualTo(0)

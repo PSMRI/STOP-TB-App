@@ -130,7 +130,7 @@ class AmritApiCaller internal constructor(
         /** Same as JSONObject(body).optInt("statusCode"): 0 when missing or not a number. */
         internal fun bodyStatusCode(body: String): Int = try {
             JsonParser.parseString(body).asJsonObject.get("statusCode")
-                ?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+                ?.takeIf { it.isJsonPrimitive }?.asString?.toDoubleOrNull()?.toInt() ?: 0
         } catch (e: Exception) {
             0
         }
