@@ -83,20 +83,6 @@ interface AmritApiService {
     @POST("common-api/beneficiaryConsent/validateConsent")
     suspend fun validateOtp(@Body validateOtp: ValidateOtpRequest): Response<ResponseBody>
 
-    // Unused — CBAC pull not used in StopTB flow
-//    @POST("flw-api/cbac/getAll")
-//    suspend fun getCbacs(@Body userDetail: GetDataPaginatedRequest): Response<ResponseBody>
-
-    @POST("/hwc-api/NCD/getByUserCbacDetails")
-    suspend fun getCbacData(@Body getcbacRequest: GetCBACRequest): Response<ResponseBody>
-
-    // Unused — referral pull not needed in StopTB
-//    @POST("/hwc-api/common/getBenReferDetailsByCreatedBy")
-//    suspend fun getCbacReferData(@Body getcbacRequest: GetCBACRequest): Response<ResponseBody>
-
-    @POST("hwc-api/NCD/save/nurseData")
-    suspend fun postCbacs(@Body list: CbacRequest): Response<ResponseBody>
-
     @POST("hwc-api/NCD/save/referDetails")
     suspend fun postRefer(@Body list: ReferralRequest): Response<ResponseBody>
 

@@ -1,5 +1,4 @@
 package org.piramalswasthya.stoptb.repositories
-import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -9,8 +8,6 @@ import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.model.ReferalCache
 import org.piramalswasthya.stoptb.model.ReferralRequest
 import org.piramalswasthya.stoptb.network.AmritApiService
-import org.piramalswasthya.stoptb.network.GetCBACRequest
-import org.piramalswasthya.stoptb.network.NCDReferalDTO
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -56,33 +53,6 @@ class NcdReferalRepo@Inject constructor(
                 }
             }
         }
-
-    // Unused — getBenReferDetailsByCreatedBy API not needed in StopTB
-//    suspend fun pullAndPersistReferRecord(page: Int = 0): Int {
-//        val userName = preferenceDao.getLoggedInUser()?.userName!!
-//        val cbacRequest = GetCBACRequest(userName)
-//        val response = tmcNetworkApiService.getCbacReferData(cbacRequest)
-//        val body = response.body()?.string()?.let { JSONObject(it) }
-//        body?.getInt("statusCode")?.takeIf { it == 5002 }?.let {
-//            val user = preferenceDao.getLoggedInUser()!!
-//            userRepo.refreshTokenTmc(user.userName, user.password)
-//            pullAndPersistReferRecord(page)
-//        }
-//        val dataArray = body?.optJSONArray("data")
-//        if (dataArray != null && dataArray.length() > 0) {
-//            val gson = Gson()
-//            val cbacEntities = mutableListOf<ReferalCache>()
-//            for (i in 0 until dataArray.length()) {
-//                val item = dataArray.getJSONObject(i)
-//                val dto = gson.fromJson(item.toString(), NCDReferalDTO::class.java)
-//                cbacEntities.add(dto.toCache())
-//            }
-//            referalDao.insertAll(cbacEntities)
-//        }
-//        return 0
-//    }
-
-
 
     private suspend fun updateSyncStatusRefer(refer: ReferalCache) {
         refer.syncState = SyncState.SYNCED
