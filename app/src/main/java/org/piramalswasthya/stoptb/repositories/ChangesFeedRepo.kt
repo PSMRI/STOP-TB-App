@@ -105,13 +105,11 @@ class ChangesFeedRepo @Inject constructor(
 
     private suspend fun pullPages(): Outcome {
         val user = preferenceDao.getLoggedInUser() ?: throw IllegalStateException("No user logged in")
-        // Every village assigned to the user, so the tablet holds all of them and works offline in
-        // any; the selected village is only a view filter. The selected village is always included,
-        // in case the user record carries no village list.
+        // Pull only the village selected on this tablet. The token scope includes this ID, so
+        // changing villages starts a fresh snapshot instead of reusing the previous village's token.
         val selectedVillage = preferenceDao.getLocationRecord()?.village?.id
-        val villages = (user.villages.map { it.id } + listOfNotNull(selectedVillage))
-            .filter { it > 0 }.distinct().sorted()
-        if (villages.isEmpty()) throw IllegalStateException("No village assigned or selected")
+            ?.takeIf { it > 0 } ?: throw IllegalStateException("No village selected")
+        val villages = listOf(selectedVillage)
         val scope = "${user.serviceMapId}|${villages.joinToString(",")}|${APPLIED_TYPES.joinToString(",")}"
 
         var token = preferenceDao.getChangesFeedToken(scope)
