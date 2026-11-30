@@ -97,9 +97,6 @@ data class NikshayUpdateData(
     val recordsUpdated: Int
 )
 
-@JsonClass(generateAdapter = true)
-data class GetCBACRequest(val createdBy: String)
-
 data class ValidateOtpRequest(val otp: Int, val mobNo: String)
 data class sendOtpRequest(val mobNo: String)
 

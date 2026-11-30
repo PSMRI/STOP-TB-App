@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.flowOn
 import org.piramalswasthya.stoptb.utils.throttleLatest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
+import org.piramalswasthya.stoptb.helpers.AmritApiCaller
+import org.piramalswasthya.stoptb.helpers.AmritCallResult
 import org.piramalswasthya.stoptb.helpers.SyncDailyStore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,7 +44,7 @@ class VitalRepo @Inject constructor(
     private val vitalDao: VitalDao,
     private val benDao: BenDao,
     private val preferenceDao: PreferenceDao,
-    private val userRepo: UserRepo,
+    private val amritApiCaller: AmritApiCaller,
     private val tmcNetworkApiService: AmritApiService,
     private val database: InAppDb,
     @org.piramalswasthya.stoptb.di.ApplicationScope private val appScope: kotlinx.coroutines.CoroutineScope
@@ -288,64 +290,36 @@ class VitalRepo @Inject constructor(
     private suspend fun pushVitalChunk(
         records: List<Pair<VitalCache, Long>>,
         user: org.piramalswasthya.stoptb.model.User,
-        retriedAfterRefresh: Boolean = false
     ): Boolean {
+        val benIds = records.map { (vital, _) -> vital.benId }
         return try {
-            val response = tmcNetworkApiService.saveGeneralExamination(
-                records.map { (vital, benRegId) -> GeneralExaminationSaveRequest.from(vital.copy(benRegId = benRegId), user) }
-            )
-
-            val responseBody = response.body()?.string()
-            SyncDailyStore.response("GENERAL_EXAMINATION", records.map { (vital, _) -> vital.benId }, response.code(), responseBody)
-
-            if (!response.isSuccessful || responseBody.isNullOrBlank()) {
-                return false
-            }
-
-            val statusCode = JSONObject(responseBody).optInt("statusCode", 0)
-
-            when (statusCode) {
-                200 -> true
-
-                401, 5002 -> {
-                    if (!retriedAfterRefresh && userRepo.refreshTokenTmc(user.userName, user.password)) {
-                        pushVitalChunk(records, user, retriedAfterRefresh = true)
-                    } else {
-                        false
+            // An expired login (401/5002) is refreshed and retried once inside AmritApiCaller.
+            val result = amritApiCaller.call(
+                request = {
+                    tmcNetworkApiService.saveGeneralExamination(
+                        records.map { (vital, benRegId) -> GeneralExaminationSaveRequest.from(vital.copy(benRegId = benRegId), user) }
+                    )
+                },
+                readBody = { response ->
+                    response.body()?.string().also { body ->
+                        SyncDailyStore.response("GENERAL_EXAMINATION", benIds, response.code(), body)
                     }
+                },
+            )
+            when (result) {
+                is AmritCallResult.Success -> result.statusCode == 200
+                is AmritCallResult.HttpError -> {
+                    SyncDailyStore.response("GENERAL_EXAMINATION", benIds, result.httpCode, null)
+                    false
                 }
-
-                else -> false
+                is AmritCallResult.EmptyBody, is AmritCallResult.AuthFailed -> false
             }
-
         } catch (e: IOException) {
-            SyncDailyStore.record("GENERAL_EXAMINATION", records.map { (vital, _) -> vital.benId }, "PUSH", "FAILURE", "NETWORK_${e.javaClass.simpleName}")
+            SyncDailyStore.record("GENERAL_EXAMINATION", benIds, "PUSH", "FAILURE", "NETWORK_${e.javaClass.simpleName}")
             throw e
         } catch (e: Exception) {
-            if (!retriedAfterRefresh && shouldRetryWithRefresh(e, user.userName, user.password)) {
-                pushVitalChunk(records, user, retriedAfterRefresh = true)
-            } else {
-                Timber.e(e, "Vital sync failed for benIds=%s", records.map { (vital, _) -> vital.benId })
-                SyncDailyStore.record("GENERAL_EXAMINATION", records.map { (vital, _) -> vital.benId }, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
-                false
-            }
-        }
-    }
-
-    private suspend fun shouldRetryWithRefresh(
-        error: Exception,
-        userName: String,
-        password: String
-    ): Boolean {
-        val message = error.message.orEmpty()
-
-        return if (
-            message.contains("401") ||
-            message.contains("5002") ||
-            message.contains("Invalid login key", ignoreCase = true)
-        ) {
-            userRepo.refreshTokenTmc(userName, password)
-        } else {
+            Timber.e(e, "Vital sync failed for benIds=%s", benIds)
+            SyncDailyStore.record("GENERAL_EXAMINATION", benIds, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
             false
         }
     }
