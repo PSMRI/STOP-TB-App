@@ -516,14 +516,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
         )
 
-        // TEMPORARY PERF INSTRUMENTATION
         binding.rvAny.adapter = benAdapter
-        // Fires on the first frame that actually has rows laid out - this is the moment the
-        // user sees content, so it closes the trace.
-        //
-        // This runs on every frame and can still fire after the view is gone, so it holds the
-        // RecyclerView directly and never touches `binding` (which is `_binding!!` and would
-        // throw once the view is destroyed).
         val tracedRecyclerView = binding.rvAny
         tracedRecyclerView.viewTreeObserver.addOnPreDrawListener(
             object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -797,16 +790,6 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 }
             }
         }
-
-        // Opening this list used to kick off three result-poll runs (all three helpers enqueue
-        // the same unique DiagnosticResultPollWorker with REPLACE, so it was one worker started
-        // three times). That worker writes TB_DIAGNOSTICS and TB_SUSPECTED per beneficiary, both
-        // of which back BEN_BASIC_CACHE — so the screen was invalidating the very query it was
-        // waiting on, roughly every 400ms, and the Paging refresh could never settle.
-        //
-        // Polling still starts from every path that actually needs it: the worker reschedules
-        // itself every 60s while an order is in progress, and it is triggered on order
-        // creation/retry, on a completed result, and on camp-hub reconnect.
         binding.ibSearch.visibility = View.VISIBLE
         binding.ibSearch.setOnClickListener { sttContract.launch(Unit) }
 

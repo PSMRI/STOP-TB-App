@@ -98,13 +98,7 @@ class AllBenViewModel @Inject constructor(
     }
 
     private companion object {
-        /** Device-integration config re-checks at most this often. */
         const val deviceIntegrationRefreshIntervalMs = 5 * 60_000L
-
-        /**
-         * Held on the companion, not the instance: a fresh ViewModel is built on every entry
-         * to this screen, so an instance field would never actually suppress anything.
-         */
         var lastDeviceIntegrationRefreshAt = 0L
     }
 
@@ -133,11 +127,6 @@ class AllBenViewModel @Inject constructor(
     val searchGeneration: StateFlow<Int> = _searchGeneration.asStateFlow()
 
     init {
-        // Device-integration state only changes when the camp hub's hardware is reconnected,
-        // but each refresh is two sequential vendor/health calls that measured a consistent
-        // ~5.1s each - ten seconds of network on every single entry to this screen. The
-        // result lives in preferences and is read synchronously, so a stale value costs
-        // nothing until the next refresh.
         val now = SystemClock.elapsedRealtime()
         if (now - lastDeviceIntegrationRefreshAt > deviceIntegrationRefreshIntervalMs) {
             lastDeviceIntegrationRefreshAt = now
