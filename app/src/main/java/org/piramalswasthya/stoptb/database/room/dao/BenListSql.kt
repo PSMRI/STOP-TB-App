@@ -94,6 +94,16 @@ object BenListSql {
         " WHERE villageId IN (:villageIds) AND isDeactivate = 0 AND isDeath = 0"
     private const val BY_REGISTRATION = " ORDER BY s.genKey DESC, s.beneficiaryId DESC"
 
+    /**
+     * The same rows and order as the referral lists below, starting from the search matches
+     * instead of walking the list's TB_BEN_SUMMARY index: a narrow search over a long list
+     * otherwise reads the whole list to find a few rows (seconds at 1M). Used only when the
+     * search index has few matches (RecordsRepo.searchBenPagedSource).
+     */
+    private const val FROM_MATCHES = "SELECT BEN_BASIC_CACHE.* FROM BEN_BASIC_CACHE" +
+        " JOIN TB_BEN_SUMMARY s ON s.beneficiaryId = BEN_BASIC_CACHE.benId" +
+        " WHERE villageId IN (:villageIds) AND isDeactivate = 0 AND isDeath = 0"
+
     const val HWC_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_hwc" + FROM_SUMMARY_TAIL + " AND s.hwc = 1" +
         FILTERS + BY_REGISTRATION + PAGE
 
@@ -107,12 +117,23 @@ object BenListSql {
         " OR s.caElig = 1)))" +
         FILTERS + BY_REGISTRATION + PAGE
 
-    /** Failed / manual entry first (oldest visit first), then in flight, no order, completed, closed. */
-    const val XRAY_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_xray" + FROM_SUMMARY_TAIL +
-        " AND s.xrayList = 1 AND s.pregVitals = 0 AND reproductiveStatusId != 1" +
-        FILTERS + " ORDER BY s.xrayTier ASC, s.xrayKey DESC, s.beneficiaryId DESC" + PAGE
+    private const val XRAY_WHERE = " AND s.xrayList = 1 AND s.pregVitals = 0 AND reproductiveStatusId != 1"
+    private const val XRAY_ORDER = " ORDER BY s.xrayTier ASC, s.xrayKey DESC, s.beneficiaryId DESC"
+    private const val TRUENAT_WHERE =
+        " AND (s.tnOther = 1 OR ((reproductiveStatusId = 1 OR s.pregVitals = 1) AND s.hasScreening = 1))"
+    private const val TRUENAT_ORDER = " ORDER BY s.tnTier ASC, s.tnKey DESC, s.beneficiaryId DESC"
 
-    const val TRUENAT_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_tn" + FROM_SUMMARY_TAIL +
-        " AND (s.tnOther = 1 OR ((reproductiveStatusId = 1 OR s.pregVitals = 1) AND s.hasScreening = 1))" +
-        FILTERS + " ORDER BY s.tnTier ASC, s.tnKey DESC, s.beneficiaryId DESC" + PAGE
+    /** Failed / manual entry first (oldest visit first), then in flight, no order, completed, closed. */
+    const val XRAY_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_xray" + FROM_SUMMARY_TAIL + XRAY_WHERE + FILTERS + XRAY_ORDER + PAGE
+
+    const val TRUENAT_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_tn" + FROM_SUMMARY_TAIL + TRUENAT_WHERE + FILTERS + TRUENAT_ORDER + PAGE
+
+    const val HWC_MATCHES_PAGE = FROM_MATCHES + " AND s.hwc = 1" + FILTERS + BY_REGISTRATION + PAGE
+    const val LIQUID_CULTURE_MATCHES_PAGE = FROM_MATCHES + " AND s.lc = 1" + FILTERS + BY_REGISTRATION + PAGE
+    const val XRAY_MATCHES_PAGE = FROM_MATCHES + XRAY_WHERE + FILTERS + XRAY_ORDER + PAGE
+    const val TRUENAT_MATCHES_PAGE = FROM_MATCHES + TRUENAT_WHERE + FILTERS + TRUENAT_ORDER + PAGE
+
+    /** How many beneficiaries the search index matches, counting no further than :cap. */
+    const val SEARCH_MATCH_COUNT =
+        "SELECT COUNT(*) FROM (SELECT rowid FROM BEN_SEARCH_FTS WHERE BEN_SEARCH_FTS MATCH :ftsQuery LIMIT :cap)"
 }

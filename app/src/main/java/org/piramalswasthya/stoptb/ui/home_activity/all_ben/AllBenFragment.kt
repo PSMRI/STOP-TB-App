@@ -516,14 +516,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
         )
 
-        // TEMPORARY PERF INSTRUMENTATION
         binding.rvAny.adapter = benAdapter
-        // Fires on the first frame that actually has rows laid out - this is the moment the
-        // user sees content, so it closes the trace.
-        //
-        // This runs on every frame and can still fire after the view is gone, so it holds the
-        // RecyclerView directly and never touches `binding` (which is `_binding!!` and would
-        // throw once the view is destroyed).
         val tracedRecyclerView = binding.rvAny
         tracedRecyclerView.viewTreeObserver.addOnPreDrawListener(
             object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -565,9 +558,10 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         benAdapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
             override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
                 val rv = _binding?.rvAny ?: return
-                val lm = rv.layoutManager as? LinearLayoutManager
-                    ?: return
-                if (positionStart == 0 && lm.findFirstCompletelyVisibleItemPosition() <= 0) {
+                // Only while rows are shown and the list is at its top: a new registration then
+                // appears at the top. Rows filling an empty list (back from a details page) must
+                // not scroll, or the saved scroll position is lost.
+                if (positionStart == 0 && rv.childCount > 0 && !rv.canScrollVertically(-1)) {
                     rv.scrollToPosition(0)
                 }
             }
@@ -601,6 +595,22 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     // This fires whether the list has rows or is empty, so it is the trigger
                     // rather than first-content-drawn (which never happens on an empty list).
                     startRowDecorationCollectors()
+                }
+            }
+        }
+
+        // A new search starts at the top, where its closest matches are. Without this the list
+        // kept its scroll offset and could hide the first result. Reloads from sync keep the
+        // same generation, so they don't move the list; nor does coming back to the screen, which
+        // shows the cached result of the search already on screen.
+        var scrolledForGeneration = viewModel.searchGeneration.value
+        viewLifecycleOwner.lifecycleScope.launch {
+            // After the new rows are in the adapter; at refresh NotLoading the old rows can still be shown.
+            benAdapter.onPagesUpdatedFlow.collect {
+                if (submittedGeneration != scrolledForGeneration) {
+                    scrolledForGeneration = submittedGeneration
+                    val rv = _binding?.rvAny ?: return@collect
+                    rv.post { (rv.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0) }
                 }
             }
         }
@@ -780,16 +790,6 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 }
             }
         }
-
-        // Opening this list used to kick off three result-poll runs (all three helpers enqueue
-        // the same unique DiagnosticResultPollWorker with REPLACE, so it was one worker started
-        // three times). That worker writes TB_DIAGNOSTICS and TB_SUSPECTED per beneficiary, both
-        // of which back BEN_BASIC_CACHE — so the screen was invalidating the very query it was
-        // waiting on, roughly every 400ms, and the Paging refresh could never settle.
-        //
-        // Polling still starts from every path that actually needs it: the worker reschedules
-        // itself every 60s while an order is in progress, and it is triggered on order
-        // creation/retry, on a completed result, and on camp-hub reconnect.
         binding.ibSearch.visibility = View.VISIBLE
         binding.ibSearch.setOnClickListener { sttContract.launch(Unit) }
 

@@ -55,6 +55,22 @@ interface BenSearchQueries {
     @Query(BenListSql.LIQUID_CULTURE_PAGE)
     suspend fun liquidCultureReferralPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
 
+    // Sources 5-8 for a narrow search: same rows and order, read from the search matches.
+    @Query(BenListSql.HWC_MATCHES_PAGE)
+    suspend fun hwcReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+
+    @Query(BenListSql.XRAY_MATCHES_PAGE)
+    suspend fun xrayReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+
+    @Query(BenListSql.TRUENAT_MATCHES_PAGE)
+    suspend fun trueNatReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+
+    @Query(BenListSql.LIQUID_CULTURE_MATCHES_PAGE)
+    suspend fun liquidCultureReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+
+    @Query(BenListSql.SEARCH_MATCH_COUNT)
+    suspend fun countSearchMatches(ftsQuery: String, cap: Int): Int
+
     /** Source 9: TPT (household contacts of a confirmed case). */
     @Query(BenListSql.FROM_VILLAGES + BenListSql.TPT + BenListSql.FILTERS + BenListSql.DEFAULT_ORDER + BenListSql.PAGE)
     suspend fun tptPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>

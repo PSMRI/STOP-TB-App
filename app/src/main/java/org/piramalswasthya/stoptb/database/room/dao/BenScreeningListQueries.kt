@@ -129,6 +129,35 @@ interface BenScreeningListQueries {
     """)
     suspend fun getUnscreenedPage(selectedVillage: Int, query: String, limit: Int, offset: Int): List<BenBasicCache>
 
+    /** A narrow search, first part: the members the search index matches (see BenTbListQueries.INDEX_MATCHES). */
+    @Query("""
+        SELECT * FROM BEN_BASIC_CACHE b
+        WHERE b.villageId = :selectedVillage AND b.isDeactivate = 0 AND b.screeningStatus = 'UNSCREENED'
+        AND NOT EXISTS (SELECT 1 FROM TB_SCREENING s WHERE s.benId = b.benId)
+        AND b.benId IN (SELECT rowid FROM BEN_SEARCH_FTS WHERE BEN_SEARCH_FTS MATCH :ftsQuery)
+        AND (CAST(b.benId AS TEXT) LIKE '%' || :query || '%'
+            OR (IFNULL(b.benName, '') || ' ' || IFNULL(b.benSurname, '')) LIKE '%' || :query || '%'
+            OR CAST(b.mobileNo AS TEXT) LIKE '%' || :query || '%')
+        ORDER BY b.updatedDate DESC, b.benId DESC
+        LIMIT :limit
+    """)
+    suspend fun getUnscreenedIndexMatches(selectedVillage: Int, ftsQuery: String, query: String, limit: Int): List<BenBasicCache>
+
+    /** A narrow search, second part: [getUnscreenedPage] without the rows already shown. */
+    @Query("""
+        SELECT * FROM BEN_BASIC_CACHE b
+        WHERE b.villageId = :selectedVillage AND b.isDeactivate = 0 AND b.screeningStatus = 'UNSCREENED'
+        AND NOT EXISTS (SELECT 1 FROM TB_SCREENING s WHERE s.benId = b.benId)
+        AND b.benId NOT IN (:shownIds)
+        AND (:query = ''
+            OR CAST(b.benId AS TEXT) LIKE '%' || :query || '%'
+            OR (IFNULL(b.benName, '') || ' ' || IFNULL(b.benSurname, '')) LIKE '%' || :query || '%'
+            OR CAST(b.mobileNo AS TEXT) LIKE '%' || :query || '%')
+        ORDER BY b.updatedDate DESC, b.benId DESC
+        LIMIT :limit OFFSET :offset
+    """)
+    suspend fun getUnscreenedPageExcept(selectedVillage: Int, query: String, shownIds: List<Long>, limit: Int, offset: Int): List<BenBasicCache>
+
     /** Count for the same rows as [getUnscreenedPaged] with no search. */
     @Query("""
         SELECT COUNT(*) FROM BEN_BASIC_CACHE b

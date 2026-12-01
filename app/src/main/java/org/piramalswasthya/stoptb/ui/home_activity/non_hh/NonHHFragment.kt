@@ -16,6 +16,7 @@ import androidx.navigation.fragment.findNavController
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.ui.loadedIds
@@ -203,9 +204,10 @@ class NonHHFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
         // Only jump back to the top when the user changed what they are looking at. A
         // background sync re-emits this list repeatedly, and scrolling to 0 on every emission
-        // yanked the list out from under the user.
+        // yanked the list out from under the user. drop(1): the current query is replayed to a
+        // new view (back from a details page), and that is not a change, so the list keeps its place.
         viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.searchQuery.collectLatest {
+            viewModel.searchQuery.drop(1).collectLatest {
                 benAdapter.loadStateFlow
                     .first { loadStates -> loadStates.refresh is LoadState.NotLoading }
                 if (_binding != null && benAdapter.itemCount > 0) {
