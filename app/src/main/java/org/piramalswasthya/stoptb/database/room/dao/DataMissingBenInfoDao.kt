@@ -127,9 +127,11 @@ interface DataMissingBenInfoDao {
 
         ORDER BY CASE
             WHEN TRIM(:searchQuery) = '' THEN 0
-            WHEN LOWER(TRIM(IFNULL(b.firstName, ''))) = LOWER(TRIM(:searchQuery)) THEN 0
-            WHEN INSTR(LOWER(TRIM(IFNULL(b.firstName, ''))), LOWER(TRIM(:searchQuery))) = 1 THEN 1
-            ELSE 2
+            WHEN LOWER(TRIM(IFNULL(b.firstName, '') || ' ' || IFNULL(b.lastName, ''))) = LOWER(TRIM(:searchQuery)) THEN 0
+            WHEN LOWER(TRIM(IFNULL(b.firstName, ''))) = LOWER(TRIM(:searchQuery)) THEN 1
+            WHEN INSTR(LOWER(TRIM(IFNULL(b.firstName, '') || ' ' || IFNULL(b.lastName, ''))), LOWER(TRIM(:searchQuery))) = 1 THEN 2
+            WHEN INSTR(' ' || LOWER(TRIM(IFNULL(b.firstName, '') || ' ' || IFNULL(b.lastName, ''))), ' ' || LOWER(TRIM(:searchQuery))) > 0 THEN 3
+            ELSE 4
         END,
         b.updatedDate DESC
         """

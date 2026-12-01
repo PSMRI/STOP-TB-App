@@ -364,9 +364,10 @@ class RecordsRepo @Inject constructor(
      */
     private fun <T : Any> noCountSource(
         vararg tables: String,
-        isLastPage: (rows: List<T>, limit: Int) -> Boolean = { rows, limit -> rows.size < limit },
+        isLastPage: (rows: List<T>, limit: Int, offset: Int) -> Boolean = { rows, limit, _ -> rows.size < limit },
+        loadBefore: (suspend (limit: Int, offset: Int) -> List<T>)? = null,
         loadRange: suspend (limit: Int, offset: Int) -> List<T>,
-    ): NoCountPagingSource<T> = NoCountPagingSource(database, arrayOf(*tables), loadRange, isLastPage)
+    ): NoCountPagingSource<T> = NoCountPagingSource(database, arrayOf(*tables), isLastPage, loadBefore, loadRange)
 
     /** A searched list with the closest matches first; see [RankedSearchPages]. */
     private fun <T : Any> rankedSearchSource(
@@ -380,7 +381,7 @@ class RecordsRepo @Inject constructor(
     ): NoCountPagingSource<T> {
         if (query.isBlank()) return noCountSource(*tables, loadRange = loadRange)
         val pages = RankedSearchPages(SEARCH_RANK_CAP, rankOf, smallMatchSet, rest, idOf, loadRange)
-        return noCountSource(*tables, isLastPage = pages::isLastPage) { limit, offset -> pages.load(limit, offset) }
+        return noCountSource(*tables, isLastPage = pages::isLastPage, loadBefore = pages::loadBefore) { limit, offset -> pages.load(limit, offset) }
     }
 
     /**

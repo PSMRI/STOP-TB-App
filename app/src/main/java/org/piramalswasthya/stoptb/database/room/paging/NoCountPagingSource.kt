@@ -28,9 +28,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 class NoCountPagingSource<T : Any>(
     private val db: RoomDatabase,
     tables: Array<String>,
+    /** Whether [rows] (asked for [limit] at [offset]) end the list; by default a short page does. */
+    private val isLastPage: (rows: List<T>, limit: Int, offset: Int) -> Boolean = { rows, limit, _ -> rows.size < limit },
+    /** Reads the rows before already-loaded data (scrolling up); [loadRange] when null. */
+    private val loadBefore: (suspend (limit: Int, offset: Int) -> List<T>)? = null,
     private val loadRange: suspend (limit: Int, offset: Int) -> List<T>,
-    /** Whether [rows] (asked for [limit]) end the list; by default a short page does. */
-    private val isLastPage: (rows: List<T>, limit: Int) -> Boolean = { rows, limit -> rows.size < limit },
 ) : PagingSource<Int, T>() {
 
     private val observer = object : InvalidationTracker.Observer(tables) {
@@ -82,12 +84,12 @@ class NoCountPagingSource<T : Any>(
                 }
             }
             if (limit <= 0) return LoadResult.Page(emptyList(), prevKey = null, nextKey = null)
-            val rows = loadRange(limit, offset)
+            val rows = if (params is LoadParams.Prepend && loadBefore != null) loadBefore.invoke(limit, offset) else loadRange(limit, offset)
             if (invalid) return LoadResult.Invalid()
             LoadResult.Page(
                 data = rows,
                 prevKey = if (offset == 0) null else offset,
-                nextKey = if (isLastPage(rows, limit)) null else offset + rows.size
+                nextKey = if (isLastPage(rows, limit, offset)) null else offset + rows.size
             )
         } catch (error: Exception) {
             LoadResult.Error(error)

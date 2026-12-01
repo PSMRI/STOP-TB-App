@@ -1,6 +1,9 @@
 package org.piramalswasthya.stoptb.database.room.paging
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -87,12 +90,53 @@ class RankedSearchPagesTest {
         // The narrow rows alone first (a short page that is not the end), then the rest after them.
         val first = pages.load(limit = 3, offset = 0)
         assertEquals(listOf(3, 7), first)
-        assertEquals(false, pages.isLastPage(first, 3))
+        assertEquals(false, pages.isLastPage(first, 3, 0))
         assertEquals(listOf(8, 6, 5), pages.load(limit = 3, offset = 2))
         val last = pages.load(limit = 3, offset = 5)
         assertEquals(listOf(4, 2, 1), last)
         assertEquals(emptyList<Int>(), pages.load(limit = 3, offset = 8))
-        assertEquals(true, pages.isLastPage(emptyList(), 3))
+        assertEquals(true, pages.isLastPage(emptyList(), 3, 8))
         assertEquals(listOf(Triple(listOf(7L, 3L), 3, 0), Triple(listOf(7L, 3L), 3, 3), Triple(listOf(7L, 3L), 3, 6)), restCalls)
+    }
+
+    /** Index matches 7 and 3 first, then the list's own search order without them. [hold] pauses reads of the rest. */
+    private fun twoPart(hold: CompletableDeferred<Unit>? = null): RankedSearchPages<Int> {
+        val all = listOf(8, 7, 6, 5, 4, 3, 2, 1)
+        return RankedSearchPages(
+            cap = 10, rankOf = { row: Int -> row }, smallMatchSet = { listOf(7, 3) },
+            rest = { shown, limit, offset ->
+                hold?.await()
+                all.filter { it.toLong() !in shown }.drop(offset).take(limit)
+            },
+            idOf = { row -> row.toLong() },
+            loadRange = { _, _ -> error("not read") },
+        )
+    }
+
+    @Test
+    fun scrollingUpFromTheRestGetsTheWholeWindowAcrossBothParts() = runBlocking {
+        // A reload started at offset 4 (rest rows); scrolling up asks for offsets 0-3.
+        val pages = twoPart()
+        assertEquals(listOf(5, 4), pages.load(limit = 2, offset = 4))
+        assertEquals(listOf(3, 7, 8, 6), pages.loadBefore(limit = 4, offset = 0))
+        // Going forward, the priority rows still come alone.
+        assertEquals(listOf(3, 7), pages.load(limit = 4, offset = 0))
+    }
+
+    @Test
+    fun aPriorityPageLoadedMeanwhileDoesNotKeepTheLastPageOpen() = runBlocking {
+        val hold = CompletableDeferred<Unit>()
+        val pages = twoPart(hold)
+        assertEquals(listOf(3, 7), pages.load(limit = 3, offset = 0))
+        // The final (empty) page of the rest is mid-read while a page of priority rows loads.
+        val append = async { pages.load(limit = 3, offset = 8) }
+        yield()
+        assertEquals(false, append.isCompleted)
+        assertEquals(listOf(3, 7), pages.load(limit = 2, offset = 0))
+        hold.complete(Unit)
+        val last = append.await()
+        assertEquals(emptyList<Int>(), last)
+        assertEquals(true, pages.isLastPage(last, 3, 8))
+        assertEquals(false, pages.isLastPage(listOf(3, 7), 3, 0))
     }
 }

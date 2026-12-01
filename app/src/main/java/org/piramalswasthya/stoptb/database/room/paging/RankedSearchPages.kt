@@ -23,12 +23,25 @@ class RankedSearchPages<T>(
     private var allMatches = false //	Did we fetch all search results, or just the first chunk?
     private var broad = false //	Is the search too broad to rank efficiently?
     private var shownIds: List<Long> = emptyList() //	IDs of beneficiaries already shown in the priority batch
-    private var lastFromHead = false //	Was the last page returned from the priority batch?
 
-    /** For the pager, about the page [load] just returned: a short page of narrow rows is not the end. */
-    fun isLastPage(rows: List<T>, limit: Int): Boolean = !lastFromHead && rows.size < limit
+    /**
+     * For the pager, about the page loaded at [offset]: a short page of priority rows is not the end.
+     * Decided from the offset, not from state another load could change at the same time.
+     */
+    fun isLastPage(rows: List<T>, limit: Int, offset: Int): Boolean {
+        val fromHead = isTwoPart() && offset < (head?.size ?: 0)
+        return !fromHead && rows.size < limit
+    }
 
-    suspend fun load(limit: Int, offset: Int): List<T> {
+    /** A page going forward. A page of priority rows comes alone, so a slow [rest] never holds it back. */
+    suspend fun load(limit: Int, offset: Int): List<T> = read(limit, offset, wholeWindow = false)
+
+    /** A page before already-loaded rows (scrolling up): every row in the window, across both parts. */
+    suspend fun loadBefore(limit: Int, offset: Int): List<T> = read(limit, offset, wholeWindow = true)
+
+    private fun isTwoPart() = rest != null && smallMatchSet != null && !broad
+
+    private suspend fun read(limit: Int, offset: Int, wholeWindow: Boolean): List<T> {
         if (broad) return loadRange(limit, offset)
         if (head == null && smallMatchSet != null) {
             val small = smallMatchSet.invoke()
@@ -41,9 +54,12 @@ class RankedSearchPages<T>(
             shownIds = if (rest != null) small.map(idOf) else emptyList()
         }
         val rows = head ?: firstRows().also { head = it }
-        if (rest != null && smallMatchSet != null) {
-            lastFromHead = offset < rows.size
-            return if (lastFromHead) rows.drop(offset).take(limit) else rest.invoke(shownIds, limit, offset - rows.size)
+        val remaining = rest
+        if (remaining != null && isTwoPart()) {
+            if (offset >= rows.size) return remaining.invoke(shownIds, limit, offset - rows.size)
+            val fromHead = rows.drop(offset).take(limit)
+            val missing = limit - fromHead.size
+            return if (wholeWindow && missing > 0) fromHead + remaining.invoke(shownIds, missing, 0) else fromHead
         }
         return when {
             allMatches -> rows.drop(offset).take(limit)
