@@ -139,4 +139,75 @@ class RankedSearchPagesTest {
         assertEquals(true, pages.isLastPage(last, 3, 8))
         assertEquals(false, pages.isLastPage(listOf(3, 7), 3, 0))
     }
+
+    /** A broad list 1..50 in its own order; exact matches 30 and 7, shown first, ranked by value. */
+    private fun broadWithExact(exact: List<Int>?, listCalls: MutableList<Pair<Int, Int>>, restCalls: MutableList<Triple<List<Long>, Int, Int>>) =
+        RankedSearchPages(
+            cap = 10, rankOf = { row: Int -> row },
+            idOf = { row -> row.toLong() },
+            exactFirst = RankedSearchPages.ExactFirst(
+                matches = { exact },
+                rest = { shown, limit, offset ->
+                    restCalls += Triple(shown, limit, offset)
+                    (1..50).filter { it.toLong() !in shown }.drop(offset).take(limit)
+                },
+            ),
+            loadRange = { limit, offset ->
+                listCalls += limit to offset
+                (1..50).drop(offset).take(limit)
+            },
+        )
+
+    @Test
+    fun broadSearchShowsExactMatchesFirstThenTheListWithoutThem() = runBlocking {
+        val listCalls = mutableListOf<Pair<Int, Int>>()
+        val restCalls = mutableListOf<Triple<List<Long>, Int, Int>>()
+        val pages = broadWithExact(listOf(30, 7), listCalls, restCalls)
+        val first = pages.load(limit = 5, offset = 0)
+        assertEquals(listOf(7, 30), first)
+        assertEquals(false, pages.isLastPage(first, 5, 0))
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 8), pages.load(limit = 7, offset = 2))
+        assertEquals(listOf(9, 10, 11), pages.load(limit = 3, offset = 9))
+        // One read of cap + 1 rows found the search broad; every later page came from the rest.
+        assertEquals(listOf(11 to 0), listCalls)
+        assertEquals(listOf(Triple(listOf(30L, 7L), 7, 0), Triple(listOf(30L, 7L), 3, 7)), restCalls)
+    }
+
+    @Test
+    fun broadSearchWithoutExactMatchesKeepsTheListOrder() = runBlocking {
+        for (exact in listOf(null, emptyList<Int>())) {
+            val listCalls = mutableListOf<Pair<Int, Int>>()
+            val restCalls = mutableListOf<Triple<List<Long>, Int, Int>>()
+            val pages = broadWithExact(exact, listCalls, restCalls)
+            assertEquals(listOf(1, 2, 3), pages.load(limit = 3, offset = 0))
+            assertEquals(listOf(12, 13), pages.load(limit = 2, offset = 11))
+            assertEquals(emptyList<Triple<List<Long>, Int, Int>>(), restCalls)
+        }
+    }
+
+    @Test
+    fun narrowSearchIgnoresExactFirst() = runBlocking {
+        val pages = RankedSearchPages(
+            cap = 10, rankOf = { row: Int -> -row },
+            idOf = { row -> row.toLong() },
+            exactFirst = RankedSearchPages.ExactFirst(matches = { error("not read") }, rest = { _, _, _ -> error("not read") }),
+            loadRange = { limit, offset -> listOf(1, 2, 3).drop(offset).take(limit) },
+        )
+        assertEquals(listOf(3, 2, 1), pages.load(limit = 10, offset = 0))
+    }
+
+    @Test
+    fun broadSmallMatchSetFallsBackToExactMatches() = runBlocking {
+        val pages = RankedSearchPages(
+            cap = 10, rankOf = { row: Int -> row }, smallMatchSet = { null },
+            idOf = { row -> row.toLong() },
+            exactFirst = RankedSearchPages.ExactFirst(
+                matches = { listOf(9) },
+                rest = { shown, limit, offset -> (1..20).filter { it.toLong() !in shown }.drop(offset).take(limit) },
+            ),
+            loadRange = { _, _ -> error("not read") },
+        )
+        assertEquals(listOf(9), pages.load(limit = 3, offset = 0))
+        assertEquals(listOf(1, 2, 3), pages.load(limit = 3, offset = 1))
+    }
 }
