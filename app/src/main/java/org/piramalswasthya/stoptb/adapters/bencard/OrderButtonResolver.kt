@@ -105,6 +105,11 @@ object OrderButtonResolver {
             // fire CHECK_PUSH_ACTIVE and offer a second order for a referral that succeeded.
             tbDiag == null && !input.diagnosticsLoaded ->
                 button(R.string.order_status_checking, android.R.color.darker_gray, OrderAction.NONE, slot.type)
+            // The decline itself failed to reach the server: Retry sends the decline again.
+            slot.referred == false && status.isStatus(OrderStatus.FAILED) && !slot.failureBelongsToRif -> {
+                errorMessage = slot.errorMsg
+                button(R.string.order_status_retry_referral, android.R.color.holo_red_dark, OrderAction.RETRY_PUSH, slot.type)
+            }
             slot.referred == false ->
                 button(R.string.order_card_test_refused, android.R.color.darker_gray, OrderAction.NONE, slot.type)
             status.isStatus(OrderStatus.FAILED) && !slot.failureBelongsToRif -> {

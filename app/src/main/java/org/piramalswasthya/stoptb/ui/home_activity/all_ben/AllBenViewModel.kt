@@ -58,6 +58,7 @@ import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
 import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.model.OrderStatus
+import org.piramalswasthya.stoptb.repositories.tb.declineToResendFor
 import org.piramalswasthya.stoptb.repositories.tb.isRealOrderId
 import org.piramalswasthya.stoptb.repositories.tb.orderErrorFor
 import org.piramalswasthya.stoptb.repositories.tb.orderIdFor
@@ -352,15 +353,23 @@ class AllBenViewModel @Inject constructor(
                     return@launch
                 }
                 _orderActionState.value = OrderActionResult.Loading
-                val response = tbRepo.createOrder(benId, orderType.wireValue)
+                // A declined referral whose push failed is retried as the decline, never as an order.
+                val declineReason = existingBeforePush?.declineToResendFor(orderType.wireValue)
+                val response = tbRepo.createOrder(
+                    benId, orderType.wireValue, reasonForRefusal = declineReason, onlyIfNoLiveOrder = true
+                )
                 if (response is NetworkResponse.Success) {
                     WorkerUtils.triggerDiagnosticResultPollWorker(context)
                     // The call can succeed while the server returns the order itself as FAILED.
                     val stored = tbRepo.getTBDiagnosticsById(benId)
+                    val storedOrderId = stored?.orderIdFor(orderType.wireValue)
                     _orderActionState.value = retryOutcome(
                         orderType = orderType,
                         storedStatus = stored?.orderStatusFor(orderType.wireValue),
-                        storedError = stored?.orderErrorFor(orderType.wireValue)
+                        storedError = stored?.orderErrorFor(orderType.wireValue),
+                        sameOrderAsBefore = declineReason == null && storedOrderId.isRealOrderId() &&
+                            storedOrderId == orderIdBeforePush,
+                        declineResent = declineReason != null
                     )
                 } else {
                     val errorMsg = (response as? NetworkResponse.Error)?.message
@@ -442,18 +451,23 @@ class AllBenViewModel @Inject constructor(
 internal fun retryOutcome(
     orderType: DiagnosticOrderType,
     storedStatus: String?,
-    storedError: String?
-): AllBenViewModel.OrderActionResult =
-    if (storedStatus.equals(OrderStatus.FAILED.name, ignoreCase = true)) {
+    storedError: String?,
+    sameOrderAsBefore: Boolean = false,
+    declineResent: Boolean = false
+): AllBenViewModel.OrderActionResult = when {
+    storedStatus.equals(OrderStatus.FAILED.name, ignoreCase = true) -> {
         val reason = storedError?.trim()?.takeIf { it.isNotEmpty() }
         if (reason == null) {
             AllBenViewModel.OrderActionResult.Error(R.string.order_action_order_failed)
         } else {
             AllBenViewModel.OrderActionResult.Error(R.string.order_action_order_failed_reason, messageArg = reason)
         }
-    } else {
-        AllBenViewModel.OrderActionResult.Success(R.string.order_action_new_order_created, orderType)
     }
+    declineResent -> AllBenViewModel.OrderActionResult.Success(R.string.order_action_decline_sent, orderType)
+    // The server already held this order (or another push created it first): nothing new was made.
+    sameOrderAsBefore -> AllBenViewModel.OrderActionResult.Success(R.string.order_action_already_created, orderType)
+    else -> AllBenViewModel.OrderActionResult.Success(R.string.order_action_new_order_created, orderType)
+}
 
 /**
  * The repository passes a failed request on as the exception's message only. These are the

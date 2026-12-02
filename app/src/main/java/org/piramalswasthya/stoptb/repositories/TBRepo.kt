@@ -140,6 +140,8 @@ class TBRepo @Inject constructor(
     // Push moved to TbPushRepo; these delegates keep the existing callers unchanged.
     suspend fun pushUnSyncedRecords() = tbPushRepo.pushUnSyncedRecords()
 
+    suspend fun pushUnSyncedRecordsTBSuspected(): Int = tbPushRepo.pushUnSyncedRecordsTBSuspected()
+
     companion object {
         /** ManualResultRepo.submitManualResult's "stored locally, not yet accepted by the backend" result. */
         const val PENDING_SYNC = "PENDING_SYNC"
@@ -185,9 +187,10 @@ class TBRepo @Inject constructor(
     suspend fun createOrder(
         benId: Long,
         testType: String,
-        reasonForRefusal: String? = null
+        reasonForRefusal: String? = null,
+        onlyIfNoLiveOrder: Boolean = false
     ): NetworkResponse<String> =
-        diagnosticOrderRepo.createOrder(benId, testType, reasonForRefusal)
+        diagnosticOrderRepo.createOrder(benId, testType, reasonForRefusal, onlyIfNoLiveOrder)
 
     suspend fun fetchOrderResult(
         benId: Long,

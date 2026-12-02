@@ -149,6 +149,24 @@ class OrderButtonResolverTest {
     }
 
     @Test
+    fun `a decline whose push failed offers Retry to send the decline again`() {
+        for (source in BOTH) {
+            val state = resolve(source, diag(source, status = "FAILED", referred = false, error = "timeout"))
+            assertThat(state.primary.action).isEqualTo(OrderAction.RETRY_PUSH)
+            assertThat(state.errorMessage).isEqualTo("timeout")
+        }
+    }
+
+    @Test
+    fun `a declined referral that reached the server offers nothing`() {
+        for (source in BOTH) {
+            val state = resolve(source, diag(source, status = "CLOSED", referred = false))
+            assertThat(state.primary.labelRes).isEqualTo(R.string.order_card_test_refused)
+            assertThat(state.primary.action).isEqualTo(OrderAction.NONE)
+        }
+    }
+
+    @Test
     fun `failed order offers Retry Referral with its error`() {
         for (source in BOTH) {
             val state = resolve(source, diag(source, status = "FAILED", orderId = "ord-1", error = "vendor down"))

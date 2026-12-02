@@ -26,6 +26,7 @@ import org.piramalswasthya.stoptb.repositories.tb.DeviceIntegrationRepo
 import org.piramalswasthya.stoptb.repositories.tb.DiagnosticOrderRepo
 import org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo
 import org.piramalswasthya.stoptb.repositories.tb.TbPushRepo
+import org.piramalswasthya.stoptb.repositories.tb.declineToResendFor
 import retrofit2.Response
 
 /**
@@ -50,7 +51,17 @@ class CreateOrderResetTest {
         }
 
     /** A repository whose hub is reachable, with a logged-in user, the beneficiary, [stored] and the server's answer. */
-    private fun repoForOrderPush(stored: TBDiagnosticsCache, serverStatus: String): DiagnosticOrderRepo {
+    private var pushCalls = 0
+    private var lastPushRequest: org.piramalswasthya.stoptb.network.DiagnosticOrderPushRequest? = null
+
+    private fun repoForOrderPush(
+        stored: TBDiagnosticsCache,
+        serverStatus: String,
+        externalOrderId: String = "new-mtb",
+        providerOrderId: String? = externalOrderId,
+        serverRowId: Long? = null,
+        pushFails: Boolean = false
+    ): DiagnosticOrderRepo {
         val user = mock(User::class.java)
         Mockito.`when`(user.serviceMapId).thenReturn(1734)
         val ben = mock(BenRegCache::class.java)
@@ -61,18 +72,24 @@ class CreateOrderResetTest {
         val preferenceDao = mockAnswering(PreferenceDao::class.java, mapOf("getLoggedInUser" to { _ -> user }))
         val benDao = mockAnswering(BenDao::class.java, mapOf("getBen" to { _ -> ben }))
         val tbDao = mockAnswering(TBDao::class.java, mapOf(
-            "getTbDiagnosticsByBenId" to { _ -> stored },
+            "getTbDiagnosticsByBenId" to { _ -> savedRows.lastOrNull() ?: stored },
             "saveTbDiagnostics" to { invocation ->
                 savedRows.add(invocation.arguments[0] as TBDiagnosticsCache)
                 1L
             }
         ))
         val api = mockAnswering(AmritApiService::class.java, mapOf(
-            "pushDiagnosticOrder" to { _ ->
+            "pushDiagnosticOrder" to { invocation ->
+                pushCalls++
+                lastPushRequest = invocation.arguments[0] as org.piramalswasthya.stoptb.network.DiagnosticOrderPushRequest
+                if (pushFails) throw java.io.IOException("timeout")
                 Response.success(
                     OrderPushedResponse(
                         statusCode = 200,
-                        data = OrderPushedData(externalOrderId = "new-mtb", providerOrderId = "new-mtb", status = serverStatus)
+                        data = OrderPushedData(
+                            externalOrderId = externalOrderId, providerOrderId = providerOrderId,
+                            status = serverStatus, id = serverRowId
+                        )
                     )
                 )
             }
@@ -141,5 +158,89 @@ class CreateOrderResetTest {
         assertEquals(OrderStatus.CLOSED.name, row.trueNatOrderStatus)
         assertEquals(false, row.isNaatConducted)
         assertEquals(false, row.isReferredForSputum)
+    }
+
+    /** The id the feed and order/result use is stored, not the vendor's. */
+    @Test
+    fun orderIsStoredUnderItsExternalOrderIdWithItsServerRowId() = runBlocking {
+        val repo = repoForOrderPush(
+            TBDiagnosticsCache(benId = benId), serverStatus = "PENDING",
+            externalOrderId = "ext-77", providerOrderId = "vendor-77", serverRowId = 77L
+        )
+
+        repo.createOrder(benId, "XRAY_CHEST")
+
+        val row = savedRows.first()
+        assertEquals("ext-77", row.xrayOrderId)
+        assertEquals(77L, row.xrayOrderServerId)
+    }
+
+    /** A retry that gets back the same order (its first answer was lost) keeps its result. */
+    @Test
+    fun retryReturningTheSameCompletedOrderKeepsItsResult() = runBlocking {
+        val stored = TBDiagnosticsCache(benId = benId).copy(
+            trueNatOrderId = "mtb-1", trueNatOrderStatus = OrderStatus.FAILED.name,
+            naatResult = "TB Positive", isTBConfirmed = true, isConfirmed = true
+        )
+        val repo = repoForOrderPush(stored, serverStatus = "COMPLETED", externalOrderId = "mtb-1")
+
+        repo.createOrder(benId, "SPUTUM_TRUENAT")
+
+        val row = savedRows.first()
+        assertEquals("mtb-1", row.trueNatOrderId)
+        assertEquals(OrderStatus.COMPLETED.name, row.trueNatOrderStatus)
+        assertEquals("TB Positive", row.naatResult)
+        assertEquals(true, row.isTBConfirmed)
+    }
+
+    /** The server's own status is kept: an order waiting for manual entry is not PENDING. */
+    @Test
+    fun manualEntryOrderIsNotStoredAsPending() = runBlocking {
+        val repo = repoForOrderPush(TBDiagnosticsCache(benId = benId), serverStatus = "MANUAL_ENTRY")
+
+        repo.createOrder(benId, "XRAY_CHEST")
+
+        assertEquals(OrderStatus.MANUAL_ENTRY.name, savedRows.first().xrayOrderStatus)
+    }
+
+    /** A decline whose push failed stays a decline, so Retry cannot order the test. */
+    @Test
+    fun failedDeclineIsKeptAsDeclinedWithItsReason() = runBlocking {
+        val repo = repoForOrderPush(TBDiagnosticsCache(benId = benId), serverStatus = "CLOSED", pushFails = true)
+
+        val response = repo.createOrder(benId, "XRAY_CHEST", reasonForRefusal = "Other: Travelling")
+
+        assertTrue(response is NetworkResponse.Error)
+        val row = savedRows.last()
+        assertEquals(OrderStatus.FAILED.name, row.xrayOrderStatus)
+        assertEquals(false, row.isReferredForDigitalChestXray)
+        assertEquals("Other", row.reasonForDenialChestXray)
+        assertEquals("Travelling", row.reasonForDenialChestXrayOther)
+        assertEquals("Other: Travelling", row.declineToResendFor("XRAY_CHEST"))
+    }
+
+    /** Retry skips the push when another push already created a live order. */
+    @Test
+    fun retrySkipsThePushWhenALiveOrderExists() = runBlocking {
+        val stored = TBDiagnosticsCache(benId = benId).copy(xrayOrderId = "ext-1", xrayOrderStatus = OrderStatus.PENDING.name)
+        val repo = repoForOrderPush(stored, serverStatus = "PENDING")
+
+        val response = repo.createOrder(benId, "XRAY_CHEST", onlyIfNoLiveOrder = true)
+
+        assertTrue(response is NetworkResponse.Success)
+        assertEquals(0, pushCalls)
+        assertTrue(savedRows.isEmpty())
+    }
+
+    @Test
+    fun retryPushesWhenTheOrderFailed() = runBlocking {
+        val stored = TBDiagnosticsCache(benId = benId).copy(xrayOrderId = "ext-1", xrayOrderStatus = OrderStatus.FAILED.name)
+        val repo = repoForOrderPush(stored, serverStatus = "PENDING", externalOrderId = "ext-2")
+
+        repo.createOrder(benId, "XRAY_CHEST", onlyIfNoLiveOrder = true)
+
+        assertEquals(1, pushCalls)
+        assertEquals("ext-2", savedRows.first().xrayOrderId)
+        assertEquals(null, lastPushRequest?.reasonToCloseXray)
     }
 }

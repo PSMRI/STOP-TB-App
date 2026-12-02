@@ -36,4 +36,20 @@ class RetryOutcomeTest {
         val result = retryOutcome(DiagnosticOrderType.SPUTUM_TRUENAT, storedStatus = "CLOSED", storedError = null)
         assertThat(result).isInstanceOf(OrderActionResult.Success::class.java)
     }
+
+    @Test
+    fun sameOrderBackIsReportedAsAlreadyCreated() {
+        val result = retryOutcome(DiagnosticOrderType.XRAY_CHEST, storedStatus = "COMPLETED", storedError = null, sameOrderAsBefore = true)
+        assertThat(result).isEqualTo(
+            OrderActionResult.Success(R.string.order_action_already_created, DiagnosticOrderType.XRAY_CHEST)
+        )
+    }
+
+    @Test
+    fun resentDeclineIsReportedAsSent() {
+        val result = retryOutcome(DiagnosticOrderType.SPUTUM_TRUENAT, storedStatus = "CLOSED", storedError = null, declineResent = true)
+        assertThat(result).isEqualTo(
+            OrderActionResult.Success(R.string.order_action_decline_sent, DiagnosticOrderType.SPUTUM_TRUENAT)
+        )
+    }
 }
