@@ -61,19 +61,17 @@ class OrderButtonResolverTest {
             assertThat(state.primary.action).isEqualTo(OrderAction.NONE)
             assertThat(state.primary.enabled).isFalse()
             assertThat(state.primary.alpha).isEqualTo(0.5f)
-            assertThat(state.checkPushActive).isFalse()
         }
     }
 
     @Test
-    fun `no order offers Retry Referral and checks for an in-flight push`() {
+    fun `no order offers Retry Referral`() {
         for (source in BOTH) {
             val state = resolve(source, diag(source, error = "timeout"))
             assertThat(state.primary.labelRes).isEqualTo(R.string.order_status_retry_referral)
             assertThat(state.primary.action).isEqualTo(OrderAction.RETRY_PUSH)
             assertThat(state.primary.orderType).isEqualTo(typeOf(source))
             assertThat(state.primary.enabled).isTrue()
-            assertThat(state.checkPushActive).isTrue()
             assertThat(state.errorMessage).isEqualTo("timeout")
             assertThat(state.secondary).isNull()
             assertThat(state.managesSecondary).isTrue()
@@ -90,7 +88,6 @@ class OrderButtonResolverTest {
             assertThat(state.primary.labelRes).isEqualTo(R.string.order_status_being_created)
             assertThat(state.primary.action).isEqualTo(OrderAction.NONE)
             assertThat(state.hubRefreshDelayMs).isEqualTo(HUB_ORDER_CREATION_WINDOW_MS - 60_000L)
-            assertThat(state.checkPushActive).isFalse()
             assertThat(state.errorMessage).isNull()
         }
     }
@@ -172,7 +169,6 @@ class OrderButtonResolverTest {
             val state = resolve(source, diag(source, status = "FAILED", orderId = "ord-1", error = "vendor down"))
             assertThat(state.primary.action).isEqualTo(OrderAction.RETRY_PUSH)
             assertThat(state.errorMessage).isEqualTo("vendor down")
-            assertThat(state.checkPushActive).isFalse()
             assertThat(state.statusText).isNull()
         }
     }

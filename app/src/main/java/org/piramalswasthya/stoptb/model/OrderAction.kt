@@ -6,7 +6,6 @@ enum class OrderAction {
     REORDER,
     COMPLETE_RIF,
     RETRY_PUSH,
-    CHECK_PUSH_ACTIVE,
     VIEW,
     VIEW_RIF,
     ENTER_LC,

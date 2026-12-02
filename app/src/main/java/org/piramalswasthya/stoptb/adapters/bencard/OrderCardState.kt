@@ -1,9 +1,11 @@
 package org.piramalswasthya.stoptb.adapters.bencard
 
+import android.os.SystemClock
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
+import org.piramalswasthya.stoptb.model.TbDiagnosticsCardFields
 import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 import org.piramalswasthya.stoptb.model.OrderAction
 
@@ -69,15 +71,13 @@ data class OrderCardState(
     val orderIdText: String? = null,
     /** Rebind the card after this delay, when the hub's order-creation window ends. */
     val hubRefreshDelayMs: Long? = null,
-    /** Ask the screen to track an in-flight order push for [OrderButtonSpec.orderType] of [primary]. */
-    val checkPushActive: Boolean = false,
     /** Null leaves the main pill as reset (hidden) without touching it. */
     val mainPill: PillState? = null,
     val mtbStrip: ResultStrip? = null,
     val rif: RifBlockState? = null,
 )
 
-/** The preference values the order block reads, read once per bind. */
+/** The preference values the order block reads. */
 data class OrderCardPrefs(
     val campModeEnabled: Boolean = false,
     val hubCreatesReferralOrders: Boolean = false,
@@ -96,24 +96,51 @@ data class OrderCardPrefs(
     companion object {
         val NONE = OrderCardPrefs()
 
-        fun read(pref: PreferenceDao?, benId: Long, orderType: DiagnosticOrderType?): OrderCardPrefs {
-            if (pref == null) return NONE
-            val isTrueNat = orderType == DiagnosticOrderType.SPUTUM_TRUENAT
+        // The camp/feed flags and "last checked" are the same for every card; reading them from
+        // the encrypted preferences on every bind cost five decryptions per card. Re-read at most
+        // once a second.
+        private const val SHARED_TTL_MS = 1_000L
+        @Volatile private var shared: OrderCardPrefs? = null
+        @Volatile private var sharedReadAt = Long.MIN_VALUE
+
+        private fun sharedPrefs(pref: PreferenceDao): OrderCardPrefs {
+            val now = SystemClock.uptimeMillis()
+            val cached = shared
+            if (cached != null && now - sharedReadAt < SHARED_TTL_MS) return cached
             return OrderCardPrefs(
                 campModeEnabled = pref.isCampModeEnabled(),
                 hubCreatesReferralOrders = pref.hubCreatesReferralOrders(),
                 campHubConnected = pref.isCampHubConnected(),
                 changesFeedActive = pref.isChangesFeedActive(),
-                lastCheckedAt = orderType?.let { type -> pref.getLastCheckedTime(benId, type.wireValue) } ?: 0L,
+                lastCheckedAt = pref.getLastCheckedTime(0L, ""),
+            ).also { fresh ->
+                shared = fresh
+                sharedReadAt = now
+            }
+        }
+
+        /**
+         * [diagnostics]: the card's row. A hand-entered result is only compared with a stored
+         * result ("Updated by device"), so it is read only when the row holds one.
+         */
+        fun read(
+            pref: PreferenceDao?,
+            benId: Long,
+            orderType: DiagnosticOrderType?,
+            diagnostics: TbDiagnosticsCardFields?
+        ): OrderCardPrefs {
+            if (pref == null) return NONE
+            val isTrueNat = orderType == DiagnosticOrderType.SPUTUM_TRUENAT
+            fun manual(type: DiagnosticOrderType, stored: String?): String? =
+                if (stored.isNullOrBlank()) null else pref.getManualEnteredResult(benId, type.wireValue)
+            val sharedValues = sharedPrefs(pref)
+            return sharedValues.copy(
+                lastCheckedAt = if (orderType == null) 0L else sharedValues.lastCheckedAt,
                 manualXrayResult = if (orderType == DiagnosticOrderType.XRAY_CHEST) {
-                    pref.getManualEnteredResult(benId, DiagnosticOrderType.XRAY_CHEST.wireValue)
+                    manual(DiagnosticOrderType.XRAY_CHEST, diagnostics?.chestXRayResult)
                 } else null,
-                manualTrueNatResult = if (isTrueNat) {
-                    pref.getManualEnteredResult(benId, DiagnosticOrderType.SPUTUM_TRUENAT.wireValue)
-                } else null,
-                manualRifResult = if (isTrueNat) {
-                    pref.getManualEnteredResult(benId, DiagnosticOrderType.MDR_RIF.wireValue)
-                } else null,
+                manualTrueNatResult = if (isTrueNat) manual(DiagnosticOrderType.SPUTUM_TRUENAT, diagnostics?.naatResult) else null,
+                manualRifResult = if (isTrueNat) manual(DiagnosticOrderType.MDR_RIF, diagnostics?.trueNatRifResult) else null,
             )
         }
     }

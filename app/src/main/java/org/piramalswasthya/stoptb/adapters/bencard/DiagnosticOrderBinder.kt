@@ -79,9 +79,6 @@ class DiagnosticOrderBinder(
 
     fun bind(item: BenBasicDomain, state: OrderCardState, clickListener: BenListAdapter.BenClickListener?) {
         val vital = block
-        if (state.checkPushActive) {
-            clickListener?.onClickOrderAction(item, OrderAction.CHECK_PUSH_ACTIVE, state.primary.orderType)
-        }
         state.hubRefreshDelayMs?.let { delayMs -> scheduleHubOrderRefresh(delayMs) }
         bindErrorMsg(state.errorMessage)
 

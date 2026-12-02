@@ -167,13 +167,41 @@ class BenListAdapter(
                     source = source,
                     diagnostics = tbDiag,
                     diagnosticsLoaded = tbDiagnosticsLoaded,
-                    prefs = OrderCardPrefs.read(pref, item.benId, orderType),
+                    prefs = OrderCardPrefs.read(pref, item.benId, orderType, tbDiag),
                     canActOnReferral = roleManager?.privilegesUnion()?.canActOnReferral == true,
                     retryInFlight = retryingBenIds.contains(item.benId),
                     showOrderIds = BuildConfig.FLAVOR.contains("uat", ignoreCase = true),
                 )
             )
             orderBinder.bind(item, state, clickListener)
+        }
+
+        /**
+         * Re-renders only the diagnostic order block, for a change that touches nothing else on
+         * the card (a retry starting/ending, or an order row when the card shows no screening
+         * tiles). Returns false when that is not enough and the card needs a full bind.
+         */
+        fun rebindOrderBlockOnly(
+            item: BenBasicDomain,
+            source: Int,
+            tbDiagnosticsByBenId: Map<Long, TbDiagnosticsCardFields>,
+            tbDiagnosticsLoaded: Boolean,
+            diagnosticsChanged: Boolean,
+            showScreeningStatus: Boolean,
+            showResultButton: Boolean,
+            pref: PreferenceDao?,
+            roleManager: RoleManager?,
+            retryingBenIds: Collection<Long>,
+            clickListener: BenClickListener?
+        ): Boolean {
+            if (!showResultButton || vitalOrNull?.btnVitalScreen?.visibility != View.VISIBLE) return false
+            // The screening tiles show diagnostics too.
+            if (diagnosticsChanged && (showScreeningStatus || item.isNonHH)) return false
+            bindOrderBlock(
+                item, source, tbDiagnosticsByBenId[item.benId], tbDiagnosticsLoaded,
+                pref, roleManager, retryingBenIds, clickListener
+            )
+            return true
         }
 
         fun bind(

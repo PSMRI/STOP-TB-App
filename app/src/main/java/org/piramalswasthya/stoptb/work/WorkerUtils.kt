@@ -21,6 +21,9 @@ import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceManager
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
@@ -498,8 +501,29 @@ object WorkerUtils {
 
     private fun diagnosticOrderPushWorkName(benId: Long) = "DIAGNOSTIC-ORDER-PUSH-$benId"
 
+    private const val DIAGNOSTIC_ORDER_PUSH_TAG = "DIAGNOSTIC-ORDER-PUSH"
+    private const val DIAGNOSTIC_ORDER_PUSH_BEN_TAG_PREFIX = "DIAGNOSTIC-ORDER-PUSH-BEN-"
+
+    /**
+     * Beneficiaries with an order push queued or running. One WorkManager observer for the whole
+     * list, instead of a WorkManager query per card.
+     */
+    fun diagnosticOrderPushBenIds(context: Context): Flow<Set<Long>> =
+        WorkManager.getInstance(context.applicationContext)
+            .getWorkInfosByTagFlow(DIAGNOSTIC_ORDER_PUSH_TAG)
+            .map { infos ->
+                infos.asSequence()
+                    .filter { info -> !info.state.isFinished }
+                    .flatMap { info -> info.tags.asSequence() }
+                    .mapNotNull { tag -> tag.removePrefix(DIAGNOSTIC_ORDER_PUSH_BEN_TAG_PREFIX).takeIf { it != tag }?.toLongOrNull() }
+                    .toSet()
+            }
+            .distinctUntilChanged()
+
     private fun buildOrderPushRequest(benId: Long, testType: String) =
         OneTimeWorkRequestBuilder<DiagnosticOrderPushWorker>()
+            .addTag(DIAGNOSTIC_ORDER_PUSH_TAG)
+            .addTag("$DIAGNOSTIC_ORDER_PUSH_BEN_TAG_PREFIX$benId")
             .setInputData(
                 Data.Builder()
                     .putLong(DiagnosticOrderPushWorker.KEY_BEN_ID, benId)
