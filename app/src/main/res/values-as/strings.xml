@@ -765,6 +765,30 @@
     <string name="order_status_rif_failed">মেচিনত RIF পৰীক্ষা বিফল হ\'ল</string>
     <string name="order_status_updated_by_device_suffix">%1$s · ডিভাইচে আপডেট কৰিছে</string>
     <string name="order_status_xray_updated_by_device">ডিভাইচে ফলাফল আপডেট কৰিছে: %1$s</string>
+    <!-- Diagnostic order card and actions -->
+    <string name="order_card_test_refused">পৰীক্ষা অস্বীকাৰ কৰা হৈছে</string>
+    <string name="order_card_view_result">ফলাফল চাওক</string>
+    <string name="order_card_create_new_xray_order">নতুন এক্স-ৰে অৰ্ডাৰ সৃষ্টি কৰক</string>
+    <string name="order_card_enter_result">ফলাফল লিখক</string>
+    <string name="order_card_result">ফলাফল</string>
+    <string name="order_card_referral_declined">ৰেফাৰেলৰ স্থিতি: অস্বীকাৰ কৰা হৈছে / কৰা হোৱা নাই</string>
+    <string name="order_card_referral_declined_reason">ৰেফাৰেলৰ স্থিতি: অস্বীকাৰ কৰা হৈছে / কৰা হোৱা নাই\nঅস্বীকাৰ কৰাৰ কাৰণ: %1$s</string>
+    <string name="order_card_closed_declined">অৰ্ডাৰৰ স্থিতি: বন্ধ — অস্বীকাৰ কৰা হৈছে\nকাৰণ: %1$s</string>
+    <string name="order_card_closed_not_conducted">অৰ্ডাৰৰ স্থিতি: বন্ধ — কৰা হোৱা নাই\nকাৰণ: %1$s</string>
+    <string name="order_card_closed_expired">অৰ্ডাৰৰ স্থিতি: বন্ধ — ম্যাদ উকলিছে (ফলাফল লিখা হোৱা নাই)</string>
+    <string name="order_card_closed">অৰ্ডাৰৰ স্থিতি: বন্ধ</string>
+    <string name="order_action_already_created">এই হিতাধিকাৰীৰ বাবে অৰ্ডাৰ ইতিমধ্যে সৃষ্টি কৰা হৈছে — ৰিফ্ৰেছ কৰি আছে।</string>
+    <string name="order_action_new_order_created">নতুন অৰ্ডাৰ সৃষ্টি কৰা হ\'ল আৰু কাৰ্যপ্ৰণালী পুনৰ আৰম্ভ কৰা হ\'ল।</string>
+    <string name="order_action_new_order_queued">নতুন অৰ্ডাৰ শাৰীত ৰখা হ\'ল।</string>
+    <string name="order_action_decline_sent">অস্বীকাৰৰ তথ্য কেম্প হাবলৈ পঠিওৱা হ\'ল।</string>
+    <string name="order_action_push_in_progress">এই হিতাধিকাৰীৰ এটা অৰ্ডাৰ ইতিমধ্যে পঠিওৱা হৈ আছে। অনুগ্ৰহ কৰি অলপ সময় অপেক্ষা কৰি পুনৰ চেষ্টা কৰক।</string>
+    <string name="order_action_create_failed">নতুন অৰ্ডাৰ সৃষ্টি কৰিব পৰা নগ\'ল</string>
+    <string name="order_action_order_failed">অৰ্ডাৰ সৃষ্টি কৰিব পৰা নগ\'ল। কাৰ্ডত থকা ত্ৰুটি চাওক আৰু পুনৰ চেষ্টা কৰক।</string>
+    <string name="order_action_order_failed_reason">অৰ্ডাৰ সৃষ্টি কৰিব পৰা নগ\'ল: %1$s</string>
+    <string name="order_action_connect_camp_hub">ৰেফাৰেল পুনৰ চেষ্টা কৰিবলৈ অনুগ্ৰহ কৰি কেম্প হাবৰ সৈতে সংযোগ কৰক।</string>
+    <string name="order_action_connect_network">ৰেফাৰেল পুনৰ চেষ্টা কৰিবলৈ অনুগ্ৰহ কৰি নেটৱৰ্ক সংযোগ পৰীক্ষা কৰক।</string>
+    <string name="csv_no_data_to_export">ৰপ্তানি কৰিবলৈ কোনো ডেটা নাই</string>
+    <string name="csv_downloaded">CSV ডাউনলোড হ\'ল: %1$s</string>
 </resources>
 
 

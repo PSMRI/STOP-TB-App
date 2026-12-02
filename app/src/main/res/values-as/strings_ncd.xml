@@ -8,6 +8,7 @@
 
 
     <string name="radio_title_cbac">%1s<![CDATA[<font color="#B00020"> *</font>]]></string>
+    <string name="cbac_fh_tb">বৰ্তমান যক্ষ্মা ৰোগত আক্ৰান্ত পৰিয়ালৰ যিকোনো ব্যক্তি আছে নেকি</string>
     <string name="cbac_taking_tb_drug">আপুনি বৰ্তমান যক্ষ্মা-ৰোধী ঔষধ গ্ৰহণ কৰি আছে নেকি</string>
     <string name="cbac_histb">যক্ষ্মা ৰোগৰ ইতিহাস</string>
     <string name="cbac_coughing">2 সপ্তাহতকৈ অধিক কাহ</string>
