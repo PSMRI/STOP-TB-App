@@ -146,19 +146,13 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
                 if (!tbRepo.isXrayIntegrated() && !tbRepo.isTruenatIntegrated()) {
                     Timber.d("Skipping automated result polling: no diagnostic devices are integrated")
                 } else if (feedActive) {
-                    // The server polls the X-ray and TrueNat vendors itself and every result change
-                    // reaches the tablet through the changes feed (applyFeedDiagnosticOrders runs the
-                    // same applyOrderResult as fetchOrderResult). Calling order/result per pending
-                    // order on top of that only duplicated the feed, and the TB suspected re-uploads
-                    // it set off kept the push chain busy and the feed pull waiting. Ask for a quick
-                    // delta pull instead; it is debounced and costs one small request.
-                    // Only a yes/no is needed here, so no pending row is loaded: at 1M pending
-                    // orders, loading them all every minute cost seconds and risked running out
-                    // of memory.
+                    // Results arrive with the changes feed, which the camp loop pulls every 10 s
+                    // while the app is open (and at once on resume); nothing is called here. The
+                    // worker keeps waking while orders are pending so it can fall back to polling
+                    // if the feed stops. Only a yes/no is needed: no pending row is loaded.
                     hasInProgress = tbRepo.hasPollableOrder(tbRepo.isXrayIntegrated(), tbRepo.isTruenatIntegrated())
                     if (hasInProgress) {
                         Timber.d("Pending diagnostic orders found, results come from the changes feed")
-                        WorkerUtils.triggerCampQuickPullIfConnected(appContext, preferenceDao)
                         // Keeps the "Last checked" caption current: one write per cycle, not 3 per order.
                         preferenceDao.setLastResultCheckTime(System.currentTimeMillis())
                     }
@@ -227,7 +221,8 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
                                     else -> launch {
                                         pollSemaphore.withPermit {
                                             fetched.incrementAndGet()
-                                            val result = tbRepo.fetchOrderResult(order.benId, orderType)
+                                            // TB suspected is pushed once after the sweep, not per order.
+                                            val result = tbRepo.fetchOrderResult(order.benId, orderType, pushSuspectedAfter = false)
                                             val stillPending = result !is NetworkResponse.Success ||
                                                 result.data.equals(OrderStatus.PENDING.name, ignoreCase = true) ||
                                                 result.data.equals("IN_PROGRESS", ignoreCase = true) ||
@@ -238,6 +233,15 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
                                     }
                                 }
                             }
+                        }
+                    }
+                    if (fetched.get() > 0) {
+                        try {
+                            tbRepo.pushUnSyncedRecordsTBSuspected()
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Timber.e(e, "TB suspected push after the result poll failed")
                         }
                     }
                     Timber.d("Result poll (no feed): ${pendingOrders.size} pending, fetched ${fetched.get()}, " +
