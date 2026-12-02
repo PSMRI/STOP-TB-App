@@ -192,6 +192,41 @@ interface TbDashboardBreakdownQueries {
     """)
     fun getDashboardTrueNatBreakdown(assignedVillageIds: List<Int>, villageName: String, startTime: Long, endTime: Long): Flow<DashboardBreakdownCounts>
 
+    /** Actual MTB outcomes, grouped before crossing the Room boundary. */
+    @Query("""
+        SELECT UPPER(COALESCE(bd_gender, '')) AS gender,
+            CASE WHEN CAST((strftime('%s','now') - bd_dob/1000)/60/60/24/365 AS INTEGER) < 15 THEN 1 ELSE 0 END AS isChild,
+            CASE WHEN CAST((strftime('%s','now') - bd_dob/1000)/60/60/24/365 AS INTEGER) >= 60 THEN 1 ELSE 0 END AS isSenior,
+            CASE WHEN UPPER(COALESCE(bd_gender, '')) = 'FEMALE' AND (bd_rs = 1 OR EXISTS (SELECT 1 FROM BEN_VITALS pv WHERE pv.benId = bd_id AND pv.keyPopulationRiskFactors LIKE '%PREGNANCY%')) THEN 1 ELSE 0 END AS isPregnant,
+            CASE WHEN td.benId IS NOT NULL THEN td.naatResult ELSE COALESCE(NULLIF(TRIM(ts.naatResult), ''), ts.sputumTestResult) END AS mtbResult,
+            CASE WHEN td.benId IS NOT NULL THEN td.chestXRayResult ELSE ts.chestXRayResult END AS xrayResult,
+            COUNT(*) AS count
+        FROM (
+            SELECT b.beneficiaryId, b.gender AS bd_gender, b.dob AS bd_dob, b.gen_reproductiveStatusId AS bd_rs, b.beneficiaryId AS bd_id FROM TB_SUSPECTED ts
+            INNER JOIN beneficiary b ON b.beneficiaryId = ts.benId
+            LEFT JOIN TB_DIAGNOSTICS td ON td.benId = ts.benId
+            WHERE ts.isNaatConducted = 1 AND (td.benId IS NULL OR (td.trueNatOrderStatus = 'COMPLETED' OR LOWER(TRIM(td.naatResult)) IN ('tb positive', 'mtb detected', 'mtb positive', 'positive', 'detected', 'tb_positive', 'tb negative', 'mtb not detected', 'mtb negative', 'negative', 'not detected', 'tb_negative', 'invalid/error', 'invalid error', 'invalid', 'error', 'invalid_error')))
+            AND (b.loc_village_id IN (:assignedVillageIds) AND (:villageName = '' OR b.loc_village_name = :villageName OR b.loc_village_name LIKE REPLACE(REPLACE(REPLACE(:villageName, CHAR(92), CHAR(92) || CHAR(92)), '%', CHAR(92) || '%'), '_', CHAR(92) || '_') || ' (%' ESCAPE CHAR(92) OR b.loc_village_name LIKE REPLACE(REPLACE(REPLACE(:villageName, CHAR(92), CHAR(92) || CHAR(92)), '%', CHAR(92) || '%'), '_', CHAR(92) || '_') || '(%' ESCAPE CHAR(92)))
+            AND (:startTime = 0 OR :endTime = 0 OR (CASE WHEN ts.visitDate >= 100000000000 THEN ts.visitDate WHEN ts.visitDate > 0 THEN ts.visitDate * 1000 WHEN IFNULL(ts.serverUpdatedDate, 0) >= 100000000000 THEN ts.serverUpdatedDate WHEN IFNULL(ts.serverUpdatedDate, 0) > 0 THEN ts.serverUpdatedDate * 1000 ELSE 0 END) BETWEEN :startTime AND :endTime)
+            AND (:endTime = :endTime)
+            AND IFNULL(b.isDeath, 0) = 0
+
+
+            UNION
+            SELECT b.beneficiaryId, b.gender AS bd_gender, b.dob AS bd_dob, b.gen_reproductiveStatusId AS bd_rs, b.beneficiaryId AS bd_id FROM TB_DIAGNOSTICS td
+            INNER JOIN beneficiary b ON b.beneficiaryId = td.benId
+            WHERE td.isNaatConducted = 1 AND (td.trueNatOrderStatus = 'COMPLETED' OR LOWER(TRIM(td.naatResult)) IN ('tb positive', 'mtb detected', 'mtb positive', 'positive', 'detected', 'tb_positive', 'tb negative', 'mtb not detected', 'mtb negative', 'negative', 'not detected', 'tb_negative', 'invalid/error', 'invalid error', 'invalid', 'error', 'invalid_error'))
+            AND (b.loc_village_id IN (:assignedVillageIds) AND (:villageName = '' OR b.loc_village_name = :villageName OR b.loc_village_name LIKE REPLACE(REPLACE(REPLACE(:villageName, CHAR(92), CHAR(92) || CHAR(92)), '%', CHAR(92) || '%'), '_', CHAR(92) || '_') || ' (%' ESCAPE CHAR(92) OR b.loc_village_name LIKE REPLACE(REPLACE(REPLACE(:villageName, CHAR(92), CHAR(92) || CHAR(92)), '%', CHAR(92) || '%'), '_', CHAR(92) || '_') || '(%' ESCAPE CHAR(92)))
+            AND (:startTime = 0 OR :endTime = 0 OR (CASE WHEN td.visitDate >= 100000000000 THEN td.visitDate WHEN td.visitDate > 0 THEN td.visitDate * 1000 WHEN IFNULL(td.serverUpdatedDate, 0) >= 100000000000 THEN td.serverUpdatedDate WHEN IFNULL(td.serverUpdatedDate, 0) > 0 THEN td.serverUpdatedDate * 1000 ELSE 0 END) BETWEEN :startTime AND :endTime)
+            AND (:endTime = :endTime)
+            AND IFNULL(b.isDeath, 0) = 0
+        ) eligible
+        LEFT JOIN TB_DIAGNOSTICS td ON td.id = (SELECT d.id FROM TB_DIAGNOSTICS d WHERE d.benId = eligible.bd_id ORDER BY d.visitDate DESC, d.id DESC LIMIT 1)
+        LEFT JOIN TB_SUSPECTED ts ON ts.id = (SELECT s.id FROM TB_SUSPECTED s WHERE s.benId = eligible.bd_id ORDER BY s.visitDate DESC, s.id DESC LIMIT 1)
+        GROUP BY gender, isChild, isSenior, isPregnant, mtbResult, xrayResult
+    """)
+    fun getDashboardMtbOutcomes(assignedVillageIds: List<Int>, villageName: String, startTime: Long, endTime: Long): Flow<List<org.piramalswasthya.stoptb.model.DashboardMtbOutcome>>
+
     /** All six dashboard numbers of [TbDashboardQueries.getDashboardLiquidCultureCount] in one query. */
     @Query("""
         SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN UPPER(COALESCE(bd_gender, '')) = 'MALE' THEN 1 ELSE 0 END), 0) AS male, COALESCE(SUM(CASE WHEN UPPER(COALESCE(bd_gender, '')) = 'FEMALE' THEN 1 ELSE 0 END), 0) AS female, COALESCE(SUM(CASE WHEN CAST((strftime('%s','now') - bd_dob/1000)/60/60/24/365 AS INTEGER) < 15 THEN 1 ELSE 0 END), 0) AS children, COALESCE(SUM(CASE WHEN UPPER(COALESCE(bd_gender, '')) NOT IN ('MALE', 'FEMALE') THEN 1 ELSE 0 END), 0) AS others, COALESCE(SUM(CASE WHEN CAST((strftime('%s','now') - bd_dob/1000)/60/60/24/365 AS INTEGER) >= 60 THEN 1 ELSE 0 END), 0) AS seniorCitizen, COALESCE(SUM(CASE WHEN UPPER(COALESCE(bd_gender, '')) = 'FEMALE' AND (bd_rs = 1 OR EXISTS (SELECT 1 FROM BEN_VITALS pv WHERE pv.benId = bd_id AND pv.keyPopulationRiskFactors LIKE '%PREGNANCY%')) THEN 1 ELSE 0 END), 0) AS pregnant FROM (

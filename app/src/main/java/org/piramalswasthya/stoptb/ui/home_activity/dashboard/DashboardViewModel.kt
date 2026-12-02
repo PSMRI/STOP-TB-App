@@ -14,6 +14,7 @@ import org.piramalswasthya.stoptb.database.room.dao.TBDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.helpers.Languages
 import org.piramalswasthya.stoptb.model.DashboardBreakdownCounts
+import org.piramalswasthya.stoptb.model.mtbClassCounts
 import org.piramalswasthya.stoptb.model.LocationEntity
 import java.util.Calendar
 import android.content.Context
@@ -32,7 +33,8 @@ data class TbGenderBreakdown(
     val pregnant: Int = 0,
     val children: Int = 0,
     val others: Int = 0,
-    val seniorCitizen: Int = 0
+    val seniorCitizen: Int = 0,
+    val mtbClassCounts: Map<Int, List<Int>> = emptyMap()
 )
 
 data class CoverageStats(
@@ -329,7 +331,7 @@ class DashboardViewModel @Inject constructor(
             sectionStep(filterKey, "antiTb", _antiTbDrugs) { tbDao.getDashboardAntiTbDrugsBreakdown(assignedVillageIds, villageName, startTime, endTime).first() },
             sectionStep(filterKey, "xray", _digitalChestXray) { tbDao.getDashboardDigitalChestXRayBreakdown(assignedVillageIds, villageName, startTime, endTime).first() },
             sectionStep(filterKey, "sputum", _sputumCollection) { tbDao.getDashboardSputumCollectionBreakdown(assignedVillageIds, villageName, startTime, endTime).first() },
-            sectionStep(filterKey, "trueNat", _trueNat) { tbDao.getDashboardTrueNatBreakdown(assignedVillageIds, villageName, startTime, endTime).first() },
+            mtbStep(filterKey, assignedVillageIds, villageName, startTime, endTime),
             sectionStep(filterKey, "liquidCulture", _liquidCulture) { tbDao.getDashboardLiquidCultureBreakdown(assignedVillageIds, villageName, startTime, endTime).first() },
             sectionStep(filterKey, "hwc", _hwcReferral) { tbDao.getDashboardHwcReferralBreakdown(assignedVillageIds, villageName, startTime, endTime).first() },
             sectionStep(filterKey, "nikshay", _nikshayCount) { tbDao.getDashboardNikshayBreakdown(assignedVillageIds, villageName, startTime, endTime).first() },
@@ -389,6 +391,28 @@ class DashboardViewModel @Inject constructor(
         screened = (population - unscreened).coerceAtLeast(0),
         unscreened = unscreened,
     )
+
+    private fun mtbStep(filterKey: String, ids: List<Int>, village: String, start: Long, end: Long): suspend () -> Unit {
+        val key = "$filterKey:trueNat"
+        // Cached totals contain no outcomes. Show zero outcome counts until the actual query completes.
+        _trueNat.value = cached(key, 7)?.let { TbGenderBreakdown(it[0], it[1], it[2], it[3], it[4], it[5], it[6]) }
+            ?: TbGenderBreakdown()
+        return {
+            val rows = tbDao.getDashboardMtbOutcomes(ids, village, start, end).first()
+            val breakdown = TbGenderBreakdown(
+                total = rows.sumOf { it.count },
+                male = rows.filter { it.gender == "MALE" }.sumOf { it.count },
+                female = rows.filter { it.gender == "FEMALE" }.sumOf { it.count },
+                pregnant = rows.filter { it.isPregnant }.sumOf { it.count },
+                children = rows.filter { it.isChild }.sumOf { it.count },
+                others = rows.filter { it.gender != "MALE" && it.gender != "FEMALE" }.sumOf { it.count },
+                seniorCitizen = rows.filter { it.isSenior }.sumOf { it.count },
+                mtbClassCounts = rows.mtbClassCounts()
+            )
+            if (_trueNat.value != breakdown) _trueNat.value = breakdown
+            save(key, with(breakdown) { listOf(total, male, female, pregnant, children, others, seniorCitizen) })
+        }
+    }
 
     private fun sectionStep(
         filterKey: String,
