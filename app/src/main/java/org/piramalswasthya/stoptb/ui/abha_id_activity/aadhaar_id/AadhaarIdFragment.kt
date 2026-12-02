@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.NavController
@@ -67,8 +68,8 @@ class AadhaarIdFragment : Fragment() {
             binding.tilAadhaarVerifyDropdown.visibility = View.VISIBLE
             binding.actvAadharVerificationDropdown.visibility = View.VISIBLE
             binding.searchToggle.setBackgroundResource(0)
-            binding.createToggle.setTypeface(resources.getFont(R.font.opensans_semibold))
-            binding.searchToggle.setTypeface(resources.getFont(R.font.opensans_regular))
+            binding.createToggle.setTypeface(ResourcesCompat.getFont(requireContext(), R.font.opensans_semibold))
+            binding.searchToggle.setTypeface(ResourcesCompat.getFont(requireContext(), R.font.opensans_regular))
             binding.navHostFragmentFindAbha.visibility = View.GONE
             binding.navHostFragmentAadhaarId.visibility = View.VISIBLE
 
@@ -83,8 +84,8 @@ class AadhaarIdFragment : Fragment() {
             binding.actvAadharVerificationDropdown.visibility = View.GONE
 
             binding.searchToggle.setBackgroundResource(R.drawable.background_rectangle_lightest_grey_20)
-            binding.createToggle.setTypeface(resources.getFont(R.font.opensans_regular))
-            binding.searchToggle.setTypeface(resources.getFont(R.font.opensans_semibold))
+            binding.createToggle.setTypeface(ResourcesCompat.getFont(requireContext(), R.font.opensans_regular))
+            binding.searchToggle.setTypeface(ResourcesCompat.getFont(requireContext(), R.font.opensans_semibold))
             binding.navHostFragmentAadhaarId.visibility = View.GONE
             binding.navHostFragmentFindAbha.visibility = View.VISIBLE
             viewModel.selectedNavToggle = "navHostFragmentFindAbha"
@@ -215,8 +216,8 @@ class AadhaarIdFragment : Fragment() {
             binding.tilAadhaarVerifyDropdown.visibility = View.VISIBLE
             binding.actvAadharVerificationDropdown.visibility = View.VISIBLE
             binding.searchToggle.setBackgroundResource(0)
-            binding.createToggle.setTypeface(resources.getFont(R.font.opensans_semibold))
-            binding.searchToggle.setTypeface(resources.getFont(R.font.opensans_regular))
+            binding.createToggle.setTypeface(ResourcesCompat.getFont(requireContext(), R.font.opensans_semibold))
+            binding.searchToggle.setTypeface(ResourcesCompat.getFont(requireContext(), R.font.opensans_regular))
             binding.navHostFragmentFindAbha.visibility = View.GONE
             binding.navHostFragmentAadhaarId.visibility = View.VISIBLE
 
@@ -229,8 +230,8 @@ class AadhaarIdFragment : Fragment() {
             binding.actvAadharVerificationDropdown.visibility = View.GONE
 
             binding.searchToggle.setBackgroundResource(R.drawable.background_rectangle_lightest_grey_20)
-            binding.createToggle.setTypeface(resources.getFont(R.font.opensans_regular))
-            binding.searchToggle.setTypeface(resources.getFont(R.font.opensans_semibold))
+            binding.createToggle.setTypeface(ResourcesCompat.getFont(requireContext(), R.font.opensans_regular))
+            binding.searchToggle.setTypeface(ResourcesCompat.getFont(requireContext(), R.font.opensans_semibold))
             binding.navHostFragmentAadhaarId.visibility = View.GONE
             binding.navHostFragmentFindAbha.visibility = View.VISIBLE
             viewModel.selectedNavToggle = "navHostFragmentFindAbha"

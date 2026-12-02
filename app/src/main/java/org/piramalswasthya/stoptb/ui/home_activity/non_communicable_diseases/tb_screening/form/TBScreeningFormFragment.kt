@@ -106,9 +106,9 @@ class TBScreeningFormFragment : Fragment() {
                             viewModel.updateListOnValueChanged(formId, index)
                             // A headline reports index -1 from bind(): nothing was answered, so
                             // there is nothing to redraw.
-                            if (formId != 27 && index >= 0)
-                            hardCodedListUpdate(16)
-
+                            if (formId != 27 && index >= 0) {
+                                hardCodedListUpdate(16)
+                            }
                         }
                     }, isEnabled = !(recordExists || viewModel.viewOnly)
                 )

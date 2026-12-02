@@ -663,6 +663,19 @@ class NewHouseholdFragment : Fragment() {
         // must not be allowed to fire later and clobber whatever we're about to set.
         gpsWatchdogJob?.cancel()
         val elapsed = SystemClock.elapsedRealtime() - fetchStartElapsed
+        // Permission can be revoked while the fetch was running.
+        val ctx = context ?: run {
+            viewModel.onLocationFailed(LocationState.Failed.NoSignal)
+            return
+        }
+        val canReadLocation = ActivityCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED ||
+                ActivityCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        if (!canReadLocation) {
+            viewModel.onLocationFailed(LocationState.Failed.PermissionDenied)
+            return
+        }
         val cached = runCatching { locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
             ?: runCatching { locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
 

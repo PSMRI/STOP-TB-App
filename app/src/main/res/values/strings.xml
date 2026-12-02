@@ -408,7 +408,7 @@
     <string name="label_others">Others: %d</string>
     <string name="label_senior_citizen">Age(>=60): %d</string>
     <string name="dashboard_screening_coverage">Screening Coverage</string>
-    <string name="dashboard_coverage_subtitle">Population and coverage % are cumulative to date — not limited by the period filter</string>
+    <string name="dashboard_coverage_subtitle" formatted="false">Population and coverage % are cumulative to date — not limited by the period filter</string>
     <string name="dashboard_village_population">Village Population</string>
     <string name="dashboard_screened">Screened</string>
     <string name="dashboard_unscreened">Unscreened</string>
