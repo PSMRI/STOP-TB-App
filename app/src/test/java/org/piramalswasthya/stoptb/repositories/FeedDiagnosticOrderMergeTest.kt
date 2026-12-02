@@ -504,4 +504,40 @@ class FeedDiagnosticOrderMergeTest {
         assertEquals(true, created.isChestXRayDone)
         assertNull(suspectedFromDiagnostics(created.copy(syncState = SyncState.SYNCED), benId, diag))
     }
+
+    // ── Server row id: an older order's late feed row must not replace a newer order ─────────
+
+    @Test
+    fun feedRowIdIsStoredWithTheOrder() {
+        val merged = OrderResultMerger.mergeOrderResult(
+            null, benId, "XRAY_CHEST", result("PENDING", id = "ext-9"), "PENDING", true, serverRowId = 9L
+        ).cache
+        assertEquals(9L, merged.xrayOrderServerId)
+        val mtb = OrderResultMerger.mergeOrderResult(
+            null, benId, "SPUTUM_TRUENAT", mtbOrder("PENDING"), "PENDING", true, serverRowId = 12L
+        ).cache
+        assertEquals(12L, mtb.trueNatOrderServerId)
+    }
+
+    @Test
+    fun aFeedRowForAnOlderOrderIsRecognised() {
+        val stored = TBDiagnosticsCache(benId = benId, xrayOrderId = "ext-new", xrayOrderServerId = 20L,
+            trueNatOrderId = "mtb-new", trueNatOrderServerId = 30L)
+        assertTrue(OrderResultMerger.isOlderThanStoredOrder(stored, "XRAY_CHEST", 19L))
+        assertFalse(OrderResultMerger.isOlderThanStoredOrder(stored, "XRAY_CHEST", 20L))
+        assertFalse(OrderResultMerger.isOlderThanStoredOrder(stored, "XRAY_CHEST", 21L))
+        assertTrue(OrderResultMerger.isOlderThanStoredOrder(stored, "SPUTUM_TRUENAT", 29L))
+        // Unknown on either side: applied as before.
+        assertFalse(OrderResultMerger.isOlderThanStoredOrder(stored, "XRAY_CHEST", null))
+        assertFalse(OrderResultMerger.isOlderThanStoredOrder(stored.copy(xrayOrderServerId = null), "XRAY_CHEST", 1L))
+        assertFalse(OrderResultMerger.isOlderThanStoredOrder(null, "XRAY_CHEST", 1L))
+        assertFalse(OrderResultMerger.isOlderThanStoredOrder(stored, "MDR_RIF", 1L))
+    }
+
+    @Test
+    fun aResponseWithoutRowIdKeepsItForTheSameOrderAndDropsItForAnother() {
+        val stored = TBDiagnosticsCache(benId = benId, xrayOrderId = "ext-1", xrayOrderStatus = "PENDING", xrayOrderServerId = 5L)
+        assertEquals(5L, merge(stored, "XRAY_CHEST", result("COMPLETED", "Normal", id = "ext-1")).cache.xrayOrderServerId)
+        assertNull(merge(stored, "XRAY_CHEST", result("PENDING", id = "ext-2")).cache.xrayOrderServerId)
+    }
 }

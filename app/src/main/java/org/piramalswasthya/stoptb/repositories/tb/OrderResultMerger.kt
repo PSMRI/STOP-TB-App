@@ -73,17 +73,18 @@ object OrderResultMerger {
         responseData: OrderResultData,
         status: String,
         truenatIntegrated: Boolean,
-        hubCreatesOrders: Boolean = false
+        hubCreatesOrders: Boolean = false,
+        serverRowId: Long? = null
     ): MergedOrderResult {
         val base = existing ?: TBDiagnosticsCache(benId = benId)
         val fetchedOrderId = responseData.externalOrderId.asValidOrderId()
         val perTest = responseData.perTest(fallbackType = orderType)
         return when {
             orderType.equals("XRAY_CHEST", ignoreCase = true) ->
-                mergeXrayOrder(base, fetchedOrderId, responseData, perTest, status, truenatIntegrated, hubCreatesOrders)
+                mergeXrayOrder(base, fetchedOrderId, responseData, perTest, status, truenatIntegrated, hubCreatesOrders, serverRowId)
             orderType.equals("MDR_RIF", ignoreCase = true) ->
                 MergedOrderResult(mergeLegacyRifOrder(base, fetchedOrderId, responseData, perTest, status), false)
-            else -> MergedOrderResult(mergeTrueNatOrder(base, fetchedOrderId, responseData, perTest, status), false)
+            else -> MergedOrderResult(mergeTrueNatOrder(base, fetchedOrderId, responseData, perTest, status, serverRowId), false)
         }
     }
 
@@ -94,7 +95,8 @@ object OrderResultMerger {
         perTest: PerTestResults,
         status: String,
         truenatIntegrated: Boolean,
-        hubCreatesOrders: Boolean
+        hubCreatesOrders: Boolean,
+        serverRowId: Long?
     ): MergedOrderResult {
         val mappedStatus = reducedOrderStatus(status)
         val isCompleted = mappedStatus == OrderStatus.COMPLETED.name
@@ -109,6 +111,7 @@ object OrderResultMerger {
         val newOrder = fetchedOrderId != null && fetchedOrderId != base.xrayOrderId
         var merged = base.copy(
             xrayOrderId = fetchedOrderId ?: base.xrayOrderId,
+            xrayOrderServerId = serverRowIdAfter(serverRowId, newOrder, base.xrayOrderServerId),
             reasonNotConductedChestXray = if (newOrder) null else base.reasonNotConductedChestXray,
             reasonNotConductedChestXrayOther = if (newOrder) null else base.reasonNotConductedChestXrayOther,
             xrayOrderStatus = mappedStatus,
@@ -158,7 +161,8 @@ object OrderResultMerger {
         fetchedOrderId: String?,
         data: OrderResultData,
         perTest: PerTestResults,
-        status: String
+        status: String,
+        serverRowId: Long?
     ): TBDiagnosticsCache {
         val mappedStatus = reducedOrderStatus(status)
         val orderId = fetchedOrderId ?: base.trueNatOrderId
@@ -166,6 +170,7 @@ object OrderResultMerger {
         val newOrder = fetchedOrderId != null && fetchedOrderId != base.trueNatOrderId
         var merged = base.copy(
             trueNatOrderId = orderId,
+            trueNatOrderServerId = serverRowIdAfter(serverRowId, newOrder, base.trueNatOrderServerId),
             trueNatOrderStatus = mappedStatus,
             isReferredForSputum = true,
             reasonNotConductedNaat = if (newOrder) null else base.reasonNotConductedNaat,
@@ -292,6 +297,22 @@ object OrderResultMerger {
             syncState = SyncState.UNSYNCED
         )
     }
+
+    /**
+     * Whether a feed row with server row id [serverRowId] is for an order older than the one
+     * stored for [orderType]. The feed is ordered by change, not by order, so a late change to an
+     * old order can arrive after its replacement. False when either id is unknown.
+     */
+    internal fun isOlderThanStoredOrder(existing: TBDiagnosticsCache?, orderType: String, serverRowId: Long?): Boolean {
+        if (existing == null || serverRowId == null || DiagnosticOrderTypes.isRif(orderType)) return false
+        val storedRowId = if (DiagnosticOrderTypes.isXray(orderType)) existing.xrayOrderServerId else existing.trueNatOrderServerId
+        return storedRowId != null && serverRowId < storedRowId
+    }
+
+    // A response without a row id (order/result, manualResult) keeps the stored one for the same
+    // order and forgets it for a different order.
+    private fun serverRowIdAfter(serverRowId: Long?, newOrder: Boolean, stored: Long?): Long? =
+        serverRowId ?: if (newOrder) null else stored
 
     /** The vendor's code for an invalid TrueNat run (MTB or RIF); the machine retests the order. */
     internal fun isMachineRunError(summary: String): Boolean = summary.trim().equals("Error-2", ignoreCase = true)
