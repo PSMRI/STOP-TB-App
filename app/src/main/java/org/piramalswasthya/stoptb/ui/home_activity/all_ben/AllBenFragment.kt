@@ -26,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.combine
+import org.piramalswasthya.stoptb.work.WorkerUtils
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -766,7 +767,6 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
     override fun onResume() {
         super.onResume()
         updateToolbarTitle()
-        viewModel.invalidateCheckedNoPushBenIds()
         // Order statuses and results arrive through the changes feed; no sweep on resume.
         
         val sh = findNavController().currentBackStackEntry?.savedStateHandle
@@ -927,10 +927,13 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     }
                 }
 
+                // Spinner rows: a Retry in flight, or an order push queued/running in WorkManager.
                 launch {
-                    viewModel.retryingBenIds.collectLatest { benIds ->
-                        benAdapter.submitRetryingBenIds(benIds)
-                    }
+                    combine(
+                        viewModel.retryingBenIds,
+                        WorkerUtils.diagnosticOrderPushBenIds(requireContext())
+                    ) { retrying, pushing -> pushing + retrying }
+                        .collectLatest { benIds -> benAdapter.submitRetryingBenIds(benIds.toList()) }
                 }
             }
         }

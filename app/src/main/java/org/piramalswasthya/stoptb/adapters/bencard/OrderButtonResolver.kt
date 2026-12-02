@@ -95,14 +95,13 @@ object OrderButtonResolver {
 
         var errorMessage: String? = null
         var refreshDelay: Long? = null
-        var checkPushActive = false
         var secondary: OrderButtonSpec? = null
 
         // Primary button, before role/in-flight adjustments.
         val base: OrderButtonSpec = when {
             // The decoration map starts empty, so on every return to this list a null row means
             // "not loaded yet", not "no order". Falling through to Retry Referral would flicker,
-            // fire CHECK_PUSH_ACTIVE and offer a second order for a referral that succeeded.
+            // and offer a second order for a referral that succeeded.
             tbDiag == null && !input.diagnosticsLoaded ->
                 button(R.string.order_status_checking, android.R.color.darker_gray, OrderAction.NONE, slot.type)
             // The decline itself failed to reach the server: Retry sends the decline again.
@@ -127,7 +126,6 @@ object OrderButtonResolver {
                 button(R.string.order_status_being_created, android.R.color.darker_gray, OrderAction.NONE, slot.type)
             }
             isMissingId -> {
-                checkPushActive = true
                 errorMessage = slot.errorMsg
                 button(R.string.order_status_retry_referral, android.R.color.holo_red_dark, OrderAction.RETRY_PUSH, slot.type)
             }
@@ -155,7 +153,6 @@ object OrderButtonResolver {
             errorMessage = errorMessage,
             orderIdText = orderIdText(input, slot),
             hubRefreshDelayMs = refreshDelay,
-            checkPushActive = checkPushActive,
             mainPill = mainPill(slot, status, tbDiag, prefs),
             mtbStrip = mtbStrip(slot, tbDiag, prefs),
             rif = rifBlock(slot, tbDiag, input),

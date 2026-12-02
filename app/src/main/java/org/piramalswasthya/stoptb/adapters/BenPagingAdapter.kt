@@ -95,6 +95,11 @@ class BenPagingAdapter(
     private var retryingBenIds: Set<Long> = emptySet()
     private var tbSuspectedRecords: List<TBSuspectedCache> = emptyList()
 
+    private companion object {
+        const val PAYLOAD_RETRYING = "retrying"
+        const val PAYLOAD_DIAGNOSTICS = "diagnostics"
+    }
+
     override fun onCreateViewHolder(
         parent: ViewGroup, viewType: Int
     ) = BenListAdapter.BenViewHolder.from(parent)
@@ -102,6 +107,21 @@ class BenPagingAdapter(
     override fun onViewRecycled(holder: BenListAdapter.BenViewHolder) {
         holder.onRecycled()
         super.onViewRecycled(holder)
+    }
+
+    override fun onBindViewHolder(holder: BenListAdapter.BenViewHolder, position: Int, payloads: MutableList<Any>) {
+        val item = getItem(position)
+        // Only order-block payloads: re-render that block instead of the whole card (~125 views).
+        if (item != null && payloads.isNotEmpty() && payloads.all { it == PAYLOAD_RETRYING || it == PAYLOAD_DIAGNOSTICS } &&
+            holder.rebindOrderBlockOnly(
+                item, source, tbDiagnosticsByBenId, isTbDiagnosticsLoadedFor(item.benId),
+                diagnosticsChanged = PAYLOAD_DIAGNOSTICS in payloads,
+                showScreeningStatus = showScreeningStatus,
+                showResultButton = showResultButton,
+                pref = pref, roleManager = roleManager, retryingBenIds = retryingBenIds, clickListener = clickListener
+            )
+        ) return
+        onBindViewHolder(holder, position)
     }
 
     override fun onBindViewHolder(holder: BenListAdapter.BenViewHolder, position: Int) {
@@ -181,7 +201,9 @@ class BenPagingAdapter(
                 if (item != null &&
                     (item.benId in changedBenIds || (firstLoad && item.benId !in newByBenId))
                 ) {
-                    notifyItemChanged(index)
+                    // The first load and newly covered rows leave the placeholder: full bind.
+                    if (firstLoad || item.benId in newlyCovered) notifyItemChanged(index)
+                    else notifyItemChanged(index, PAYLOAD_DIAGNOSTICS)
                 }
             }
         }
@@ -216,7 +238,14 @@ class BenPagingAdapter(
     fun submitSyncingVitalBenIds(list: List<Long>) { syncingVitalBenIds = swapIds(syncingVitalBenIds, list) }
     fun submitSyncingTbScreeningBenIds(list: List<Long>) { syncingTbScreeningBenIds = swapIds(syncingTbScreeningBenIds, list) }
     fun submitSyncingGeneralOpdBenIds(list: List<Long>) { syncingGeneralOpdBenIds = swapIds(syncingGeneralOpdBenIds, list) }
-    fun submitRetryingBenIds(list: List<Long>) { retryingBenIds = swapIds(retryingBenIds, list) }
+    fun submitRetryingBenIds(list: List<Long>) {
+        val updated = list.toHashSet()
+        val old = retryingBenIds
+        retryingBenIds = updated
+        snapshot().forEachIndexed { index, item ->
+            if (item != null && (item.benId in old) != (item.benId in updated)) notifyItemChanged(index, PAYLOAD_RETRYING)
+        }
+    }
     fun submitDiagnosisBenIds(list: List<Long>) { diagnosisIds = swapIds(diagnosisIds, list) }
     fun submitContactFollowUpDoneBenIds(ids: Collection<Long>) { contactFollowUpDoneIds = swapIds(contactFollowUpDoneIds, ids) }
     fun submitTptFollowUpDoneBenIds(ids: Collection<Long>) { tptFollowUpDoneIds = swapIds(tptFollowUpDoneIds, ids) }

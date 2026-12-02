@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.piramalswasthya.stoptb.model.BenBasicDomain
 import org.piramalswasthya.stoptb.repositories.ABHAGenratedRepo
 import org.piramalswasthya.stoptb.repositories.BenRepo
@@ -104,6 +106,7 @@ class AllBenViewModel @Inject constructor(
     }
 
     private companion object {
+        const val PUSH_VISIBLE_TIMEOUT_MS = 5_000L
         const val deviceIntegrationRefreshIntervalMs = 5 * 60_000L
         var lastDeviceIntegrationRefreshAt = 0L
     }
@@ -386,59 +389,20 @@ class AllBenViewModel @Inject constructor(
     }
 
     // Routed through the DiagnosticOrderPushWorker chain (serialized per benId) instead of a
-    // direct createOrder() call, so two quick taps can't create a duplicate order.
+    // direct createOrder() call, so two quick taps can't create a duplicate order. The spinner is
+    // held here only until the queued work shows up in the screen's pushing set.
     fun createNewOrder(benId: Long, orderType: DiagnosticOrderType, context: Context) {
         if (_retryingBenIds.value.contains(benId)) return
         _retryingBenIds.value += benId
         WorkerUtils.triggerDiagnosticOrderPushWorkers(context, benId, listOf(orderType.wireValue))
         _orderActionState.value = OrderActionResult.Success(R.string.order_action_new_order_queued, orderType)
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                delay(300L)
-                while (WorkerUtils.isDiagnosticOrderPushActive(context, benId)) {
-                    delay(500L)
-                }
-            }
-            _retryingBenIds.value -= benId
-        }
-    }
-    //Cache of beneficiaries confirmed to have no active push
-    private val checkedNoPushBenIds = mutableSetOf<Long>()
-
-    //Tracks beneficiaries with an active check coroutine in flight.
-    private val checkingBenIds = mutableSetOf<Long>()
-
-    fun invalidateCheckedNoPushBenIds() {
-        checkedNoPushBenIds.clear()
-    }
-
-    fun checkAndTrackInFlightPush(benId: Long, context: Context) {
-        if (_retryingBenIds.value.contains(benId)) return
-        //If we already checked WorkManager for this row and confirmed nothing is uploading, don't keep asking WorkManager on every scroll/re-render
-        if (checkedNoPushBenIds.contains(benId)) return
-        //If a query for this row is already in flight, don't launch a redundant second one.
-        if (!checkingBenIds.add(benId)) return
-        viewModelScope.launch {
             try {
-                val isActive = withContext(Dispatchers.IO) {
-                    WorkerUtils.isDiagnosticOrderPushActive(context, benId)
-                }
-                if (!isActive) {
-                    checkedNoPushBenIds += benId
-                    return@launch
-                }
-                _retryingBenIds.value += benId
-                try {
-                    withContext(Dispatchers.IO) {
-                        while (WorkerUtils.isDiagnosticOrderPushActive(context, benId)) {
-                            delay(500L)
-                        }
-                    }
-                } finally {
-                    _retryingBenIds.value -= benId
+                withTimeoutOrNull(PUSH_VISIBLE_TIMEOUT_MS) {
+                    WorkerUtils.diagnosticOrderPushBenIds(context).first { pushing -> benId in pushing }
                 }
             } finally {
-                checkingBenIds.remove(benId)
+                _retryingBenIds.value -= benId
             }
         }
     }

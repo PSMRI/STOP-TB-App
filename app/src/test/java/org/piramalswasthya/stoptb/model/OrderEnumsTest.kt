@@ -9,7 +9,7 @@ class OrderEnumsTest {
     fun `OrderAction names match the values the quick form and nav arg rely on`() {
         assertThat(OrderAction.entries.map { action -> action.name }).containsExactly(
             "COMPLETE", "NOT_CONDUCTED", "REORDER", "COMPLETE_RIF", "RETRY_PUSH",
-            "CHECK_PUSH_ACTIVE", "VIEW", "VIEW_RIF", "ENTER_LC", "VIEW_LC", "NONE"
+            "VIEW", "VIEW_RIF", "ENTER_LC", "VIEW_LC", "NONE"
         )
     }
 

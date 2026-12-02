@@ -30,7 +30,6 @@ class DiagnosticOrderActions(
             OrderAction.VIEW_LC -> navigateToQuickForm(benId, viewOnly = true, referralType = 8)
             OrderAction.REORDER -> viewModel.createNewOrder(benId, orderType ?: return, fragment.requireContext())
             OrderAction.RETRY_PUSH -> viewModel.retryTest(benId, orderType ?: return, fragment.requireContext())
-            OrderAction.CHECK_PUSH_ACTIVE -> viewModel.checkAndTrackInFlightPush(benId, fragment.requireContext())
             // A disabled button.
             OrderAction.NONE -> Unit
         }
