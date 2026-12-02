@@ -16,12 +16,6 @@
             android:id="@+id/action_volunteerHomeFragment_to_tbFragment"
             app:destination="@id/tbFragment" />
         <action
-            android:id="@+id/action_volunteerHomeFragment_to_ncdFragment"
-            app:destination="@id/ncdFragment" />
-        <action
-            android:id="@+id/action_volunteerHomeFragment_to_ncdReferredListFragment"
-            app:destination="@id/ncdRefferedList" />
-        <action
             android:id="@+id/action_volunteerHomeFragment_to_referralIconsFragment"
             app:destination="@id/referralIconsFragment" />
         <action
@@ -120,9 +114,6 @@
         android:label="@string/ncd_refer_list"
         tools:layout="@layout/rv_icon_grid">
         <action
-            android:id="@+id/action_referralIconsFragment_to_ncdRefferedList"
-            app:destination="@id/ncdRefferedList" />
-        <action
             android:id="@+id/action_referralIconsFragment_to_allBenFragment"
             app:destination="@id/allBenFragment" />
     </fragment>
@@ -205,9 +196,6 @@
             android:name="syncImmediately"
             android:defaultValue="false"
             app:argType="boolean" />
-        <action
-            android:id="@+id/action_TBScreeningFormFragment_to_ncdReferForm"
-            app:destination="@id/NCDReferalForm" />
     </fragment>
 
     <fragment
@@ -282,83 +270,6 @@
         android:name="org.piramalswasthya.stoptb.ui.home_activity.sync_dashboard.SyncDashboardFragment"
         android:label="@string/sync_dashboard"
         tools:layout="@layout/fragment_sync_dashboard" />
-
-    <!-- NCD -->
-    <fragment
-        android:id="@+id/ncdFragment"
-        android:name="org.piramalswasthya.stoptb.ui.home_activity.non_communicable_diseases.NcdFragment"
-        android:label="NCD">
-        <action
-            android:id="@+id/action_ncdFragment_to_ncdEligibleListFragment"
-            app:destination="@id/ncdEligibleListFragment" />
-        <action
-            android:id="@+id/action_ncdFragment_to_ncdNonEligibleListFragment"
-            app:destination="@id/ncdNonEligibleListFragment" />
-        <action
-            android:id="@+id/action_ncdFragment_to_ncdPriorityListFragment"
-            app:destination="@id/ncdPriorityListFragment" />
-        <action
-            android:id="@+id/action_ncdFragment_to_ncdReferredListFragment"
-            app:destination="@id/ncdRefferedList" />
-    </fragment>
-
-    <fragment
-        android:id="@+id/ncdEligibleListFragment"
-        android:name="org.piramalswasthya.stoptb.ui.home_activity.non_communicable_diseases.ncd_eligible_list.NcdEligibleListFragment"
-        android:label="NCD Eligible">
-        <action
-            android:id="@+id/action_ncdEligibleListFragment_to_cbacFragment"
-            app:destination="@id/cbacFragment" />
-    </fragment>
-
-    <fragment
-        android:id="@+id/cbacFragment"
-        android:name="org.piramalswasthya.stoptb.ui.home_activity.non_communicable_diseases.cbac.CbacFragment"
-        android:label="CBAC Form">
-        <argument android:name="benId" android:defaultValue="0L" app:argType="long" />
-        <argument android:name="cbacId" android:defaultValue="0" app:argType="integer" />
-        <argument android:name="ashaId" android:defaultValue="0" app:argType="integer" />
-        <action
-            android:id="@+id/action_cbacFragment_to_ncdReferForm"
-            app:destination="@id/NCDReferalForm" />
-    </fragment>
-
-    <fragment
-        android:id="@+id/ncdNonEligibleListFragment"
-        android:name="org.piramalswasthya.stoptb.ui.home_activity.non_communicable_diseases.ncd_non_eligible_list.NcdNonEligibleListFragment"
-        android:label="NCD Non Eligible" />
-
-    <fragment
-        android:id="@+id/ncdPriorityListFragment"
-        android:name="org.piramalswasthya.stoptb.ui.home_activity.non_communicable_diseases.ncd_priority_list.NcdPriorityListFragment"
-        android:label="NCD Priority" />
-
-    <fragment
-        android:id="@+id/ncdRefferedList"
-        android:name="org.piramalswasthya.stoptb.ui.home_activity.non_communicable_diseases.ncd_referred.list.NcdRefferedList"
-        android:label="NCD Referred">
-        <action
-            android:id="@+id/action_ncdRefferedList_to_NCDReferalFormFragment"
-            app:destination="@id/NCDReferalFormFragment" />
-    </fragment>
-
-    <fragment
-        android:id="@+id/NCDReferalForm"
-        android:name="org.piramalswasthya.stoptb.ui.home_activity.non_communicable_diseases.ncd_referred.form.NCDReferalFormFragment"
-        android:label="NCD Refer Form">
-        <argument android:name="benId" app:argType="long" />
-        <argument android:name="referral" app:argType="string" />
-        <argument android:name="referralType" app:argType="string" />
-        <argument android:name="cbacId" android:defaultValue="0" app:argType="integer" />
-    </fragment>
-
-    <fragment
-        android:id="@+id/NCDReferalFormFragment"
-        android:name="org.piramalswasthya.stoptb.ui.home_activity.non_communicable_diseases.ncd_referred.followUp.NCDReferalFormFragment"
-        android:label="NCD Refer Follow Up">
-        <argument android:name="benId" app:argType="long" />
-        <argument android:name="hhId" app:argType="long" />
-    </fragment>
 
     <fragment
         android:id="@+id/allBenFragment"

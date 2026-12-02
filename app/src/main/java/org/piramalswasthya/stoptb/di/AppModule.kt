@@ -12,22 +12,14 @@ import org.piramalswasthya.stoptb.BuildConfig
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import org.piramalswasthya.stoptb.database.room.InAppDb
-import org.piramalswasthya.stoptb.database.room.NcdReferalDao
 import org.piramalswasthya.stoptb.database.room.dao.ABHAGenratedDao
-import org.piramalswasthya.stoptb.database.room.dao.AesDao
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.BeneficiaryIdsAvailDao
-import org.piramalswasthya.stoptb.database.room.dao.CbacDao
 import org.piramalswasthya.stoptb.database.room.dao.DataMissingBenInfoDao
-import org.piramalswasthya.stoptb.database.room.dao.FilariaDao
 import org.piramalswasthya.stoptb.database.room.dao.HouseholdDao
-import org.piramalswasthya.stoptb.database.room.dao.KalaAzarDao
-import org.piramalswasthya.stoptb.database.room.dao.LeprosyDao
-import org.piramalswasthya.stoptb.database.room.dao.MalariaDao
 import org.piramalswasthya.stoptb.database.room.dao.SyncDao
 import org.piramalswasthya.stoptb.database.room.dao.TBDao
 import org.piramalswasthya.stoptb.database.room.dao.VitalDao
-import org.piramalswasthya.stoptb.database.room.dao.dynamicSchemaDao.FormResponseJsonDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.helpers.AnalyticsHelper
 import org.piramalswasthya.stoptb.helpers.ApiAnalyticsInterceptor
@@ -271,39 +263,11 @@ object AppModule {
 
     @Singleton
     @Provides
-    fun provideCbacDao(database: InAppDb): CbacDao = database.cbacDao
-
-    @Singleton
-    @Provides
     fun provideTBDao(database: InAppDb): TBDao = database.tbDao
 
     @Singleton
     @Provides
-    fun provideMalariaDao(database: InAppDb): MalariaDao = database.malariaDao
-
-    @Singleton
-    @Provides
-    fun provideAesDao(database: InAppDb): AesDao = database.aesDao
-
-    @Singleton
-    @Provides
-    fun provideKalaAzarDao(database: InAppDb): KalaAzarDao = database.kalaAzarDao
-
-    @Singleton
-    @Provides
-    fun provideLeprosyDao(database: InAppDb): LeprosyDao = database.leprosyDao
-
-    @Singleton
-    @Provides
-    fun provideFilariaDao(database: InAppDb): FilariaDao = database.filariaDao
-
-    @Singleton
-    @Provides
     fun provideAbhaGenratedDao(database: InAppDb): ABHAGenratedDao = database.abhaGenratedDao
-
-    @Singleton
-    @Provides
-    fun provideNcdReferalDao(database: InAppDb): NcdReferalDao = database.referalDao
 
     @Singleton
     @Provides
@@ -316,10 +280,6 @@ object AppModule {
     @Singleton
     @Provides
     fun provideBeneficiaryIdsAvailDao(database: InAppDb): BeneficiaryIdsAvailDao = database.benIdGenDao
-
-    @Singleton
-    @Provides
-    fun provideFormResponseJsonDao(database: InAppDb): FormResponseJsonDao = database.formResponseJsonDao()
 
     @Singleton
     @Provides

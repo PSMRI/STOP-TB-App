@@ -23,6 +23,7 @@ import org.piramalswasthya.stoptb.repositories.TBRepo
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.helpers.NetworkResponse
+import org.piramalswasthya.stoptb.repositories.tb.isRealOrderId
 import org.piramalswasthya.stoptb.model.OrderStatus
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
@@ -137,13 +138,7 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
                     WorkerUtils.triggerCampQuickPullIfConnected(appContext, preferenceDao)
                 }
 
-                // The feed skips a row for an order this tablet created moments ago and moves past
-                // it, so a result that arrived then has to be asked for directly. Runs whether or
-                // not a device is integrated or any order still looks pending (an order saved
-                // without an order id is not in pendingOrders). A pair is cleared only once its
-                // fetch succeeds; the worker keeps rescheduling while any remain.
-                // The feed leaves no orders to fetch one by one; entries an older build recorded are dropped.
-                val hasSkippedFeedOrders = false
+                // Skipped-feed-order entries an older build recorded are dropped; nothing records them now.
                 if (feedActive) {
                     preferenceDao.removeFeedSkippedOrders(preferenceDao.getFeedSkippedOrders().toList())
                 }
@@ -175,25 +170,22 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
                 val now = System.currentTimeMillis()
 
                 // Statuses: PENDING, IN_PROGRESS, COMPLETED, FAILED, CLOSED, MANUAL_ENTRY, INVALID. IN_PROGRESS is
-                // collapsed into PENDING (TBRepo.reducedOrderStatus); MANUAL_ENTRY has no automated result to wait
+                // collapsed into PENDING (OrderResultMerger.reducedOrderStatus); MANUAL_ENTRY has no automated result to wait
                 // for. With the feed active every change arrives through it; without it (no feed, or it failed)
                 // INVALID orders are polled too, as they wait for the machine's retest.
                 data class PendingOrder(val benId: Long, val xray: Boolean, val trueNat: Boolean, val rif: Boolean)
 
-                fun hasRealOrderId(orderId: String?) =
-                    !orderId.isNullOrBlank() && !orderId.equals("N/A", ignoreCase = true)
-
                 val pendingOrders = activeList.mapNotNull { diag ->
                     val xrayInProgress = tbRepo.isXrayIntegrated() &&
                             diag.xrayOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) &&
-                            hasRealOrderId(diag.xrayOrderId)
+                            diag.xrayOrderId.isRealOrderId()
                     val trueNatInProgress = tbRepo.isTruenatIntegrated() &&
                             (diag.trueNatOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) ||
                                 (!feedActive && diag.trueNatOrderStatus.equals(OrderStatus.INVALID.name, ignoreCase = true))) &&
-                            hasRealOrderId(diag.trueNatOrderId)
+                            diag.trueNatOrderId.isRealOrderId()
                     val rifInProgress = tbRepo.isTruenatIntegrated() &&
                             diag.rifOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) &&
-                            hasRealOrderId(diag.rifOrderId)
+                            diag.rifOrderId.isRealOrderId()
                     if (xrayInProgress || trueNatInProgress || rifInProgress) {
                         PendingOrder(diag.benId, xrayInProgress, trueNatInProgress, rifInProgress)
                     } else null
@@ -257,12 +249,12 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
                 // Reschedule while there's still an active automated order OR a manual-result
                 // sync still pending (e.g. the hub only just reconnected and the retry above
                 // hasn't caught up yet).
-                if (hasInProgress || hasPendingManualResultSync || hasSkippedFeedOrders) {
+                if (hasInProgress || hasPendingManualResultSync) {
                     // Without a feed, sleep until the earliest order is due (1-10 min) instead of
                     // waking every minute for orders that are all backing off.
-                    // A pending manual result or skipped feed order is one cheap request: keep
-                    // those at 60 s instead of the orders' backoff (up to 10 min).
-                    val pollDelaySec = if (!feedActive && hasInProgress && !hasPendingManualResultSync && !hasSkippedFeedOrders) {
+                    // A pending manual result is one cheap request: keep it at 60 s instead of
+                    // the orders' backoff (up to 10 min).
+                    val pollDelaySec = if (!feedActive && hasInProgress && !hasPendingManualResultSync) {
                         val wallNow = System.currentTimeMillis()
                         val dueIn = (pollSchedule.earliestDue() ?: wallNow) - wallNow
                         (dueIn / 1000).coerceIn(60L, 600L)

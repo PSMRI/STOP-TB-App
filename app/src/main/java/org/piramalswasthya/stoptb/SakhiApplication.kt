@@ -126,16 +126,8 @@ class SakhiApplication : Application(), Configuration.Provider {
         // Reset all records stuck in SYNCING (ordinal 1) back to UNSYNCED (ordinal 0).
         // No sync can be in progress at app startup, so any SYNCING record is orphaned.
         database.benDao.resetSyncingToUnsynced()
-        database.cbacDao.resetSyncingToUnsynced()
-        database.aesDao.resetSyncingToUnsynced()
-        database.filariaDao.resetSyncingToUnsynced()
-        database.kalaAzarDao.resetSyncingToUnsynced()
 
         // Multi-table DAOs
-        database.leprosyDao.resetScreeningSyncingToUnsynced()
-        database.leprosyDao.resetFollowUpSyncingToUnsynced()
-        database.malariaDao.resetScreeningSyncingToUnsynced()
-        database.malariaDao.resetConfirmedSyncingToUnsynced()
         database.tbDao.resetScreeningSyncingToUnsynced()
         database.tbDao.resetGeneralOpdSyncingToUnsynced()
         database.tbDao.resetDiagnosticsSyncingToUnsynced()

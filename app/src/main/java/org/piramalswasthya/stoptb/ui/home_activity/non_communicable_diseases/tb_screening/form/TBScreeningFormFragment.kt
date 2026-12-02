@@ -155,8 +155,6 @@ class TBScreeningFormFragment : Fragment() {
         binding.tvFormTitle.visibility = View.VISIBLE
         binding.tvFormTitle.text = getString(R.string.check_if_the_person_has_any_of_these_symptoms)
 
-        // Auto geolocation disabled for TB Screening form: location is not required to open/use this module.
-//        captureGeolocation()
         binding.btnSubmit.setOnClickListener {
             submitTBScreeningForm()
         }

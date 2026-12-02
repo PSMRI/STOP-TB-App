@@ -15,56 +15,34 @@ import org.piramalswasthya.stoptb.database.converters.ScreeningStatusConverter
 import org.piramalswasthya.stoptb.database.converters.StringListConverter
 import org.piramalswasthya.stoptb.database.converters.SyncStateConverter
 import org.piramalswasthya.stoptb.database.room.dao.ABHAGenratedDao
-import org.piramalswasthya.stoptb.database.room.dao.AesDao
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.BeneficiaryIdsAvailDao
-import org.piramalswasthya.stoptb.database.room.dao.CbacDao
 import org.piramalswasthya.stoptb.database.room.dao.ChiefComplaintMasterDao
 import org.piramalswasthya.stoptb.database.room.dao.DataMissingBenInfoDao
 import org.piramalswasthya.stoptb.database.room.dao.DrugMasterDao
-import org.piramalswasthya.stoptb.database.room.dao.FilariaDao
 import org.piramalswasthya.stoptb.database.room.dao.HouseholdDao
-import org.piramalswasthya.stoptb.database.room.dao.KalaAzarDao
-import org.piramalswasthya.stoptb.database.room.dao.LeprosyDao
-import org.piramalswasthya.stoptb.database.room.dao.MalariaDao
 import org.piramalswasthya.stoptb.database.room.dao.SyncDao
 import org.piramalswasthya.stoptb.database.room.dao.TBDao
 import org.piramalswasthya.stoptb.database.room.dao.VitalDao
-import org.piramalswasthya.stoptb.database.room.dao.dynamicSchemaDao.FormResponseDao
-import org.piramalswasthya.stoptb.database.room.dao.dynamicSchemaDao.FormResponseJsonDao
-import org.piramalswasthya.stoptb.database.room.dao.dynamicSchemaDao.FormSchemaDao
 import org.piramalswasthya.stoptb.model.ABHAModel
 import org.piramalswasthya.stoptb.helpers.DatabaseKeyManager
 import org.piramalswasthya.stoptb.helpers.RoomDbEncryptionHelper
-import org.piramalswasthya.stoptb.database.room.dao.dynamicSchemaDao.NCDReferalFormResponseJsonDao
-import org.piramalswasthya.stoptb.model.AESScreeningCache
 import org.piramalswasthya.stoptb.model.BenBasicCache
 import org.piramalswasthya.stoptb.model.BenRegCache
-import org.piramalswasthya.stoptb.model.CbacCache
 import org.piramalswasthya.stoptb.model.ChiefComplaintMasterCache
 import org.piramalswasthya.stoptb.model.DrugItemMasterCache
 import org.piramalswasthya.stoptb.model.DrugFormMasterCache
 import org.piramalswasthya.stoptb.model.DrugFrequencyMasterCache
 import org.piramalswasthya.stoptb.model.DrugDurationUnitMasterCache
-import org.piramalswasthya.stoptb.model.FilariaScreeningCache
 import org.piramalswasthya.stoptb.model.GeneralOpdCache
 import org.piramalswasthya.stoptb.model.GeneralOpdPrescription
 import org.piramalswasthya.stoptb.model.HouseholdCache
-import org.piramalswasthya.stoptb.model.KalaAzarScreeningCache
-import org.piramalswasthya.stoptb.model.LeprosyFollowUpCache
-import org.piramalswasthya.stoptb.model.LeprosyScreeningCache
-import org.piramalswasthya.stoptb.model.MalariaConfirmedCasesCache
-import org.piramalswasthya.stoptb.model.MalariaScreeningCache
-import org.piramalswasthya.stoptb.model.ReferalCache
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
 import org.piramalswasthya.stoptb.model.TBConfirmedTreatmentCache
 import org.piramalswasthya.stoptb.model.VitalCache
 import org.piramalswasthya.stoptb.model.VisitCategoryMasterCache
-import org.piramalswasthya.stoptb.model.dynamicEntity.FormResponseJsonEntity
-import org.piramalswasthya.stoptb.model.dynamicEntity.FormSchemaEntity
-import org.piramalswasthya.stoptb.model.dynamicEntity.NCDReferalFormResponseJsonEntity
 import org.piramalswasthya.stoptb.model.dynamicEntity.DynamicFormEntity
 import org.piramalswasthya.stoptb.model.dynamicEntity.FormVersionEntity
 import org.piramalswasthya.stoptb.model.dynamicEntity.FormSectionEntity
@@ -89,21 +67,9 @@ import org.piramalswasthya.stoptb.model.MissingDataInfoStatusConverter
         HouseholdCache::class,
         BenRegCache::class,
         BeneficiaryIdsAvail::class,
-        CbacCache::class,
         TBScreeningCache::class,
         TBSuspectedCache::class,
-        MalariaScreeningCache::class,
-        AESScreeningCache::class,
-        KalaAzarScreeningCache::class,
-        FilariaScreeningCache::class,
-        LeprosyScreeningCache::class,
-        LeprosyFollowUpCache::class,
-        MalariaConfirmedCasesCache::class,
         ABHAModel::class,
-        FormSchemaEntity::class,
-        FormResponseJsonEntity::class,
-        NCDReferalFormResponseJsonEntity::class,
-        ReferalCache::class,
         TBConfirmedTreatmentCache::class,
         VitalCache::class,
         VisitCategoryMasterCache::class,
@@ -147,21 +113,10 @@ abstract class InAppDb : RoomDatabase() {
     abstract val householdDao: HouseholdDao
     abstract val benDao: BenDao
     abstract val dataMissingBenInfoDao: DataMissingBenInfoDao
-    abstract val cbacDao: CbacDao
     abstract val chiefComplaintMasterDao: ChiefComplaintMasterDao
     abstract val drugMasterDao: DrugMasterDao
     abstract val tbDao: TBDao
-    abstract val malariaDao: MalariaDao
-    abstract val aesDao: AesDao
-    abstract val kalaAzarDao: KalaAzarDao
-    abstract val leprosyDao: LeprosyDao
-    abstract val filariaDao: FilariaDao
     abstract val abhaGenratedDao: ABHAGenratedDao
-    abstract val referalDao: NcdReferalDao
-    abstract fun formSchemaDao(): FormSchemaDao
-    abstract fun formResponseDao(): FormResponseDao
-    abstract fun NCDReferalFormResponseJsonDao(): NCDReferalFormResponseJsonDao
-    abstract fun formResponseJsonDao(): FormResponseJsonDao
     abstract fun dynamicFormMetadataDao(): DynamicFormMetadataDao
     abstract fun counsellingFormResponseDao(): CounsellingFormResponseDao
     abstract val syncDao: SyncDao
@@ -1648,7 +1603,7 @@ abstract class InAppDb : RoomDatabase() {
 
                 // Data-only cleanup, no schema change: the order lifecycle redesign collapsed
                 // IN_PROGRESS/AWAITING_PROVIDER_RESULT into PENDING (see
-                // TBRepo.reducedOrderStatus) so new writes never produce them, but a row already
+                // OrderResultMerger.reducedOrderStatus) so new writes never produce them, but a row already
                 // holding one of those legacy values from before this upgrade would silently fail
                 // DiagnosticResultPollWorker's exact-PENDING pending-order filter and never get
                 // polled again.
@@ -1847,6 +1802,28 @@ abstract class InAppDb : RoomDatabase() {
                 TbBenSummarySql.createTriggers(database)
                 database.execSQL(TbBenSummarySql.FILL)
                 database.execSQL(BenSearchSql.FILL)
+            }
+        }
+
+        /**
+         * v76: drops the CBAC, NCD referral and NCD follow-up tables, the HBNC form tables and
+         * the old disease programme tables (malaria, AES, kala-azar, filaria, leprosy). Those
+         * screens, their sync and their server endpoints are gone; nothing reads these rows any more.
+         */
+        val MIGRATION_75_76 = object : Migration(75, 76) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("DROP TABLE IF EXISTS `CBAC`")
+                database.execSQL("DROP TABLE IF EXISTS `NCD_REFER`")
+                database.execSQL("DROP TABLE IF EXISTS `ncd_referal_all_visit`")
+                database.execSQL("DROP TABLE IF EXISTS `form_schema`")
+                database.execSQL("DROP TABLE IF EXISTS `all_visit_history`")
+                database.execSQL("DROP TABLE IF EXISTS `MALARIA_SCREENING`")
+                database.execSQL("DROP TABLE IF EXISTS `MALARIA_CONFIRMED`")
+                database.execSQL("DROP TABLE IF EXISTS `AES_SCREENING`")
+                database.execSQL("DROP TABLE IF EXISTS `KALAZAR_SCREENING`")
+                database.execSQL("DROP TABLE IF EXISTS `FILARIA_SCREENING`")
+                database.execSQL("DROP TABLE IF EXISTS `LEPROSY_SCREENING`")
+                database.execSQL("DROP TABLE IF EXISTS `LEPROSY_FOLLOW_UP`")
             }
         }
 
@@ -2406,7 +2383,7 @@ abstract class InAppDb : RoomDatabase() {
 
 
         // Bump together with a new MIGRATION_x_y added to MIGRATIONS below.
-        const val DB_VERSION = 75
+        const val DB_VERSION = 76
 
         // Oldest schema version that can be migrated in place.
         const val OLDEST_MIGRATABLE_VERSION = 2
@@ -2486,7 +2463,8 @@ abstract class InAppDb : RoomDatabase() {
             MIGRATION_71_72,
             MIGRATION_72_73,
             MIGRATION_73_74,
-            MIGRATION_74_75
+            MIGRATION_74_75,
+            MIGRATION_75_76
         )
 
         fun getInstance(appContext: Context): InAppDb {

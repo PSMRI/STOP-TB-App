@@ -37,8 +37,6 @@
     <string name="age_gender_label">आयु / लिंग</string>
     <string name="diagnosis_label">निदान</string>
 
-    <string name="counselling_notes_label">अतिरिक्त टिप्पणियाँ (वैकल्पिक)</string>
-    <string name="counselling_notes_hint">यहाँ टिप्पणी दर्ज करें</string>
 
     <string name="counselling_nikshay_id_format">निक्षय आईडी: %1$s</string>
     <string name="counselled">परामर्शित</string>

@@ -1,0 +1,39 @@
+package org.piramalswasthya.stoptb.ui.home_activity.all_ben
+
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.model.DiagnosticOrderType
+import org.piramalswasthya.stoptb.ui.home_activity.all_ben.AllBenViewModel.OrderActionResult
+
+class RetryOutcomeTest {
+
+    @Test
+    fun pendingOrderIsReportedAsCreated() {
+        val result = retryOutcome(DiagnosticOrderType.XRAY_CHEST, storedStatus = "PENDING", storedError = null)
+        assertThat(result).isEqualTo(
+            OrderActionResult.Success(R.string.order_action_new_order_created, DiagnosticOrderType.XRAY_CHEST)
+        )
+    }
+
+    @Test
+    fun failedOrderShowsTheServerReason() {
+        val reason = "HTTP 400 BAD_REQUEST: Invalid dateOfBirth"
+        val result = retryOutcome(DiagnosticOrderType.XRAY_CHEST, storedStatus = "FAILED", storedError = "  $reason ")
+        assertThat(result).isEqualTo(
+            OrderActionResult.Error(R.string.order_action_order_failed_reason, messageArg = reason)
+        )
+    }
+
+    @Test
+    fun failedOrderWithoutReasonShowsGenericFailure() {
+        val result = retryOutcome(DiagnosticOrderType.SPUTUM_TRUENAT, storedStatus = "failed", storedError = " ")
+        assertThat(result).isEqualTo(OrderActionResult.Error(R.string.order_action_order_failed))
+    }
+
+    @Test
+    fun closedOrderIsNotTreatedAsFailure() {
+        val result = retryOutcome(DiagnosticOrderType.SPUTUM_TRUENAT, storedStatus = "CLOSED", storedError = null)
+        assertThat(result).isInstanceOf(OrderActionResult.Success::class.java)
+    }
+}

@@ -21,16 +21,10 @@
     <string name="long_to_string">%d</string>
     <string name="tv_reg_date_ph">নিবন্ধনৰ তাৰিখ</string>
     <string name="tv_ben_name_ph">উপকাৰীৰ নাম</string>
-    <string name="tv_type_of_list">তালিকাৰ প্ৰকাৰ</string>
     <string name="tv_rch_id">RCH আইডি</string>
-    <string name="tv_ben_surname">উপকাৰীৰ বৰ্গীকৰণ</string>
-    <string name="tv_gender_ph">লিংগ</string>
     <string name="tv_father_name_ph">পিতৃৰ নাম</string>
     <string name="tv_family_head_name_ph">Head of Family</string>
-    <string name="tv_ben_id_ph">উপকাৰী আইডি</string>
     <string name="tv_mob_no_ph">"ম\'বাইল নম্বৰ</string>
-    <string name="tv_age_ph">বয়স</string>
-    <string name="tv_suspected_hrp_ph">সন্দেহভাৱ হাৰ্প</string>
     <string name="iv_sync_state_tv">সময়সৰণি স্থিতি</string>
     <string name="iv_death_indicator">মৃত্যু</string>
     <string name="add_file">ফাইল যোগ কৰক</string>
@@ -72,12 +66,9 @@
     <string name="registration_date">নিবন্ধনৰ তাৰিখ</string>
     <string name="beneficiary_id">লাভকাৰী পৰিচয়পত্ৰ</string>
     <string name="rch_id">RCH পৰিচয়পত্ৰ</string>
-    <string name="sync_to_local">স্থানীয়ত সমকৰণ কৰক</string>
     <string name="husband_s_name">পৰাৰৰ নাম</string>
     <string name="household_id">পৰাৰ পৰিচয়পত্ৰ</string>
     <string name="contact_number">যোগাযোগ নম্বৰ</string>
-    <string name="add_cbac">CBAC যোগ কৰক</string>
-    <string name="view_cbac">CBAC চাবলৈ</string>
     <string name="view">চাবলৈ</string>
     <string name="home">ঘৰ</string>
     <string name="total_unscreened">স্ক্ৰীনিং নকৰা হিতাধিকাৰী</string>
@@ -90,15 +81,8 @@
     <string name="go_to_home">হোমলৈ যাওক</string>
     <string name="change_language">ভাষা সলনি কৰক</string>
     <string name="adult_registration">পৰাৰ্পৰ্ণৰ পঞ্জীকৰণ</string>
-    <string name="ncd_eligible_list">NCD যোগ্য তালিকা</string>
-    <string name="ncd_list">NCD তালিকা</string>
-    <string name="ncd_non_eligible_list">এনচিডি অগ্ৰাধিকাৰ তালিকা</string>
-    <string name="ncd_priority_list">NCD প্ৰাথমিকতা তালিকা</string>
     <string name="household_members">পৰাৰ সদস্য</string>
-    <string name="hbnc">HBNC</string>
     <string name="hbyc">HBYC</string>
-    <string name="eligible_couple_registration">যোগ্য জনপৰা পৰাৰ পঞ্জীকৰণ</string>
-    <string name="eligible_couple_tracking_list">যোগ্য জনপৰা পৰাৰ ট্ৰেকিং তালিকা</string>
     <string name="tb_screening_list">TB স্ক্ৰীনিং তালিকা</string>
     <string name="tb_suspected_list">TB সম্ভাব্য তালিকা</string>
     <string name="tb_screening_form">TB স্ক্ৰীনিং ফৰ্ম</string>
@@ -139,10 +123,6 @@
     <string name="delete_my_account">মোৰ একাউণ্টটো ডিলিট কৰিবলৈ অনুৰোধ</string>
     <string name="monthly_claim_summary">মাহেকীয়া দাবীৰ সাৰাংশ</string>
     <string name="support">সহায়</string>
-    <string name="to_do_list">কৰণীয়ৰ তালিকা</string>
-    <string name="beneficiaries_due_for_anc">গৰ্ভাৱস্থাৰ যত্ন (ANC) লৈ বঁটা পাবলগীয়া लाभান্বিত</string>
-    <string name="beneficiaries_due_for_immunization">টিকাকৰণৰ বাবে বঁটা পাবলগীয়া লাভান্বিত</string>
-    <string name="high_risk_cases">উচ্চ ঝুঁকিপূৰ্ণ কেচ</string>
     <string name="high_risk_pregnant_women">উচ্চ ঝুঁকিপূৰ্ণ গৰ্ভৱতী মহিলা</string>
     <string name="high_risk_non_pregnant_women">উচ্চ ঝুঁকিপূৰ্ণ অগৰ্ভৱতী মহিলা</string>
     <string name="low_birth_weight_babies">কম ওজনৰ নবজাত শিশুসকল</string>
@@ -153,100 +133,38 @@
     <string name="female">মহিলা</string>
     <string name="transgender">ৰূপান্তৰিত লিংগ</string>
     <string name="tv_husband_name_ph">স্বামীৰ নাম</string>
-    <string name="antra_injection_details">ANTRA Injection Details</string>
     <string name="dose">Dose</string>
-    <string name="next_due_date">Next Due Date</string>
     <string name="optional">(Optional)</string>
     <string name="optional_">Optional</string>
     <string name="mandatory">Mandatory <font color='#FF0000'>*</font></string>
-    <string name="higher_healthcare_center">উচ্চতৰ স্বাস্থ্যসেৱা কেন্দ্ৰ</string>
-    <string name="additional_services">অতিৰিক্ত সেৱা</string>
 
     <string name="tv_spouse_name_ph">পত্নী/স্বামীৰ নাম</string>
     <string name="chat_error">আপোনাৰ চেটবট লোড হোৱাত কিছুমান ত্ৰুটি হৈছে</string>
     <string name="help_and_support">সহায় আৰু সমৰ্থন</string>
-    <string name="immunization_dosage_count"/>
     <string name="form_input_alphabet_special_only_error">কেৱল বৰ্ণমালা আৰু বিশেষ চিহ্নসমূহ অনুমোদিত!</string>
     <string name="form_input__no_alpha_space_error">বৰ্ণমালা বা খালী ঠাই অনুমোদিত নহয়!</string>
     <string name="form_input_digit_only_error">কেৱল সংখ্যা অনুমোদিত!</string>
     <string name="form_input_invalid_pincode">পিনকোড 0ৰে আৰম্ভ হ\'ব নোৱাৰে</string>
     <string name="full_name">সম্পূৰ্ণ নাম</string>
-    <string name="other">অন্যান্য</string>
     <string name="district">জিলা</string>
     <string name="view_household_information">ঘৰ-সংক্ৰান্ত তথ্য চাওক</string>
     <string name="hello">নমস্কাৰ</string>
-    <string name="select_immunization_category">টিকাকৰণৰ শ্ৰেণী বাছনি কৰক</string>
     <string name="children">শিশু</string>
     <string name="mother">মাক</string>
-    <string name="patient_information">ৰোগীৰ তথ্য</string>
-    <string name="mother_name">মাকৰ নাম</string>
-    <string name="previous_vaccine_details">পূৰ্বৰ টিকা সম্পৰ্কিত তথ্য</string>
-    <string name="due_serial">বাকী থকা ক্ৰমিক সংখ্যা</string>
     <string name="saving_form">ফৰ্ম সংৰক্ষণ কৰি আছে</string>
     <string name="previous">পূৰ্বৱৰ্তী</string>
     <string name="next">পৰৱৰ্তী</string>
     <string name="edit">সম্পাদনা কৰক</string>
-    <string name="field_is_required">%s প্ৰয়োজনীয়</string>
-    <string name="_0">0</string>
-    <string name="high_risk_babies">উচ্চ-ঝুঁকিপূর্ণ শিশুসমূহ</string>
     <string name="pregnancy_weeks">গৰ্ভাৱস্থাৰ সপ্তাহ</string>
     <string name="add_visit">পৰিদৰ্শন যোগ কৰক</string>
-    <string name="non_pregnant_women_eligible_couple_section">গৰ্ভৱতী নহয় থকাৰ মহিলাসকল (যোগ্য দম্পতি) বিভাগ</string>
 <!--HBNC-->
-    <string-array name="hbnc_place_of_delivery_array">
-        <item name="hbnc_place_of_delivery_1">ঘৰ</item>
-        <item name="hbnc_place_of_delivery_2">স্বাস্থ্য কেন্দ্ৰ</item>
-        <item name="hbnc_place_of_delivery_3">সামূহিক স্বাস্থ্য কেন্দ্ৰ</item>
-        <item name="hbnc_place_of_delivery_4">প্ৰাথমিক স্বাস্থ্য কেন্দ্ৰ</item>
-    </string-array>
 
-    <string-array name="hbnc_baby_gender">
-        <item name="hbnc_male">পুৰুষ</item>
-        <item name="hbnc_female">মহিলা</item>
-        <item name="hbnc_transgender">তৃতীয় লিংগ</item>
-    </string-array>
 
-    <string-array name="hbnc_type_of_delivery">
-        <item name="hbnc_normal_delivery">স্বাভাৱিক প্ৰসৱ</item>
-        <item name="hbnc_c_section">চিজেৰিয়ান প্ৰসৱ</item>
-        <item name="hbnc_assisted">সহায়তাপ্ৰদান</item>
-    </string-array>
 
-    <string-array name="hbnc_feeding_of_baby">
-        <item name="hbnc_feeding_of_baby_1">মাতৃৰ দুধ</item>
-        <item name="hbnc_feeding_of_baby_2">পানী</item>
-        <item name="hbnc_feeding_of_baby_3">মধু</item>
-        <item name="hbnc_feeding_of_baby_4">মিচ্ৰিৰ পানী</item>
-        <item name="hbnc_feeding_of_baby_5">ছাগলীৰ দুধ</item>
-        <item name="hbnc_feeding_of_baby_6">অন্য</item>
-    </string-array>
 
-    <string-array name="hbnc_child_immunization_status">
-        <item name="hbnc_bcg">বিৰুধী-ক্ষয় ৰোগৰ টিকা (BCG)</item>
-        <item name="hbnc_polio">পোলিঅ\' টিকা</item>
-        <item name="hbnc_dpt_1">ডি-পি-টি ১ (DPT 1)</item>
-        <item name="hbnc_hapatitis_b">হেপাটাইটিছ-বি টিকা</item>
-    </string-array>
 
-    <string-array name="hbnc_baby_eye_condition">
-        <item name="hbnc_forcefully">স্বাভাৱিক</item>
-        <item name="hbnc_weakly">ফুলা</item>
-        <item name="hbnc_feed_with_spoon">পুঁজ ওলাইছে</item>
-    </string-array>
 
-    <string-array name="hbnc_supervisor">
-        <item name="hbnc_asha_facilitator">আশা সমন্বয়ক</item>
-        <item name="hbnc_anm">এ.এন.এম (সহায়ক নার্স মিজৱাইফ)</item>
-        <item name="hbnc_mpw">এম.পি.ডব্লিউ (বহুমুখী কৰ্মী)</item>
-    </string-array>
 
-    <string-array name="hbnc_place_of_baby_death">
-        <item name="hbnc_home">গৃহ</item>
-        <item name="hbnc_sub_center">উপ-কেন্দ্ৰ</item>
-        <item name="hbnc_phc">প্ৰাথমিক স্বাস্থ্য কেন্দ্ৰ</item>
-        <item name="hbnc_chc">সামূহিক স্বাস্থ্য কেন্দ্ৰ</item>
-        <item name="hbnc_other">অন্য</item>
-    </string-array>
     <string-array name="deworming_location_options">
         <item>School</item>
         <item>Anganwadi Centre</item>
@@ -254,46 +172,12 @@
         <item>Home Visit</item>
     </string-array>
 
-    <string-array name="hbnc_gestational_age">
-        <item name="hbnc_weak_1">২৪ – ৩৪ সপ্তাহ</item>
-        <item name="hbnc_weak_2">৩৪ – ৩৬ সপ্তাহ</item>
-        <item name="hbnc_weak_3">৩৬ – ৩৮ সপ্তাহ</item>
-    </string-array>
-
-    <string-array name="hbnc_place_of_mother_death">
-        <item name="hbnc_home">গৃহ</item>
-        <item name="hbnc_subcenter">উপ-কেন্দ্ৰ</item>
-        <item name="hbnc_phc">প্ৰাথমিক স্বাস্থ্য কেন্দ্ৰ</item>
-        <item name="hbnc_chc">সামূহিক স্বাস্থ্য কেন্দ্ৰ</item>
-        <item name="hbnc_other">অন্য</item>
-    </string-array>
-
-    <string-array name="hbnc_mother_problems">
-        <item name="hbnc_mother_problem_1">অত্যধিক ৰক্তক্ষৰণ</item>
-        <item name="hbnc_mother_problem_2">অচেতন / খিঁচুনি</item>
-    </string-array>
-
-    <string-array name="hbnc_unusual_with_the_baby">
-        <item name="hbnc_unusual_with_baby_1">হাত-পা বাঁকা</item>
-        <item name="hbnc_unusual_with_baby_2">ওঁঠত ফাঁক (চিড়)</item>
-        <item name="hbnc_unusual_with_baby_3">অন্য</item>
-    </string-array>
-
-    <string-array name="hbnc_place_of_baby_referral">
-        <item name="hbnc_place_of_baby_referral_1">উপ-কেন্দ্ৰ</item>
-        <item name="hbnc_place_of_baby_referral_2">প্ৰাথমিক স্বাস্থ্য কেন্দ্ৰ</item>
-        <item name="hbnc_place_of_baby_referral_3">সামূহিক স্বাস্থ্য কেন্দ্ৰ</item>
-        <item name="hbnc_place_of_baby_referral_4">মহকুমা চিকিৎসালয়</item>
-        <item name="hbnc_place_of_baby_referral_5">জিলা চিকিৎসালয়</item>
-        <item name="hbnc_place_of_baby_referral_6">মেডিকেল কলেজ হাস্পতাল</item>
-        <item name="hbnc_place_of_baby_referral_7">পৰিবহন চলি থকা অৱস্থাত</item>
-        <item name="hbnc_place_of_baby_referral_8">ব্যক্তিগত চিকিৎসালয়</item>
-        <item name="hbnc_place_of_baby_referral_9">স্বীকৃতিপ্ৰাপ্ত ব্যক্তিগত চিকিৎসালয়</item>
-        <item name="hbnc_place_of_baby_referral_10">অন্য</item>
-    </string-array>
 
 
-    <string name="mda_form_campagain_title">Lymphatic Filariasis (LF) Mass Drug Administration (MDA) campaign</string>
+
+
+
+
     <string name="PREF_NAME">Sakhi-pref-1</string>
     <string name="PREF_D2D_API_KEY">JWT-Token_A</string>
     <string name="PREF_primary_API_KEY">JWT-Token_B</string>
@@ -311,15 +195,7 @@
     <string name="radio_title">%s<span> *</span></string>
     <string name="radio_title_ds">%s<span> **</span></string>
     <string name="str_add_member">সদস্য যোগ কৰক</string>
-    <string name="death_date">মৃত্যুৰ তাৰিখ</string>
-    <string name="visit_date">ভিজিটৰ তাৰিখ</string>
-    <string name="aes_case_status_date">AES / JE কেছ স্থিতিৰ তাৰিখ</string>
-    <string name="place_of_Death">মৃত্যুৰ স্থান</string>
-    <string name="reason_of_Death">মৃত্যুৰ কাৰণ</string>
     <string name="beneficiary_status">হিতাধিকাৰীৰ স্থিতি</string>
-    <string name="refer_to">ৰেফাৰ কৰা হৈছে</string>
-    <string name="ncd_refer_alert">আপুনি HWC সুবিধালৈ ৰেফাৰ কৰিব বিচাৰে নেকি?</string>
-    <string name="cbac_screening_submitted">CBAC স্ক্ৰীনিং দাখিল কৰা হৈছে</string>
     <string name="mosquito_net_off">মহ জাল বন্ধ</string>
     <string name="btn_apply">প্ৰয়োগ কৰক</string>
     <string name="iv_case_status_tv">কেছ স্থিতি</string>
@@ -335,16 +211,10 @@
     <string name="form_input_alphabet_special__digit_only_error">কেৱল আখৰ, বিশেষ আখৰ আৰু সংখ্যা অনুমোদিত!</string>
     <string name="abha_number_digit">ABHA নম্বৰ ১৪ সংখ্যাৰ হ\'ব লাগিব</string>
     <string name="ifsc">৪টা আখৰ আৰু তাৰ পিছত ৭টা সংখ্যা (যেনে, ABCD1234567)!</string>
-    <string name="other_place">মৃত্যুৰ অন্য স্থান</string>
-    <string name="other_reason">মৃত্যুৰ অন্য কাৰণ</string>
     <string name="no_of_elderly_children">প্ৰাপ্তবয়স্ক সন্তানৰ সংখ্যা (১৫ বছৰৰ ওপৰত)</string>
-    <string name="visit_no">ভিজিট নং</string>
     <string name="add">যোগ কৰক</string>
     <string name="asha_profile">প্ৰ\'ফাইল</string>
-    <string name="ncd_refer_form">NCD ৰেফাৰ ফৰ্ম</string>
     <string name="ncd_refer_list">ৰেফাৰেল</string>
-    <string name="hwc_refer_form">HWC ৰেফাৰ ফৰ্ম</string>
-    <string name="ec">EC</string>
     <string name="tb_confirmed_list">নিশ্চিত টিবি তালিকা</string>
     <string name="tb_confirmed_form">নিশ্চিত টিবি ফৰ্ম</string>
     <string name="otp_resent">OTP পুনৰ প্ৰেৰণ কৰা হৈছে</string>
@@ -361,9 +231,6 @@
     <string name="heading">ইতিহাস</string>
     <string name="new_abha">নতুন ABHA</string>
     <string name="existing_abha">বৰ্তমান ABHA</string>
-    <string name="referred_date">ৰেফাৰেলৰ তাৰিখ</string>
-    <string name="referred_from">ৰেফাৰ কৰা হৈছে</string>
-    <string name="referral_reason">ৰেফাৰেলৰ কাৰণ</string>
     <string name="date_of_provision">প্ৰদানৰ তাৰিখ</string>
     <string name="bottle_number">বটলৰ নম্বৰ</string>
     <string name="s_no">ক্ৰমিক নং</string>
@@ -376,8 +243,6 @@
     <string name="add_wife">পত্নী পঞ্জীয়ন কৰক</string>
     <string name="add_husband">স্বামী পঞ্জীয়ন কৰক</string>
     <string name="hof">HOF</string>
-    <string name="select_visit">ভিজিট বাছনি কৰক</string>
-    <string name="no_previous_visits_available">কোনো পূৰ্বৰ ভিজিট উপলব্ধ নহয়</string>
     <string name="add_children">শিশু পঞ্জীয়ন কৰক</string>
     <string name="view_children">শিশু চাওক</string>
     <string name="newAbha">নতুন</string>
@@ -442,16 +307,10 @@
     <string name="actual_treatment_completion_date">প্ৰকৃত চিকিৎসা সম্পূৰ্ণ হোৱাৰ তাৰিখ</string>
     <string name="expected_treatment_completion_date">প্ৰত্যাশিত চিকিৎসা সম্পূৰ্ণ হোৱাৰ তাৰিখ</string>
     <string name="treatment_status">চিকিৎসাৰ স্থিতি</string>
-    <string name="phone_no">ফোন নং</string>
-    <string name="name_of_pregnant_woman">গৰ্ভৱতী মহিলাৰ নাম</string>
     <string name="husband_name">স্বামীৰ নাম</string>
-    <string name="last_home_visit_date">শেষ ঘৰ ভিজিটৰ তাৰিখ</string>
     <string name="screening">স্ক্ৰীনিং</string>
     <string name="suspected">সন্দেহজনক</string>
     <string name="pending">Pending</string>
-    <string name="malaria_confirmed">Confirmed</string>
-    <string name="malaria_not_confirmed">Not Confirmed</string>
-    <string name="malaria_treatment_started">Treatment Started</string>
     <string name="symptomatic_tb_screening">লক্ষণযুক্ত TB স্ক্ৰিনিং</string>
     <string name="check_if_the_person_has_any_of_these_symptoms">ব্যক্তিজনৰ এই লক্ষণসমূহৰ যিকোনো এটা আছে নে নাই পৰীক্ষা কৰক:</string>
     <string name="tb_asymptomatic_symptoms">লক্ষণবিহীন TB স্ক্ৰিনিং</string>
@@ -478,12 +337,8 @@
     <string name="home_card_all_ben_subtitle">সকলো হিতাধিকাৰী চাওক আৰু ব্যৱস্থাপনা কৰক</string>
     <string name="home_card_household_subtitle">পৰিয়াল পঞ্জীয়ন আৰু পৰিচালনা কৰক</string>
     <string name="home_card_tb_subtitle">টিবি স্ক্ৰিনিং আৰু সহায় অনুসৰণ কৰক</string>
-    <string name="home_card_ncd_subtitle">এনচিডি কার্যপ্রবাহ পৰিচালনা কৰক</string>
     <string name="home_card_referral_subtitle">ৰেফাৰ কৰা কেছসমূহৰ অনুসৰণ কৰক</string>
     <string name="home_card_rch_subtitle">RCH ID-ৰ সৈতে সংযুক্ত হিতাধিকাৰী</string>
-    <string name="home_card_ncd_eligible_subtitle">যোগ্য হিতাধিকাৰী স্ক্ৰিন আৰু পৰিচালনা কৰক</string>
-    <string name="home_card_ncd_priority_subtitle">উচ্চ অগ্ৰাধিকাৰ NCD ফলো-আপ অনুসৰণ কৰক</string>
-    <string name="home_card_ncd_non_priority_subtitle">কম ঝুঁকিৰ স্ক্ৰীণ কৰা হিতাধিকাৰী পৰিচালনা কৰক</string>
     <string name="home_card_tb_screening_subtitle">টিবি স্ক্ৰিনিং আৰম্ভ আৰু পৰ্যালোচনা কৰক</string>
     <string name="home_card_tb_suspected_short_subtitle">সম্ভাব্য টিবি কেছসমূহৰ অনুসৰণ কৰক</string>
     <string name="home_card_tb_confirmed_short_subtitle">নিশ্চিত টিবি ৰোগীক অনুসৰণ কৰক</string>

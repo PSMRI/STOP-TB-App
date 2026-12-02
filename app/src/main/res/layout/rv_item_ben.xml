@@ -1121,20 +1121,12 @@
             </LinearLayout>
 
             <ViewStub
-                    android:id="@+id/eye_surgery_stub"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout="@layout/rv_item_ben_eye_surgery"
-                    android:layout_marginHorizontal="@dimen/padding_normal"
-                    android:layout_marginBottom="0dp"
-                    app:layout_constraintTop_toBottomOf="@id/ll_examine_action" />
-            <ViewStub
                     android:id="@+id/add_spouse_stub"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout="@layout/rv_item_ben_add_spouse"
                     android:layout_marginHorizontal="@dimen/padding_normal"
-                    app:layout_constraintTop_toBottomOf="@id/eye_surgery_stub"
+                    app:layout_constraintTop_toBottomOf="@id/ll_examine_action"
                     app:layout_constraintBottom_toBottomOf="parent" />
 
         </androidx.constraintlayout.widget.ConstraintLayout>

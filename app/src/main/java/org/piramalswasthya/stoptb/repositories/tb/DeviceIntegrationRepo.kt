@@ -62,9 +62,6 @@ class DeviceIntegrationRepo @Inject constructor(
         }
     }
 
-    suspend fun checkDeviceIntegration(orderType: String): Boolean =
-        isIntegrated(getVendorHealth(orderType))
-
     private fun isIntegrated(health: NetworkResponse<String>): Boolean {
         if (health is NetworkResponse.Success) {
             val dataStr = health.data

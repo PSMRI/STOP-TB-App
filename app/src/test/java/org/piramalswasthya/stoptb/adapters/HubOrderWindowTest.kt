@@ -2,18 +2,16 @@ package org.piramalswasthya.stoptb.adapters
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
-import org.mockito.Mockito
-import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
+import org.piramalswasthya.stoptb.adapters.bencard.HUB_ORDER_CREATION_WINDOW_MS
+import org.piramalswasthya.stoptb.adapters.bencard.OrderCardPrefs
+import org.piramalswasthya.stoptb.adapters.bencard.hubOrderWindowRemaining
+import org.piramalswasthya.stoptb.adapters.bencard.withoutHubPlaceholder
 import org.piramalswasthya.stoptb.model.TbDiagnosticsCardFields
 
 class HubOrderWindowTest {
 
-    private fun pref(camp: Boolean = true, hubCreates: Boolean = true): PreferenceDao {
-        val pref = Mockito.mock(PreferenceDao::class.java)
-        Mockito.`when`(pref.isCampModeEnabled()).thenReturn(camp)
-        Mockito.`when`(pref.hubCreatesReferralOrders()).thenReturn(hubCreates)
-        return pref
-    }
+    private fun pref(camp: Boolean = true, hubCreates: Boolean = true) =
+        OrderCardPrefs(campModeEnabled = camp, hubCreatesReferralOrders = hubCreates)
 
     private fun diag(screenedAt: Long?) = TbDiagnosticsCardFields(benId = 1L, latestScreeningAt = screenedAt)
 
@@ -35,7 +33,7 @@ class HubOrderWindowTest {
         val now = System.currentTimeMillis()
         assertThat(hubOrderWindowRemaining(diag(now), pref(hubCreates = false))).isEqualTo(0L)
         assertThat(hubOrderWindowRemaining(diag(now), pref(camp = false))).isEqualTo(0L)
-        assertThat(hubOrderWindowRemaining(diag(now), null)).isEqualTo(0L)
+        assertThat(hubOrderWindowRemaining(diag(now), OrderCardPrefs.NONE)).isEqualTo(0L)
     }
 
     @Test

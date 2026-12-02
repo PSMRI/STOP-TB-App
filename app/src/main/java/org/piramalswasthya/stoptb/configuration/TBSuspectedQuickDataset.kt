@@ -4,6 +4,7 @@ import android.content.Context
 import android.widget.LinearLayout
 import java.util.Calendar
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.configuration.tb.TbReferralRules
 import org.piramalswasthya.stoptb.helpers.Languages
 import org.piramalswasthya.stoptb.model.AgeUnit
 import org.piramalswasthya.stoptb.model.BenRegCache
@@ -290,7 +291,9 @@ class TBSuspectedQuickDataset(
         title = resources.getString(R.string.tb_liquid_culture_result),
         arrayId = R.array.tb_test_result,
         entries = resources.getStringArray(R.array.tb_test_result),
-        required = false
+        required = false,
+        // Reports changes so Submit can appear once a result is chosen.
+        hasDependants = true
     )
 
     // ── Setup ─────────────────────────────────────────────────────────────────
@@ -903,6 +906,9 @@ class TBSuspectedQuickDataset(
                 }
             }
 
+            // No dependants: the adapter already set the value; only Submit visibility changes.
+            liquidCultureResult.id -> -1
+
             else -> 0
         }
     }
@@ -1028,6 +1034,8 @@ class TBSuspectedQuickDataset(
     // ── Submit visibility ─────────────────────────────────────────────────────
 
     fun shouldShowSubmit(): Boolean {
+        // Liquid Culture Enter Result: the result is the only input, so nothing to submit until it is chosen.
+        if (referralType == 8 && !lockLiquidCulture && liquidCultureResult.value.isNullOrBlank()) return false
         if (!referralMode) return true
         return listOf(
             shouldShowDigitalChestXray() && !lockDigitalChestXray,
@@ -1475,6 +1483,7 @@ class TBSuspectedQuickDataset(
 
         liquidCultureResult.isEnabled =
             shouldShowLiquidCultureConducted() && isYes(liquidCultureConducted) && !lockLiquidCulture
+        liquidCultureResult.required = referralType == 8 && liquidCultureResult.isEnabled
         if (!shouldShowLiquidCultureConducted() || !isYes(liquidCultureConducted)) {
             resetField(liquidCultureResult)
         }
@@ -1699,18 +1708,10 @@ class TBSuspectedQuickDataset(
         }
     }
 
-    private fun isPregnant(): Boolean {
-        // Source 1: Ben registration reproductive status
-        val reproductiveStatus = benCache?.genDetails?.reproductiveStatus
-        val pregnantFromBen = benCache?.genDetails?.reproductiveStatusId == 1 ||
-            reproductiveStatus.equals("Yes", ignoreCase = true)
-
-        // Source 2: Vital Screen → Key Population / Risk Factors = "PREGNANCY" (stored as code, language-independent)
-        val pregnantFromVital = vitalCache?.keyPopulationRiskFactors
-            ?.any { it.equals("PREGNANCY", ignoreCase = true) } == true
-
-        return pregnantFromBen || pregnantFromVital
-    }
+    /** Registration, vitals or screening key population; see TbReferralRules. */
+    private fun isPregnant(): Boolean = TbReferralRules.isPregnant(
+        benCache, vitalCache?.keyPopulationRiskFactors, screeningCache?.keyPopulationRiskFactors
+    )
 
     private fun mapMtbResultForUi(value: String?): String? {
         if (value == null) return null
