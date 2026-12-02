@@ -21,67 +21,70 @@ interface BenSearchQueries {
 
     /** Source 0: All Beneficiaries. */
     @Query(BenListSql.FROM_VILLAGES + BenListSql.FILTERS + BenListSql.DEFAULT_ORDER + BenListSql.PAGE)
-    suspend fun allBenPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun allBenPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     /** Source 1: with an ABHA number. */
     @Query(BenListSql.FROM_VILLAGES + BenListSql.ABHA + BenListSql.FILTERS + BenListSql.DEFAULT_ORDER + BenListSql.PAGE)
-    suspend fun abhaBenPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun abhaBenPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     /** Source 2: with an RCH id. */
     @Query(BenListSql.FROM_VILLAGES + BenListSql.RCH + BenListSql.FILTERS + BenListSql.DEFAULT_ORDER + BenListSql.PAGE)
-    suspend fun rchBenPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun rchBenPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     /** Source 3: aged 30 or more. */
     @Query(BenListSql.FROM_VILLAGES + BenListSql.AGE_30_PLUS + BenListSql.FILTERS + BenListSql.DEFAULT_ORDER + BenListSql.PAGE)
-    suspend fun age30PlusPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun age30PlusPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     /** Source 4: eligible couples. */
     @Query(BenListSql.FROM_VILLAGES + BenListSql.ELIGIBLE_COUPLE + BenListSql.FILTERS + BenListSql.DEFAULT_ORDER + BenListSql.PAGE)
-    suspend fun eligibleCouplePage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun eligibleCouplePage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     /** Source 5: Health and Wellness Centre referral. */
     @Query(BenListSql.HWC_PAGE)
-    suspend fun hwcReferralPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun hwcReferralPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     /** Source 6: Digital Chest X-ray referral. */
     @Query(BenListSql.XRAY_PAGE)
-    suspend fun xrayReferralPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun xrayReferralPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     /** Source 7: TrueNat referral. */
     @Query(BenListSql.TRUENAT_PAGE)
-    suspend fun trueNatReferralPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun trueNatReferralPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     /** Source 8: Liquid Culture referral. */
     @Query(BenListSql.LIQUID_CULTURE_PAGE)
-    suspend fun liquidCultureReferralPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun liquidCultureReferralPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     // Sources 5-8 for a narrow search: same rows and order, read from the search matches.
     @Query(BenListSql.HWC_MATCHES_PAGE)
-    suspend fun hwcReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun hwcReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     @Query(BenListSql.XRAY_MATCHES_PAGE)
-    suspend fun xrayReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun xrayReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     @Query(BenListSql.TRUENAT_MATCHES_PAGE)
-    suspend fun trueNatReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun trueNatReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     @Query(BenListSql.LIQUID_CULTURE_MATCHES_PAGE)
-    suspend fun liquidCultureReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun liquidCultureReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
+    @Query(BenListSql.CLINICAL_ASSESSMENT_MATCHES_PAGE)
+    suspend fun clinicalAssessmentMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     @Query(BenListSql.SEARCH_MATCH_COUNT)
     suspend fun countSearchMatches(ftsQuery: String, cap: Int): Int
 
     /** Source 9: TPT (household contacts of a confirmed case). */
     @Query(BenListSql.FROM_VILLAGES + BenListSql.TPT + BenListSql.FILTERS + BenListSql.DEFAULT_ORDER + BenListSql.PAGE)
-    suspend fun tptPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun tptPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     /** Source 10: Clinical Assessment & Diagnosis referral. */
     @Query(BenListSql.CLINICAL_ASSESSMENT_PAGE)
-    suspend fun clinicalAssessmentPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun clinicalAssessmentPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     /** Source 11: Vulnerable Population. */
     @Query(BenListSql.FROM_VILLAGES + BenListSql.VULNERABLE + BenListSql.FILTERS + BenListSql.DEFAULT_ORDER + BenListSql.PAGE)
-    suspend fun vulnerablePopulationPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, vulnerabilityCode: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun vulnerablePopulationPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, vulnerabilityCode: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     @Query("SELECT * FROM BEN_BASIC_CACHE WHERE villageId = :selectedVillage AND isDeactivate = 0 AND isNonHH = 1 ORDER BY BEN_BASIC_CACHE.updatedDate DESC")
     fun getNonHHBeneficiaries(selectedVillage: Int): Flow<List<BenBasicCache>>
@@ -125,8 +128,20 @@ interface BenSearchQueries {
         SELECT * FROM BEN_BASIC_CACHE
         WHERE villageId = :selectedVillage AND isDeactivate = 0 AND isNonHH = 1
         AND (:query = '' OR benName LIKE '%' || :query || '%' OR benSurname LIKE '%' || :query || '%' OR (IFNULL(benName, '') || ' ' || IFNULL(benSurname, '')) LIKE '%' || :query || '%' OR CAST(mobileNo AS TEXT) LIKE '%' || REPLACE(:query, ' ', '') || '%')
+        AND benId NOT IN (:excludeIds)
         ORDER BY COALESCE(NULLIF(createdDate, 0), regDate, 0) DESC, benId DESC
         LIMIT :limit OFFSET :offset
     """)
-    suspend fun searchNonHHBeneficiariesPage(selectedVillage: Int, query: String, limit: Int, offset: Int): List<BenBasicCache>
+    suspend fun searchNonHHBeneficiariesPage(selectedVillage: Int, query: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
+    /** Exact matches of a broad Non-HH search (the search index's whole-word / full-number matches that the list's search also finds). */
+    @Query("""
+        SELECT * FROM BEN_BASIC_CACHE
+        WHERE villageId = :selectedVillage AND isDeactivate = 0 AND isNonHH = 1
+        AND benId IN (SELECT rowid FROM BEN_SEARCH_FTS WHERE BEN_SEARCH_FTS MATCH :exactFtsQuery)
+        AND (benName LIKE '%' || :query || '%' OR benSurname LIKE '%' || :query || '%' OR (IFNULL(benName, '') || ' ' || IFNULL(benSurname, '')) LIKE '%' || :query || '%' OR CAST(mobileNo AS TEXT) LIKE '%' || REPLACE(:query, ' ', '') || '%')
+        ORDER BY COALESCE(NULLIF(createdDate, 0), regDate, 0) DESC, benId DESC
+        LIMIT :limit
+    """)
+    suspend fun nonHHExactMatches(selectedVillage: Int, exactFtsQuery: String, query: String, limit: Int): List<BenBasicCache>
 }
