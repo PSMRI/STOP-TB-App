@@ -58,4 +58,16 @@ class DiagnosticOrderTypesTest {
             .split(",").map { value -> value.trim().removeSurrounding("'") }.toSet()
         assertThat(TbCaseSql.POSITIVE_NAAT_RESULTS).isEqualTo(sqlValues)
     }
+
+    @Test
+    fun declineIsResentOnlyForAFailedDecline() {
+        val failedDecline = org.piramalswasthya.stoptb.model.TBDiagnosticsCache(
+            benId = 1L, isReferredForSputum = false, reasonForDenialSputum = "Patient refused", trueNatOrderStatus = "FAILED"
+        )
+        assertThat(failedDecline.declineToResendFor("SPUTUM_TRUENAT")).isEqualTo("Patient refused")
+        assertThat(failedDecline.copy(trueNatOrderStatus = "CLOSED").declineToResendFor("SPUTUM_TRUENAT")).isNull()
+        assertThat(failedDecline.copy(isReferredForSputum = true).declineToResendFor("SPUTUM_TRUENAT")).isNull()
+        assertThat(failedDecline.declineToResendFor("XRAY_CHEST")).isNull()
+        assertThat(failedDecline.declineToResendFor("MDR_RIF")).isNull()
+    }
 }

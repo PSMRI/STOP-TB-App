@@ -1494,6 +1494,7 @@
     <string name="order_action_already_created">Order already created for this beneficiary — refreshing.</string>
     <string name="order_action_new_order_created">New order created and workflow restarted.</string>
     <string name="order_action_new_order_queued">New order queued.</string>
+    <string name="order_action_decline_sent">Refusal sent to the camp hub.</string>
     <string name="order_action_push_in_progress">An order push is already in progress for this beneficiary. Please wait a moment and try again.</string>
     <string name="order_action_create_failed">Failed to create new order</string>
     <string name="order_action_order_failed">Order could not be created. See the error on the card and try again.</string>

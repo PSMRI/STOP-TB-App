@@ -52,3 +52,19 @@ fun TBDiagnosticsCache.orderErrorFor(testType: String): String? = when {
     DiagnosticOrderTypes.isRif(testType) -> errorMsgRif
     else -> errorMsgTrueNat
 }
+
+/**
+ * The decline reason to send again on Retry when a declined X-ray / sputum referral could not be
+ * pushed (stored FAILED and not referred), in the form the form sends it ("Other: text"); else null.
+ */
+fun TBDiagnosticsCache.declineToResendFor(testType: String): String? {
+    val (referred, reason, other) = when {
+        DiagnosticOrderTypes.isXray(testType) ->
+            Triple(isReferredForDigitalChestXray, reasonForDenialChestXray, reasonForDenialChestXrayOther)
+        DiagnosticOrderTypes.isRif(testType) -> return null
+        else -> Triple(isReferredForSputum, reasonForDenialSputum, reasonForDenialSputumOther)
+    }
+    if (referred != false || reason.isNullOrBlank()) return null
+    if (!orderStatusFor(testType).equals("FAILED", ignoreCase = true)) return null
+    return if (reason.equals("Other", ignoreCase = true) && !other.isNullOrBlank()) "Other: $other" else reason
+}

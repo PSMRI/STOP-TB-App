@@ -50,28 +50,61 @@ class DiagnosticOrderRepo @Inject constructor(
     // asks order/result for them once the grace period ends.
     internal fun feedSkippedKey(benId: Long, type: String) = "$benId|$type"
 
+    // Serializes order creation per beneficiary (push worker and Retry), apart from the row lock.
+    private val createLocks = BenIdLocks()
+
+    /**
+     * Pushes one order. [onlyIfNoLiveOrder] (Retry): skip the push when, by the time this call
+     * holds the beneficiary's create lock, the row already has a live order for [testType]
+     * (another push got there first).
+     */
     suspend fun createOrder(
         benId: Long,
         testType: String,
-        reasonForRefusal: String? = null
+        reasonForRefusal: String? = null,
+        onlyIfNoLiveOrder: Boolean = false
+    ): NetworkResponse<String> = withContext(Dispatchers.IO) {
+        createLocks.withLock(benId) {
+            if (onlyIfNoLiveOrder) {
+                val stored = tbDao.getTbDiagnosticsByBenId(benId)
+                if (stored != null && hasLiveOrder(stored, testType)) {
+                    return@withLock NetworkResponse.Success(stored.orderIdFor(testType) ?: "")
+                }
+            }
+            pushOrder(benId, testType, reasonForRefusal)
+        }
+    }
+
+    private fun hasLiveOrder(stored: TBDiagnosticsCache, testType: String): Boolean {
+        val status = stored.orderStatusFor(testType)
+        return status.equals(OrderStatus.COMPLETED.name, ignoreCase = true) ||
+            (stored.orderIdFor(testType).isRealOrderId() && (
+                status.equals(OrderStatus.PENDING.name, ignoreCase = true) ||
+                    status.equals(OrderStatus.MANUAL_ENTRY.name, ignoreCase = true) ||
+                    status.equals(OrderStatus.INVALID.name, ignoreCase = true)))
+    }
+
+    private suspend fun pushOrder(
+        benId: Long,
+        testType: String,
+        reasonForRefusal: String?
     ): NetworkResponse<String> {
-        return withContext(Dispatchers.IO) {
             // RIF is a test on the MTB order; the server has no MDR_RIF order to create.
             if (testType.equals("MDR_RIF", ignoreCase = true)) {
                 Timber.e("createOrder called for MDR_RIF benId=$benId; RIF is part of the MTB order, nothing pushed")
-                return@withContext NetworkResponse.Error(context.getString(R.string.error_rif_part_of_mtb_order))
+                return NetworkResponse.Error(context.getString(R.string.error_rif_part_of_mtb_order))
             }
             val user = preferenceDao.getLoggedInUser()
-                ?: return@withContext NetworkResponse.Error(context.getString(R.string.error_no_user_logged_in))
+                ?: return NetworkResponse.Error(context.getString(R.string.error_no_user_logged_in))
             val ben = benDao.getBen(benId)
-                ?: return@withContext NetworkResponse.Error(context.getString(R.string.error_beneficiary_not_found))
+                ?: return NetworkResponse.Error(context.getString(R.string.error_beneficiary_not_found))
             val targetBenId = ben.beneficiaryId
             if (targetBenId <= 0) {
-                return@withContext NetworkResponse.Error(context.getString(R.string.error_beneficiary_id_invalid))
+                return NetworkResponse.Error(context.getString(R.string.error_beneficiary_id_invalid))
             }
             if (preferenceDao.isCampModeEnabled() && !preferenceDao.isCampHubConnected()) {
-                saveFailedOrderStatus(benId, testType, context.getString(R.string.error_camp_hub_not_connected))
-                return@withContext NetworkResponse.Error(context.getString(R.string.error_camp_hub_not_connected))
+                saveFailedOrderStatus(benId, testType, context.getString(R.string.error_camp_hub_not_connected), reasonForRefusal)
+                return NetworkResponse.Error(context.getString(R.string.error_camp_hub_not_connected))
             }
             try {
                 val dobString = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).format(java.util.Date(ben.dob))
@@ -100,28 +133,41 @@ class DiagnosticOrderRepo @Inject constructor(
                 val statusCode = response.code()
                 val responseBody = response.bodyIfHttpOk()
                 if (responseBody != null) {
-                    val responseData = responseBody.data
                     if (responseBody.statusCode == 200) {
-                        val orderId = responseData.providerOrderId.asValidOrderId()
-                            ?: responseData.externalOrderId.asValidOrderId()
-                        val status = responseData.status
-                        // A declined referral is pushed with its reason and the server closes
-                        // the order: it is stored CLOSED and not done, not as a pending test
-                        // (the form save takes these fields from this row).
+                        val data = responseBody.data
+                        // externalOrderId is the id the feed, order/result and manualResult use.
+                        val orderId = data.externalOrderId.asValidOrderId()
+                            ?: data.providerOrderId.asValidOrderId()
                         val refused = !reasonForRefusal.isNullOrBlank()
+                        // A declined referral is closed by the server: stored CLOSED and not done.
+                        // Otherwise the server's status is kept: it returns an order it already
+                        // holds for this visit as it is, COMPLETED included.
                         val storedStatus = when {
-                            status.equals(OrderStatus.FAILED.name, ignoreCase = true) -> OrderStatus.FAILED.name
-                            refused || status.equals(OrderStatus.CLOSED.name, ignoreCase = true) -> OrderStatus.CLOSED.name
-                            else -> OrderStatus.PENDING.name
+                            data.status.equals(OrderStatus.FAILED.name, ignoreCase = true) -> OrderStatus.FAILED.name
+                            refused -> OrderStatus.CLOSED.name
+                            else -> OrderResultMerger.reducedOrderStatus(data.status)
                         }
 
+                        var fetchResultAfter = false
                         val cache = benIdLocks.withLock(benId) {
-                        val existing = tbDao.getTbDiagnosticsByBenId(benId)
-                        val cache = (existing ?: TBDiagnosticsCache(benId = benId)).let {
-                            if (testType.equals("XRAY_CHEST", ignoreCase = true)) {
-                                it.copy(
+                            val existing = tbDao.getTbDiagnosticsByBenId(benId)
+                            val base = existing ?: TBDiagnosticsCache(benId = benId)
+                            // The server gave back the order this row already holds (a retry after a
+                            // push whose answer was lost) or one that is already finished: keep its
+                            // results instead of clearing them as for a new test.
+                            val storedId = existing?.orderIdFor(testType)
+                            val sameOrder = storedId != null &&
+                                (storedId == orderId || storedId == data.providerOrderId.asValidOrderId())
+                            val keepResults = !refused && (sameOrder ||
+                                storedStatus == OrderStatus.COMPLETED.name || storedStatus == OrderStatus.INVALID.name)
+                            fetchResultAfter = keepResults && !sameOrder &&
+                                storedStatus != OrderStatus.PENDING.name && storedStatus != OrderStatus.FAILED.name
+                            val updated = when {
+                                keepResults -> keptOrderRow(base, testType, orderId, storedStatus, data.id, data.errorMessage)
+                                DiagnosticOrderTypes.isXray(testType) -> base.copy(
                                     xrayOrderId = orderId,
                                     xrayOrderStatus = storedStatus,
+                                    xrayOrderServerId = data.id,
                                     isChestXRayDone = !refused,
                                     isReferredForDigitalChestXray = !refused,
                                     chestXRayResult = null,
@@ -130,15 +176,14 @@ class DiagnosticOrderRepo @Inject constructor(
                                     // A pending result of the old order must not be replayed onto this one.
                                     xrayManualResultPendingSync = false,
                                     syncState = SyncState.UNSYNCED,
-                                    errorMsgXray = responseBody.data.errorMessage
+                                    errorMsgXray = data.errorMessage
                                 )
-                            } else {
-                                // A fresh MTB order invalidates any RIF order/result tied to
-                                // the previous MTB result (RIF only ever exists off the back
-                                // of an MTB-positive result) — reset it here too.
-                                it.copy(
+                                // A fresh MTB order invalidates any RIF order/result tied to the
+                                // previous MTB result (RIF only exists off an MTB-positive result).
+                                else -> base.copy(
                                     trueNatOrderId = orderId,
                                     trueNatOrderStatus = storedStatus,
+                                    trueNatOrderServerId = data.id,
                                     naatResult = null,
                                     trueNatRifResult = null,
                                     isReferredForSputum = !refused,
@@ -157,45 +202,82 @@ class DiagnosticOrderRepo @Inject constructor(
                                     isDrTbConfirmed = null,
                                     // A new order is a new test: not TB confirmed until its
                                     // MTB result arrives, unless liquid culture is positive.
-                                    isTBConfirmed = isLiquidCulturePositive(it.liquidCultureResult),
-                                    isConfirmed = isLiquidCulturePositive(it.liquidCultureResult),
-                                    sputumSubmittedAt = it.sputumSubmittedAt ?: "TB Screening Camp",
+                                    isTBConfirmed = isLiquidCulturePositive(base.liquidCultureResult),
+                                    isConfirmed = isLiquidCulturePositive(base.liquidCultureResult),
+                                    sputumSubmittedAt = base.sputumSubmittedAt ?: "TB Screening Camp",
                                     syncState = SyncState.UNSYNCED,
-                                    errorMsgTrueNat = responseBody.data.errorMessage
+                                    errorMsgTrueNat = data.errorMessage
                                 )
                             }
+                            tbDao.saveTbDiagnostics(updated)
+                            orderCreatedTimestamps["${benId}_${testType}"] = System.currentTimeMillis()
+                            if (!keepResults) {
+                                // A new order starts clean: a hand-entered result of the old one is
+                                // no reference for "Updated by device".
+                                preferenceDao.setManualEnteredResult(benId, testType, null)
+                                if (!DiagnosticOrderTypes.isXray(testType)) {
+                                    preferenceDao.setManualEnteredResult(benId, "MDR_RIF", null)
+                                }
+                            }
+                            updated
                         }
-                        tbDao.saveTbDiagnostics(cache)
-                        orderCreatedTimestamps["${benId}_${testType}"] = System.currentTimeMillis()
-                        // A new order starts clean: a hand-entered result of the old one is
-                        // no reference for "Updated by device".
-                        preferenceDao.setManualEnteredResult(benId, testType, null)
-                        if (!testType.equals("XRAY_CHEST", ignoreCase = true)) {
-                            preferenceDao.setManualEnteredResult(benId, "MDR_RIF", null)
+                        if (fetchResultAfter) {
+                            // The order was already finished: bring its result in now.
+                            fetchOrderResult(benId, testType, pushSuspectedAfter = false)
+                        } else {
+                            syncTBSuspectedFromDiagnostics(benId, cache)
                         }
-                        cache
-                        }
-                        syncTBSuspectedFromDiagnostics(benId, cache)
                         try {
                             tbPushRepo.pushUnSyncedRecordsTBSuspected()
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             Timber.e(e, "Failed to call pushUnSyncedRecordsTBSuspected after createOrder")
                         }
-                        return@withContext NetworkResponse.Success(orderId ?: "")
+                        return NetworkResponse.Success(orderId ?: "")
                     } else {
                         val errorMsg = responseBody.errorMessage ?: context.getString(R.string.error_push_order_failed)
-                        saveFailedOrderStatus(benId, testType, errorMsg)
-                        return@withContext NetworkResponse.Error(errorMsg)
+                        saveFailedOrderStatus(benId, testType, errorMsg, reasonForRefusal)
+                        return NetworkResponse.Error(errorMsg)
                     }
                 }
-                saveFailedOrderStatus(benId, testType, context.getString(R.string.error_http_code, statusCode))
-                NetworkResponse.Error(context.getString(R.string.error_http_code, statusCode))
+                saveFailedOrderStatus(benId, testType, context.getString(R.string.error_http_code, statusCode), reasonForRefusal)
+                return NetworkResponse.Error(context.getString(R.string.error_http_code, statusCode))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "createOrder failed")
-                saveFailedOrderStatus(benId, testType)
-                NetworkResponse.Error(e.message ?: "Unknown error")
+                saveFailedOrderStatus(benId, testType, reasonForRefusal = reasonForRefusal)
+                return NetworkResponse.Error(e.message ?: "Unknown error")
             }
-        }
+    }
+
+    /** [base] with the server's order id/status set for [testType] and its results left as they are. */
+    private fun keptOrderRow(
+        base: TBDiagnosticsCache,
+        testType: String,
+        orderId: String?,
+        status: String,
+        serverRowId: Long?,
+        errorMessage: String?
+    ): TBDiagnosticsCache = if (DiagnosticOrderTypes.isXray(testType)) {
+        base.copy(
+            xrayOrderId = orderId ?: base.xrayOrderId,
+            xrayOrderStatus = status,
+            xrayOrderServerId = serverRowId ?: base.xrayOrderServerId,
+            isReferredForDigitalChestXray = true,
+            errorMsgXray = errorMessage,
+            syncState = SyncState.UNSYNCED
+        )
+    } else {
+        base.copy(
+            trueNatOrderId = orderId ?: base.trueNatOrderId,
+            trueNatOrderStatus = status,
+            trueNatOrderServerId = serverRowId ?: base.trueNatOrderServerId,
+            isReferredForSputum = true,
+            errorMsgTrueNat = errorMessage,
+            syncState = SyncState.UNSYNCED
+        )
     }
 
     // Ensures a TB_SUSPECTED row exists/stays current for this beneficiary whenever a diagnostic
@@ -224,33 +306,56 @@ class DiagnosticOrderRepo @Inject constructor(
     }
 
     // Pass errorMessage only for confirmed server/HTTP failures; keep it null for ambiguous failures.
-    private suspend fun saveFailedOrderStatus(benId: Long, testType: String, errorMessage: String? = null) {
+    // A decline whose push failed is kept as declined, with its reason, so Retry sends the decline
+    // again instead of ordering the test for a patient who refused.
+    private suspend fun saveFailedOrderStatus(
+        benId: Long,
+        testType: String,
+        errorMessage: String? = null,
+        reasonForRefusal: String? = null
+    ) {
         try {
+            val refusal = OrderResultMerger.splitOtherReason(reasonForRefusal)
             val cache = benIdLocks.withLock(benId) {
-            val existing = tbDao.getTbDiagnosticsByBenId(benId)
-            val cache = (existing ?: TBDiagnosticsCache(benId = benId)).let {
-                when {
-                    testType.equals("XRAY_CHEST", ignoreCase = true) -> it.copy(
-                        xrayOrderStatus = "FAILED",
-                        errorMsgXray = errorMessage ?: it.errorMsgXray,
+                val existing = tbDao.getTbDiagnosticsByBenId(benId)
+                val base = existing ?: TBDiagnosticsCache(benId = benId)
+                val cache = when {
+                    DiagnosticOrderTypes.isXray(testType) -> base.copy(
+                        xrayOrderStatus = OrderStatus.FAILED.name,
+                        errorMsgXray = errorMessage ?: base.errorMsgXray,
+                        syncState = SyncState.UNSYNCED
+                    ).let { row ->
+                        if (refusal == null) row else row.copy(
+                            isReferredForDigitalChestXray = false,
+                            isChestXRayDone = false,
+                            reasonForDenialChestXray = refusal.first,
+                            reasonForDenialChestXrayOther = refusal.second
+                        )
+                    }
+                    DiagnosticOrderTypes.isRif(testType) -> base.copy(
+                        rifOrderStatus = OrderStatus.FAILED.name,
+                        errorMsgRif = errorMessage ?: base.errorMsgRif,
                         syncState = SyncState.UNSYNCED
                     )
-                    testType.equals("MDR_RIF", ignoreCase = true) -> it.copy(
-                        rifOrderStatus = "FAILED",
-                        errorMsgRif = errorMessage ?: it.errorMsgRif,
+                    else -> base.copy(
+                        trueNatOrderStatus = OrderStatus.FAILED.name,
+                        errorMsgTrueNat = errorMessage ?: base.errorMsgTrueNat,
                         syncState = SyncState.UNSYNCED
-                    )
-                    else -> it.copy(
-                        trueNatOrderStatus = "FAILED",
-                        errorMsgTrueNat = errorMessage ?: it.errorMsgTrueNat,
-                        syncState = SyncState.UNSYNCED
-                    )
+                    ).let { row ->
+                        if (refusal == null) row else row.copy(
+                            isReferredForSputum = false,
+                            isNaatConducted = false,
+                            reasonForDenialSputum = refusal.first,
+                            reasonForDenialSputumOther = refusal.second
+                        )
+                    }
                 }
-            }
-            tbDao.saveTbDiagnostics(cache)
-            cache
+                tbDao.saveTbDiagnostics(cache)
+                cache
             }
             syncTBSuspectedFromDiagnostics(benId, cache)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.e(e, "saveFailedOrderStatus failed")
         }
@@ -299,14 +404,12 @@ class DiagnosticOrderRepo @Inject constructor(
         synced
         }
 
-        try {
-            syncTBSuspectedFromDiagnostics(benId, syncedCache)
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to sync diagnostic results into tb_suspected table")
-        }
+        syncTBSuspectedFromDiagnostics(benId, syncedCache)
         if (pushSuspectedAfter) {
             try {
                 tbPushRepo.pushUnSyncedRecordsTBSuspected()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Failed to call pushUnSyncedRecordsTBSuspected after fetchOrderResult")
             }
