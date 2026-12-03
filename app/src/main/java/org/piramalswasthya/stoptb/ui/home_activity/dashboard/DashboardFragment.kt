@@ -111,6 +111,9 @@ class DashboardFragment : Fragment() {
         viewModel.abhaCount.observe(viewLifecycleOwner) {
             adapter.updateIndicator(DashboardListAdapter.ID_ABHA, it)
         }
+        viewModel.tpt.observe(viewLifecycleOwner) { counts ->
+            adapter.updateIndicator(DashboardListAdapter.ID_TPT, counts.breakdown, counts.byGroup)
+        }
     }
 
     private fun setupFilters() {

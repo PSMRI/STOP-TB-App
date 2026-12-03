@@ -38,6 +38,8 @@ internal data class DashboardIndicatorItem(
     val classifications: List<DashboardClassDef>? = null,
     val data: TbGenderBreakdown = TbGenderBreakdown(),
     val expanded: Boolean = false,
+    // Real per-classification counts per demographic row; when null the row count is split by ratio.
+    val classCounts: Map<TptGroup, List<Int>>? = null,
 )
 
 internal class DashboardListAdapter(
@@ -162,10 +164,10 @@ internal class DashboardListAdapter(
         notifyItemChanged(0)
     }
 
-    fun updateIndicator(id: Int, data: TbGenderBreakdown) {
+    fun updateIndicator(id: Int, data: TbGenderBreakdown, classCounts: Map<TptGroup, List<Int>>? = null) {
         val index = items.indexOfFirst { it.id == id }
         if (index < 0) return
-        items[index] = items[index].copy(data = data)
+        items[index] = items[index].copy(data = data, classCounts = classCounts)
         notifyItemChanged(index + 1)
     }
 
@@ -356,12 +358,13 @@ internal class DashboardListAdapter(
             item: DashboardIndicatorItem,
         ) {
             val open = openDemoRows.getOrPut(item.id) { mutableSetOf() }
-            bindDemoRowState(details.rowMale, item.data.male, item.classifications, 0, open)
-            bindDemoRowState(details.rowFemale, item.data.female, item.classifications, 1, open)
+            val counts = item.classCounts
+            bindDemoRowState(details.rowMale, item.data.male, item.classifications, 0, open, counts?.get(TptGroup.MALE))
+            bindDemoRowState(details.rowFemale, item.data.female, item.classifications, 1, open, counts?.get(TptGroup.FEMALE))
             bindDemoRowState(details.rowPregnant, item.data.pregnant, null, 2, open)
-            bindDemoRowState(details.rowChildren, item.data.children, item.classifications, 3, open)
-            bindDemoRowState(details.rowSenior, item.data.seniorCitizen, item.classifications, 4, open)
-            bindDemoRowState(details.rowTransgender, item.data.others, item.classifications, 5, open)
+            bindDemoRowState(details.rowChildren, item.data.children, item.classifications, 3, open, counts?.get(TptGroup.CHILDREN))
+            bindDemoRowState(details.rowSenior, item.data.seniorCitizen, item.classifications, 4, open, counts?.get(TptGroup.SENIOR))
+            bindDemoRowState(details.rowTransgender, item.data.others, item.classifications, 5, open, counts?.get(TptGroup.TRANSGENDER))
         }
 
         private fun bindDemoRowState(
@@ -370,6 +373,7 @@ internal class DashboardListAdapter(
             classifications: List<DashboardClassDef>?,
             key: Int,
             openKeys: MutableSet<Int>,
+            classValues: List<Int>? = null,
         ) {
             row.tvDemoValue.text = count.toString()
             val canExpand = !classifications.isNullOrEmpty()
@@ -388,11 +392,11 @@ internal class DashboardListAdapter(
             val expanded = key in openKeys
             row.layoutDemoDetail.visibility = if (expanded) View.VISIBLE else View.GONE
             row.ivDemoChevron.rotation = if (expanded) 180f else 0f
-            if (expanded) fillDemoDetail(row, count, classifications)
+            if (expanded) fillDemoDetail(row, count, classifications, classValues)
             row.btnDemoHeader.setOnClickListener {
                 if (key in openKeys) openKeys.remove(key) else openKeys.add(key)
                 val nowOpen = key in openKeys
-                if (nowOpen) fillDemoDetail(row, count, classifications)
+                if (nowOpen) fillDemoDetail(row, count, classifications, classValues)
                 row.layoutDemoDetail.visibility = if (nowOpen) View.VISIBLE else View.GONE
                 row.ivDemoChevron.rotation = if (nowOpen) 180f else 0f
                 relayoutItem(itemView)
@@ -445,6 +449,7 @@ internal class DashboardListAdapter(
         row: ItemDashboardDemoRowBinding,
         count: Int,
         classifications: List<DashboardClassDef>?,
+        classValues: List<Int>? = null,
     ) {
         row.layoutDemoDetail.removeAllViews()
         val inflater = LayoutInflater.from(row.root.context)
@@ -452,7 +457,12 @@ internal class DashboardListAdapter(
             addClassRow(inflater, row.layoutDemoDetail, row.root.context.getString(R.string.dashboard_demo_total), count, R.color.dashboard_ink)
             return
         }
-        DashboardClassifications.split(count, classifications).forEachIndexed { index, (def, value) ->
+        val rows = if (classValues != null && classValues.size == classifications.size) {
+            classifications.zip(classValues)
+        } else {
+            DashboardClassifications.split(count, classifications)
+        }
+        rows.forEachIndexed { index, (def, value) ->
             addClassRow(
                 inflater,
                 row.layoutDemoDetail,

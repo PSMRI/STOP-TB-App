@@ -102,7 +102,7 @@ class DashboardViewModel @Inject constructor(
         private const val REFRESH_MS = 60_000L
         private val DASHBOARD_TABLES = arrayOf(
             "BENEFICIARY", "HOUSEHOLD", "TB_SCREENING", "TB_SUSPECTED", "TB_DIAGNOSTICS",
-            "TB_CONFIRMED_TREATMENT", "BEN_VITALS"
+            "TB_CONFIRMED_TREATMENT", "BEN_VITALS", "t_form_response", "t_question_response"
         )
     }
 
@@ -180,6 +180,9 @@ class DashboardViewModel @Inject constructor(
 
     private val _abhaCount = MutableLiveData(TbGenderBreakdown())
     val abhaCount: LiveData<TbGenderBreakdown> get() = _abhaCount
+
+    private val _tpt = MutableLiveData(TptDashboardCounts())
+    val tpt: LiveData<TptDashboardCounts> get() = _tpt
 
     private val _coverage = MutableLiveData(CoverageStats())
     val coverage: LiveData<CoverageStats> get() = _coverage
@@ -334,6 +337,11 @@ class DashboardViewModel @Inject constructor(
             sectionStep(filterKey, "hwc", _hwcReferral) { tbDao.getDashboardHwcReferralBreakdown(assignedVillageIds, villageName, startTime, endTime).first() },
             sectionStep(filterKey, "nikshay", _nikshayCount) { tbDao.getDashboardNikshayBreakdown(assignedVillageIds, villageName, startTime, endTime).first() },
             sectionStep(filterKey, "abha", _abhaCount) { benDao.getDashboardAbhaBreakdown(assignedVillageIds, startTime, endTime).first() },
+            tptStep(filterKey) {
+                TptDashboardCalculator.compute(
+                    tbDao.getDashboardTptRows(assignedVillageIds, villageName), startTime, endTime, System.currentTimeMillis()
+                )
+            },
         )
 
         // Re-run only while the page is visible, and at most once per REFRESH_MS after writes:
@@ -373,6 +381,7 @@ class DashboardViewModel @Inject constructor(
         ).forEach { (name, target) ->
             if (cached("$filterKey:$name", 7) == null) target.value = TbGenderBreakdown()
         }
+        if (cached("$filterKey:tpt", TptDashboardCounts.CACHE_SIZE) == null) _tpt.value = TptDashboardCounts()
     }
 
     private fun clearDashboardCounts() {
@@ -382,6 +391,7 @@ class DashboardViewModel @Inject constructor(
             _digitalChestXray, _sputumCollection, _trueNat, _liquidCulture, _hwcReferral,
             _nikshayCount, _abhaCount,
         ).forEach { it.value = TbGenderBreakdown() }
+        _tpt.value = TptDashboardCounts()
     }
 
     private fun coverageOf(population: Int, unscreened: Int) = CoverageStats(
@@ -406,6 +416,18 @@ class DashboardViewModel @Inject constructor(
             )
             if (target.value != breakdown) target.value = breakdown
             save(key, with(breakdown) { listOf(total, male, female, pregnant, children, others, seniorCitizen) })
+        }
+    }
+
+    private fun tptStep(filterKey: String, query: suspend () -> TptDashboardCounts): suspend () -> Unit {
+        val key = "$filterKey:tpt"
+        cached(key, TptDashboardCounts.CACHE_SIZE)?.let { values ->
+            TptDashboardCounts.fromCache(values)?.let { _tpt.value = it }
+        }
+        return {
+            val counts = query()
+            if (_tpt.value != counts) _tpt.value = counts
+            save(key, counts.toCache())
         }
     }
 
