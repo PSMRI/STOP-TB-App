@@ -37,8 +37,6 @@
     <string name="age_gender_label">বয়স / লিংগ</string>
     <string name="diagnosis_label">ৰোগ নিৰ্ণয়</string>
 
-    <string name="counselling_notes_label">অতিৰিক্ত টোকা (ঐচ্ছিক)</string>
-    <string name="counselling_notes_hint">ইয়াত টোকা লিখক</string>
 
     <string name="counselling_nikshay_id_format">নিক্ষয় আইডি: %1$s</string>
 

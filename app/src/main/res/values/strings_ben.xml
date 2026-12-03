@@ -108,7 +108,6 @@ personal health profile.</string>
     <string name="deworming_date">Date of Deworming</string>
     <string name="deworming_location">Location of Deworming</string>
     <string name="age_group">Age Group</string>
-    <string name="deworming_title">National Deworming Day Form</string>
     <string name="deworming_list_title">National Deworming Day Forms List</string>
     <string name="ndd_list_title">NDD Form</string>
 
@@ -129,12 +128,6 @@ personal health profile.</string>
         <item>Adolescent Girl</item>
     </string-array>
 
-    <string-array name="nbr_reproductive_status_array2">
-        <item name="ec">Eligible Couple</item>
-        <item>Pregnant Woman</item>
-        <item>Postnatal Mother</item>
-        <item>Permanently Sterilised</item>
-    </string-array>
 
     <string-array name="nbr_reproductive_status_array3">
         <item>Not Applicable</item>

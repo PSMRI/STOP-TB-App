@@ -23,41 +23,23 @@
     <string name="contact_tracing_number_picker_value">मान</string>
     <string name="contact_tracing_type_bottomsheet_title">संपर्क अनुरेखण शुरू करें</string>
     <string name="tv_reg_date_ph">पंजीकरण तिथि</string>
-    <string name="reg_date">पंजी. तिथि</string>
     <string name="tv_ben_name_ph">लाभार्थी का नाम</string>
-    <string name="tv_type_of_list">सूची का प्रकार</string>
     <string name="tv_rch_id">RCH ID</string>
     <string name="not_available_short">उपलब्ध नहीं</string>
-    <string name="tv_ben_surname">लाभार्थी का उपनाम</string>
-    <string name="tv_gender_ph">लिंग</string>
     <string name="tv_father_name_ph">पिता का नाम</string>
     <string name="tv_family_head_name_ph">Head of Family</string>
-    <string name="tv_ben_id_ph">लाभार्थी ID</string>
     <string name="tv_mob_no_ph">फोन नंबर</string>
-    <string name="tv_age_ph">आयु</string>
-    <string name="tv_suspected_hrp_ph">संभावित HRP</string>
     <string name="iv_sync_state_tv">SYNC STATE</string>
     <string name="form_input_empty_error">आवश्यक फ़ील्ड खाली नहीं हो सकता !</string>
     <string name="form_input_upper_case_error">केवल बड़े अक्षरों में अंग्रेजी वर्णमाला की अनुमति है!</string>
     <string name="form_input_min_limit_error">%1$s %2$d से अधिक या उसके बराबर होना चाहिए</string>
-    <string name="antra_injection_details">अंतरा इंजेक्शन विवरण</string>
     <string name="view_members">सदस्यों को देखें</string>
     <string name="dose">खुराक</string>
-    <string name="next_due_date">अगली देय तारीख</string>
     <string name="yes_dialog">हाँ</string>
     <string name="no_dialog">नहीं</string>
     <string name="optional">(Optional)</string>
     <string name="optional_">Optional</string>
      <string name="mandatory">अनिवार्य<font color='#FF0000'>*</font></string>
-    <string name="higher_healthcare_center">उच्च स्वास्थ्य सेवा केंद्र</string>
-    <string name="additional_services">अतिरिक्त सेवाएं</string>
-    <string name="refer_date">रेफर तिथि</string>
-    <string-array name="referal_health_center_array">
-        <item>अपोलो</item>
-        <item>सीएचसी</item>
-        <item>जिला अस्पताल</item>
-        <item>पीएचसी</item>
-    </string-array>
 
     <string-array name="deworming_location_options">
         <item>स्कूल</item>
@@ -82,7 +64,6 @@
     <string name="tv_spouse_name_ph">पति/पत्नी का नाम</string>
     <string name="chat_error">आपके चैट बॉट को लोड करने में कुछ त्रुटि हुई है</string>
     <string name="help_and_support">सहायता और समर्थन</string>
-    <string name="immunization_dosage_count">%1$d/%2$d</string>
     <string name="form_input_missing_entry_error">फ़ील्ड में %1$d अंक होने चाहिए</string>
     <string name="form_input_alphabet_space_only_error">केवल अक्षर और खाली जगह मान्य</string>
     <string name="form_input_alphabet_special_only_error">केवल अक्षर और विशेष चिन्ह मान्य</string>
@@ -102,28 +83,17 @@
     <string name="male">पुरुष</string>
     <string name="female">महिला</string>
     <string name="transgender">ट्रांसजेंडर</string>
-    <string name="other">अन्य</string>
     <string name="district">जिला</string>
     <string name="view_household_information">परिवार की जानकारी देखें</string>
     <string name="hello">नमस्ते</string>
-    <string name="select_immunization_category">टीकाकरण श्रेणी चुनें</string>
     <string name="children">बच्चे</string>
     <string name="mother">माँ</string>
-    <string name="patient_information">रोगी की जानकारी</string>
-    <string name="mother_name">माँ का नाम</string>
-    <string name="previous_vaccine_details">पिछला टीकाकरण विवरण</string>
-    <string name="due_serial">देय क्रम</string>
     <string name="saving_form">फॉर्म सेव हो रहा है…</string>
     <string name="previous">पिछला</string>
     <string name="next">अगला</string>
     <string name="edit">संपादित करें</string>
-    <string name="to_do_list">कार्य सूची</string>
-    <string name="beneficiaries_due_for_anc">एएनसी के लिए लाभार्थी बकाया</string>
-    <string name="beneficiaries_due_for_immunization">टीकाकरण के लिए देय लाभार्थी</string>
-    <string name="high_risk_cases">उच्च जोखिम वाले मामले</string>
     <string name="high_risk_pregnant_women">उच्च जोखिम वाली गर्भवती महिलाएं</string>
     <string name="high_risk_non_pregnant_women">उच्च जोखिम वाली गैर-गर्भवती महिलाएं</string>
-    <string name="high_risk_babies">उच्च जोखिम वाले शिशु</string>
     <string name="low_birth_weight_babies">कम वजन वाले शिशु</string>
     <string name="registration_date">पंजीकरण तिथि</string>
     <string name="mobile_number_ben">मोबाइल नंबर</string>
@@ -133,14 +103,11 @@
     <string name="screening_asymptomatic">लक्षणरहित</string>
     <string name="family_members">परिवार के सदस्य</string>
     <string name="rch_id">आरसीएच आईडी</string>
-    <string name="sync_to_local">स्थानीय से सिंक करें</string>
     <string name="husband_s_name">पति का नाम</string>
     <string name="pregnancy_weeks">गर्भावस्था के सप्ताह</string>
     <string name="add_visit">भरमण जोड़</string>
     <string name="household_id">परिवार आईडी</string>
     <string name="contact_number">संपर्क संख्या</string>
-    <string name="add_cbac">सीबीएसी जोड़ें</string>
-    <string name="view_cbac">सीबीएसी देखें</string>
     <string name="view">देखें</string>
     <string name="home">होम</string>
     <string name="sync_records">रिकॉर्ड सिंक करें</string>
@@ -154,15 +121,8 @@
     <string name="go_to_home">होम पर जाएँ</string>
     <string name="change_language">भाषा बदलें</string>
     <string name="adult_registration">वयस्क पंजीकरण</string>
-    <string name="ncd_eligible_list">गैर संक्रामक रोग पात्र सूची</string>
-    <string name="ncd_list">गैर संक्रामक रोग सूची</string>
-    <string name="ncd_non_eligible_list">गैर संक्रामक रोग गैर-प्राथमिकता सूची</string>
-    <string name="ncd_priority_list">गैर संक्रामक रोग प्राथमिकता सूची</string>
     <string name="household_members">परिवार के सदस्य</string>
-    <string name="hbnc">एचबीएनसी</string>
     <string name="hbyc">एचबीवाईसी</string>
-    <string name="eligible_couple_registration">पात्र दंपत्ति पंजीकरण</string>
-    <string name="eligible_couple_tracking_list">पात्र दंपत्ति ट्रैकिंग सूची</string>
     <string name="tb_screening_list">टीबी स्क्रीनिंग सूची</string>
     <string name="tb_suspected_list">संभावित टीबी मामले</string>
     <string name="tb_screening_form">टीबी लक्षण स्क्रीनिंग</string>
@@ -284,20 +244,12 @@
     <string name="relation_with_hof">"मुखिया" से सम्बन्ध</string>
     <string name="add_family_member">परिवार सदस्य जोड़ें</string>
     <string name="add_household_member">घर के मुखिया को जोड़ें</string>
-    <string name="non_pregnant_women_eligible_couple_section">गैर-गर्भवती महिलाएं (पात्र दंपत्ति) अनुभाग</string>
     <string name="about_us">पिरामल स्वास्थ्य सभी के लिए सार्वभौमिक स्वास्थ्य देखभाल को पूरा करने के लिए भारत सरकार के दृष्टिकोण को पूरक और संपूरित करके सार्वजनिक स्वास्थ्य सेवा के अंतराल को पाटने पर ध्यान केंद्रित कर रहा है। पिरामल स्वास्थ्य भारत में प्राथमिक सार्वजनिक स्वास्थ्य देखभाल क्षेत्र में मातृ स्वास्थ्य, बाल और किशोर स्वास्थ्य, गैर-संचारी रोगों पर ध्यान केंद्रित करने वाले सबसे बड़े गैर-लाभकारी संगठनों में से एक है। पिरामल स्वास्थ्य के पास कई स्वास्थ्य सेवा नवाचारों को बड़े पैमाने पर संचालित करने का एक दशक से अधिक का अनुभव है, जो पूरे भारत में सबसे कम सेवा प्राप्त और हाशिए पर रहने वाली आबादी की प्राथमिक स्वास्थ्य देखभाल जरूरतों को पूरा कर रहा है। पिरामल स्वास्थ्य भारत के 20 राज्यों में 35 नवीन सार्वजनिक स्वास्थ्य देखभाल वितरण कार्यक्रमों के माध्यम से कार्यरत है और अब तक 10.7 करोड़ से अधिक लाभार्थियों को सेवा प्रदान कर चुका है| पिरामल स्वास्थ्य में 250 चिकित्सकों सहित 2260 कर्मचारी कार्यरत हैं जो परिणामोन्मुखी दृष्टिकोण के माध्यम से सेवा भाव (लाभार्थी-केंद्रित) के मूल मूल्य पर काम करते हैं। पिछले बारह वर्षों में, फोकस निम्नलिखित पर रहा है, बड़े पैमाने पर स्थायी प्रभाव के लिए प्लेटफॉर्म का निर्माण, एक यात्रा के रूप में पैमाने पर नवाचार, नीति आयोग के ज्ञान और कार्यान्वयन भागीदार के रूप में नीतियों, शासन और सार्वजनिक स्वास्थ्य देखभाल प्रणाली की जवाबदेही को प्रभावित करना। हस्तक्षेप डिजाइन, मॉडलिंग, पायलटिंग और उन पायलटों को बढ़ाने के रूप में नवाचार पिरामल स्वास्थ्य में एक दृष्टिकोण रहा है। पिरामल स्वास्थ्य प्राथमिक स्वास्थ्य सेवा को न केवल सस्ती, सुलभ और सभी के लिए उपलब्ध बनाने के लिए प्रतिबद्ध है, बल्कि यह भी सुनिश्चित करता है कि यह पूर्ण, निरंतर और व्यापक हो।</string>
 
-    <string name="phone_no">फोन नंबर</string>
-    <string name="name_of_pregnant_woman">गर्भवती महिला का नाम</string>
     <string name="husband_name">पति का नाम</string>
-    <string name="last_home_visit_date">अंतिम गृह भ्रमण की तिथि</string>
     <string name="home_health_id_section">स्वास्थ्य आईडी</string>
-    <string name="mda_form_campagain_title">लिम्फैटिक फाइलेरियासिस (LF) सामूहिक औषधि वितरण (MDA) अभियान</string>
     <string name="screening">जांच</string>
     <string name="suspected">संदिग्ध</string>
-    <string name="malaria_confirmed">पुष्टि हुई</string>
-    <string name="malaria_not_confirmed">पुष्टि नहीं हुई</string>
-    <string name="malaria_treatment_started">उपचार शुरू हुआ</string>
     <string name="visits">भ्रमण</string>
     <string name="treatment_start_date">चिकित्सा आरंभ तिथि</string>
     <string name="expected_treatment_completion_date">उपचार समाप्ति की अपेक्षित तिथि </string>
@@ -325,36 +277,13 @@
     <string name="result_already_recorded_title">परिणाम पहले से दर्ज है</string>
     <string name="result_already_recorded_message">इस ऑर्डर के लिए परिणाम पहले से दर्ज है: %1$s.\n\nआपकी प्रविष्टि सहेजी नहीं गई। दर्ज किया गया परिणाम अब कार्ड पर दिखाया जा रहा है।</string>
 
-    <string-array name="leprosy_status">
-        <item>जांच</item>
-        <item>अस्वीकृत</item>
-        <item>स्क्रीनिंग नहीं हुई</item>
-        <item>संदिग्ध</item>
-        <item>पुष्ट</item>
-        <item>पुष्ट नहीं</item>
-    </string-array>
 
     <string-array name="type_of_leprocy">
         <item name="mb">एमबी (मल्टीबैसिलरी)</item>
         <item name="pb">पीबी (पॉसिबैसिलरी)</item>
     </string-array>
 
-    <string-array name="leprosy_treatment_status">
-        <item>स्वस्थ हो रहा है</item>
-        <item>ठीक हो गया</item>
-        <item>लक्षणों की पुनरावृत्ति</item>
-        <item>नियमित रूप से दवा लेना</item>
-        <item>नियमित रूप से दवा नहीं लेना</item>
-        <item>उपचार पूर्ण हो गया</item>
-    </string-array>
 
-    <string-array name="leprosy_treatment_status_before_time">
-        <item>स्वस्थ हो रहा है</item>
-        <item>ठीक हो गया</item>
-        <item>लक्षणों की पुनरावृत्ति</item>
-        <item>नियमित रूप से दवा लेना</item>
-        <item>नियमित रूप से दवा नहीं लेना</item>
-    </string-array>
 
     <string name="PREF_NAME">Sakhi-pref-1</string>
     <string name="PREF_D2D_API_KEY">JWT-Token_A</string>
@@ -370,19 +299,10 @@
     <string name="PREF_first_pull_amrit_last_synced_page">full_load_sync_pull_amrit_first_sync_last_saved_page</string>
     <string name="PREF_current_saved_language">Locale.Helper.Selected.Language</string>
     <string name="PREF_current_dp_uri">DP_URI_cat</string>
-    <string name="_0">0</string>
     <string name="radio_title">%s<span> *</span></string>
     <string name="radio_title_ds">%s<span> **</span></string>
     <string name="str_add_member">सदस्य जोड़ें</string>
-    <string name="death_date">मृत्यु की तिथि</string>
-    <string name="visit_date">भ्रमण की तिथि</string>
-    <string name="aes_case_status_date">एईएस / जेएस केस स्थिति तारीख</string>
-    <string name="place_of_Death">मृत्यु का स्थान</string>
-    <string name="reason_of_Death">मृत्यु का कारण</string>
     <string name="beneficiary_status">लाभार्थी स्थिति</string>
-    <string name="refer_to">रेफर किया गया</string>
-    <string name="ncd_refer_alert">क्या आप एचडब्ल्यूसी सुविधा में रेफर करना चाहते हैं?</string>
-    <string name="cbac_screening_submitted">सीबीएसी स्क्रीनिंग जमा की गई</string>
     <string name="mosquito_net_off">मच्छरदानी बंद</string>
     <string name="btn_apply">लागू करें</string>
     <string name="iv_death_indicator">मृत्यु</string>
@@ -404,18 +324,12 @@
     <string name="app_settings">ऐप सेटिंग्स</string>
     <string name="incentive_dashboard">प्रोत्साहन डैशबोर्ड</string>
     <string name="facilitator">सुविधाकर्ता</string>
-    <string name="other_place">मृत्यु का अन्य स्थान</string>
-    <string name="other_reason">मृत्यु का अन्य कारण</string>
     <string name="no_of_elderly_children">वयस्क बच्चों की संख्या (15 वर्ष से ऊपर)</string>
-    <string name="visit_no">विजिट संख्या</string>
     <string name="add">जोड़ें</string>
     <string name="asha_profile">प्रोफाइल</string>
     <string name="sync_status">सिंक स्थिति</string>
     <string name="pending_sync">सिंक होना बाकी है</string>
-    <string name="ncd_refer_form">एनसीडी रेफर फॉर्म</string>
     <string name="ncd_refer_list">रेफरल</string>
-    <string name="hwc_refer_form">एचडब्ल्यूसी रेफर फॉर्म</string>
-    <string name="ec">EC</string>
     <string name="tb_confirmed_list">पुष्टि टीबी सूची</string>
     <string name="tb_confirmed_form">पुष्टि टीबी फॉर्म</string>
     <string name="otp_resent">OTP पुनः भेजा गया</string>
@@ -434,12 +348,6 @@
     <string name="heading">इतिहास</string>
     <string name="new_abha">नया ABHA</string>
     <string name="existing_abha">मौजूदा ABHA</string>
-    <string name="referred_date">रेफरल तारीख</string>
-    <string name="referred_from">रेफर किया गया</string>
-    <string name="referral_reason">रेफरल कारण</string>
-    <string name="add_new">नया जोड़ें</string>
-    <string name="ifa_distribution">आईएफए वितरण</string>
-    <string name="ifa_quantity">आईएफए मात्रा</string>
     <string name="date_of_provision">प्रदान करने की तारीख</string>
     <string name="bottle_number">बोतल नंबर</string>
     <string name="s_no">क्रम संख्या</string>
@@ -452,8 +360,6 @@
     <string name="add_wife">पत्नी पंजीकरण</string>
     <string name="add_husband">पति पंजीकरण</string>
     <string name="hof">एचओएफ</string>
-    <string name="select_visit">विजिट चुनें</string>
-    <string name="no_previous_visits_available">कोई पिछली विजिट उपलब्ध नहीं</string>
     <string name="add_children">बच्चों का पंजीकरण करें</string>
     <string name="view_children">बच्चों को देखें</string>
     <string name="newAbha">नया</string>
@@ -574,58 +480,16 @@
     </string-array>
 
 
-    <string-array name="dc_case_status">
-        <item name="dc_suspected">संदिग्ध</item>
-        <item name="dc_confirmed">पुष्टि हुई</item>
-        <item name="dc_not_confirmed">पुष्टि नहीं हुई</item>
-        <item name="dc_treatment">उपचार शुरू हुआ</item>
-    </string-array>
 
-    <string-array name="benificary_case_status_kalaazar">
-        <item name="dc_not_app">लागू नहीं</item>
-        <item name="dc_recovering">ठीक हो रहे हैं</item>
-        <item name="dc_cured">ठीक हो गए</item>
-        <item name="dc_death">मृत्यु</item>
-        <item name="dc_symp">लक्षण फिर से आए</item>
-    </string-array>
 
-    <string-array name="death_place">
-        <item name="home">होम</item>
-        <item name="facility">स्वास्थ्य सुविधा</item>
-        <item name="other">अन्य</item>
-    </string-array>
 
-    <string-array name="reason_death">
-        <item name="fever">बुखार</item>
-        <item name="other_disease">अन्य बीमारी</item>
-        <item name="other">अन्य</item>
-    </string-array>
 
     <string-array name="benificary_case_status">
         <item name="dc_not">जांच</item>
         <item name="dc_death">मृत्यु</item>
     </string-array>
 
-    <string-array name="dc_refer">
-        <item>प्राथमिक स्वास्थ्य केंद्र</item>
-        <item>सामुदायिक स्वास्थ्य केंद्र</item>
-        <item>जिला अस्पताल</item>
-        <item>मेडिकल कॉलेज और अस्पताल</item>
-        <item>रेफरल अस्पताल</item>
-        <item>अन्य निजी अस्पताल</item>
-        <item>अन्य</item>
-    </string-array>
 
-    <string-array name="dc_refer_malaria">
-        <item>प्राथमिक स्वास्थ्य केंद्र</item>
-        <item>सामुदायिक स्वास्थ्य केंद्र</item>
-        <item>जिला अस्पताल</item>
-        <item>मेडिकल कॉलेज और अस्पताल</item>
-        <item>रेफरल अस्पताल</item>
-        <item>अन्य निजी अस्पताल</item>
-        <item>अन्य</item>
-        <item>कोई नहीं</item>
-    </string-array>
 
     <string-array name="daysPv">
         <item>दिन 1</item>
@@ -657,22 +521,7 @@
         <item name="hbyc_month_15">15 महीने</item>
     </string-array>
 
-    <string-array name="hbnc_place_of_delivery_array">
-        <item name="hbnc_place_of_delivery_1">घर</item>
-        <item name="hbnc_place_of_delivery_2">स्वास्थ्य केंद्र</item>
-        <item name="hbnc_place_of_delivery_3">सामुदायिक स्वास्थ्य केंद्र</item>
-        <item name="hbnc_place_of_delivery_4">प्राथमिक स्वास्थ्य केंद्र</item>
-    </string-array>
 
-    <string-array name="hbnc_visit_days">
-        <item>पहला दिन</item>
-        <item>तीसरा दिन</item>
-        <item>सातवां दिन</item>
-        <item>चौदहवां दिन</item>
-        <item>इक्कीसवां दिन</item>
-        <item>अट्ठाईसवां दिन</item>
-        <item>बयालीसवां दिन</item>
-    </string-array>
 
     <string-array name="body_part_male">
         <item>दाएं हाथ</item>
@@ -738,12 +587,6 @@
 
 
     <string name="btn_cancel">रद्द करें</string>
-    <string name="filter_sort_by">क्रमबद्ध करें</string>
-    <string name="filter_newest_first">नवीनतम पहले</string>
-    <string name="filter_oldest_first">सबसे पुराना पहले</string>
-    <string name="filter_age_wise">उम्र के अनुसार</string>
-    <string name="filter_syncing_first">सिंकिंग डेटा पहले</string>
-    <string name="filter_unsynced_first">असिंक्ड पहले</string>
     <string name="bp_invalid_format">अमान्य प्रारूप। जैसे 123/56 होना चाहिए</string>
     <string name="bp_systole_less_than">सिस्टोल %d से कम नहीं होना चाहिए</string>
     <string name="bp_systole_greater_than">सिस्टोल %d से अधिक नहीं होना चाहिए</string>
@@ -781,13 +624,9 @@
     <string name="home_card_all_ben_subtitle">सभी लाभार्थियों को देखें और प्रबंधित करें</string>
     <string name="home_card_household_subtitle">परिवार पंजीकरण और प्रबंधन करें</string>
     <string name="home_card_tb_subtitle">टीबी स्क्रीनिंग और सहायता को ट्रैक करें</string>
-    <string name="home_card_ncd_subtitle">एनसीडी कार्यप्रवाह प्रबंधित करें</string>
     <string name="home_card_non_hh_subtitle">घुमंतू, बेघर, छात्रावास में रहने वाले और संस्थागत निवासी</string>
     <string name="home_card_referral_subtitle">रेफर किए गए मामलों पर फॉलो-अप करें</string>
     <string name="home_card_rch_subtitle">RCH ID से जुड़े लाभार्थी</string>
-    <string name="home_card_ncd_eligible_subtitle">पात्र लाभार्थियों की स्क्रीनिंग और प्रबंधन करें</string>
-    <string name="home_card_ncd_priority_subtitle">उच्च प्राथमिकता NCD फॉलो-अप ट्रैक करें</string>
-    <string name="home_card_ncd_non_priority_subtitle">कम जोखिम वाले स्क्रीन किए गए लाभार्थियों को प्रबंधित करें</string>
     <string name="home_card_tb_screening_subtitle">टीबी स्क्रीनिंग शुरू करें और समीक्षा करें</string>
     <string name="home_card_tb_suspected_short_subtitle">संभावित टीबी मामलों पर फॉलो-अप करें</string>
     <string name="home_card_tb_confirmed_short_subtitle">पुष्ट टीबी रोगियों को ट्रैक करें</string>

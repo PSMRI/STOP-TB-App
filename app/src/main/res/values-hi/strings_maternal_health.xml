@@ -165,7 +165,6 @@
     <string name="pmsma_hiv">एचआईवी</string>
     <string name="pmsma_vdrl">वीडीआरएल</string>
     <string name="pmsma_hbsc">एचबीएससी (हेपेटाइटिस बी)</string>
-    <string name="pmsma_malaria">मलेरिया</string>
     <string name="pmsma_hiv_test_during_anc">क्या एएनसी जांच के दौरान एचआईवी परीक्षण किया गया था?</string>
     <string name="pmsma_swollen_condition">सूजन वाली स्थिति</string>
     <string name="pmsma_blood_sugar_test">रक्त शर्करा परीक्षण</string>
@@ -193,11 +192,6 @@
     <string-array name="pmsma_confirmation_array">
         <item>हाँ</item>
         <item>नहीं</item>
-    </string-array>
-    <string-array name="pmsma_malaria_array">
-        <item>नेगेटिव</item>
-        <item>पॉजिटिव</item>
-        <item>परीक्षण नहीं किया गया</item>
     </string-array>
 
     <!-- Delivery Outcome Strings -->
@@ -441,7 +435,6 @@
     <string name="date_no">दिनांक: %1$s</string>
     <string name="round_no">राउंड: %1d</string>
     <string name="pmsma_edd">संभावित प्रसव</string>
-    <string name="string_edd">प्रसव की अनुमानित तिथि (EDD)</string>
 
     <string name="anc_form_submitted">फॉर्म सफलतापूर्वक सबमिट किया गया</string>
     <string name="something_went_wrong_try_again">कुछ गलत हो गया। कृपया पुनः प्रयास करें।</string>
