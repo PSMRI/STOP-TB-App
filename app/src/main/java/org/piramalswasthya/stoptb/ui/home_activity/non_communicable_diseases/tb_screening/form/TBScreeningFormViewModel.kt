@@ -226,37 +226,6 @@ class TBScreeningFormViewModel @Inject constructor(
         }
     }
 
-    fun saveFormDirectlyfromCbac() {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                try {
-                    saveValues()
-                    _state.postValue(State.SAVING)
-                    tbLocalRepo.saveTBScreening(tbScreeningCache)
-
-                    initializeDiagnosticsAndPush(tbScreeningCache)
-
-                    _state.postValue(State.SAVE_SUCCESS)
-                } catch (e: Exception) {
-                    Timber.d("saving tb screening data failed!!")
-                    _state.postValue(State.SAVE_FAILED)
-                }
-            }
-        }
-    }
-
-    private suspend fun saveValues() {
-        tbScreeningCache = TBScreeningCache(
-            benId = benRepo.getBenFromId(benId)!!.beneficiaryId,
-            coughMoreThan2Weeks = true,
-            lossOfWeight = true,
-            feverMoreThan2Weeks = true,
-            nightSweats = true,
-            bloodInSputum = true,
-            historyOfTb = true,
-        )
-    }
-
     /**
      * Writes the screening row and its derived diagnostics row. On a camp hub that reports it
      * creates referral orders, the hub makes them from the uploaded screening; otherwise this

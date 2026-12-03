@@ -6,11 +6,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.core.text.isDigitsOnly
-import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.model.BenBasicDomain
 import org.piramalswasthya.stoptb.model.BenBasicDomainForForm
-import org.piramalswasthya.stoptb.model.BenWithCbacReferDomain
-import org.piramalswasthya.stoptb.model.BenWithMalariaConfirmedDomain
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.Period
@@ -119,32 +116,6 @@ fun filterBenFormList(list: List<BenBasicDomainForForm>, text: String): List<Ben
                 it.fatherName?.lowercase()?.contains(filterText) ?: false
     }
 }
-
-fun filterMalariaConfirmedList(list: List<BenWithMalariaConfirmedDomain>, filterText: String) =
-    list.filter {
-        it.ben.benId.toString().lowercase().contains(filterText) ||
-                it.ben.age.lowercase().contains(filterText) ||
-                it.ben.familyHeadName.lowercase().contains(filterText) ||
-                it.ben.benFullName.lowercase().contains(filterText) ||
-                it.ben.spouseName?.lowercase()?.contains(filterText) ?: false ||
-                it.ben.fatherName?.lowercase()?.contains(filterText) ?: false ||
-                it.ben.mobileNo.lowercase().contains(filterText) ||
-                it.ben.gender.lowercase().contains(filterText) ||
-                it.ben.rchId.takeIf { it1 -> it1.toString().isDigitsOnly() }?.contains(filterText) ?: false
-    }
-
-enum class EcFilterType {
-    NEWEST_FIRST, OLDEST_FIRST, AGE_WISE, SYNCING_FIRST, UNSYNCED_FIRST
-}
-
-fun sortHwcList(list: List<BenWithCbacReferDomain>, sort: EcFilterType): List<BenWithCbacReferDomain> =
-    when (sort) {
-        EcFilterType.NEWEST_FIRST   -> list.sortedByDescending { it.referalCac.revisitDate }
-        EcFilterType.OLDEST_FIRST   -> list.sortedBy { it.referalCac.revisitDate }
-        EcFilterType.AGE_WISE       -> list.sortedBy { it.ben.dob }
-        EcFilterType.SYNCING_FIRST  -> list.sortedBy { if (it.referalCac.syncState == SyncState.SYNCING) 0 else 1 }
-        EcFilterType.UNSYNCED_FIRST -> list.sortedBy { if (it.referalCac.syncState == SyncState.UNSYNCED) 0 else 1 }
-    }
 
 fun getWeeksOfPregnancy(regLong: Long, lmpLong: Long?): Int {
     return lmpLong?.let {

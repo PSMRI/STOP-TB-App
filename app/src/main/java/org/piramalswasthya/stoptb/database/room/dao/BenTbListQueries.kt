@@ -5,7 +5,6 @@ import androidx.paging.PagingSource
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 import org.piramalswasthya.stoptb.database.room.SyncState
-import org.piramalswasthya.stoptb.helpers.Konstants
 import org.piramalswasthya.stoptb.model.*
 
 /**
@@ -79,40 +78,6 @@ interface BenTbListQueries {
     fun getTbConfirmedListCount(villageId: Int): Flow<Int>
 
 
-
-    @Transaction
-    @Query("""
-    SELECT  r.*, b.*
-   FROM BEN_BASIC_CACHE b
-   INNER JOIN NCD_REFER r ON b.benId = r.benId
-   WHERE b.villageId = :selectedVillage
-     AND b.isDeactivate = 0
-     AND (
-       r.type = "TB"
-       OR (
-         CAST((strftime('%s','now') - b.dob/1000)/60/60/24/365 AS INTEGER) >= :min
-         AND b.reproductiveStatusId != 2
-       )
-     )
-   ORDER BY b.regDate DESC
-""")
-    fun getBenWithReferredCbac(
-        selectedVillage: Int,
-        min: Int = Konstants.minAgeForNcd
-    ): Flow<List<BenWithCbacAndReferalCache>>
-
-    @Query("""
-    SELECT  r.*, b.*
-    FROM BEN_BASIC_CACHE b
-    INNER JOIN NCD_REFER r ON b.benId = r.benId
-      AND b.villageId = :selectedVillage
-      AND b.isDeactivate=0
-      AND r.type = "MATERNAL"
-        ORDER BY b.updatedDate DESC
-    """)
-    fun getReferredHWCBenList(
-        selectedVillage: Int,
-    ):  Flow<List<BenWithCbacAndReferalCache>>
 
     @Query("UPDATE BENEFICIARY SET chestXrayDoneDate = :date, screeningStatus = 'CHEST_XRAY_DONE', syncState = :unsynced, processed = 'U', serverUpdatedStatus = 2 WHERE beneficiaryId = :benId")
     suspend fun markChestXrayDone(benId: Long, date: Long = System.currentTimeMillis(), unsynced: SyncState = SyncState.UNSYNCED)
