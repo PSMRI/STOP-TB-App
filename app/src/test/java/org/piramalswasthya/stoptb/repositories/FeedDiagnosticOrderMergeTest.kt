@@ -1,25 +1,22 @@
 package org.piramalswasthya.stoptb.repositories
 
-import android.content.Context
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.mockito.Mockito.RETURNS_DEEP_STUBS
 import org.mockito.Mockito.mock
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.TBDao
-import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
-import org.piramalswasthya.stoptb.database.shared_preferences.SyncRetryStore
 import org.piramalswasthya.stoptb.model.DiagnosticResultEntry
 import org.piramalswasthya.stoptb.model.OrderResultData
 import org.piramalswasthya.stoptb.model.OrderStatus
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
-import org.piramalswasthya.stoptb.network.AmritApiService
+import org.piramalswasthya.stoptb.repositories.tb.OrderResultMerger
+import org.piramalswasthya.stoptb.repositories.tb.suspectedFromDiagnostics
 
 /**
  * The pure pieces the changes-feed order apply is built from. The feed applies a page of orders
@@ -29,18 +26,6 @@ import org.piramalswasthya.stoptb.network.AmritApiService
 class FeedDiagnosticOrderMergeTest {
 
     private val benId = 422455468513L
-
-    // The merge / cascade / suspected helpers live in DiagnosticOrderRepo (split out of TBRepo).
-    private val repo = org.piramalswasthya.stoptb.repositories.tb.DiagnosticOrderRepo(
-        mock(TBDao::class.java, RETURNS_DEEP_STUBS), mock(BenDao::class.java), mock(PreferenceDao::class.java),
-        mock(UserRepo::class.java), mock(AmritApiService::class.java), mock(InAppDb::class.java),
-        mock(SyncRetryStore::class.java), mock(Context::class.java),
-        mock(org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo::class.java),
-        mock(org.piramalswasthya.stoptb.repositories.tb.TbPushRepo::class.java),
-        org.piramalswasthya.stoptb.repositories.tb.DeviceIntegrationRepo(
-            mock(PreferenceDao::class.java), mock(AmritApiService::class.java), mock(Context::class.java)),
-        org.piramalswasthya.stoptb.repositories.tb.BenIdLocks()
-    )
 
     // The form-save merge lives in TbLocalRepo.
     private val local = org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo(
@@ -54,7 +39,7 @@ class FeedDiagnosticOrderMergeTest {
     private fun merge(
         existing: TBDiagnosticsCache?, type: String, data: OrderResultData,
         truenatIntegrated: Boolean = true, hubCreatesOrders: Boolean = false
-    ) = repo.mergeOrderResult(existing, benId, type, data, data.status ?: "IN_PROGRESS", truenatIntegrated, hubCreatesOrders)
+    ) = OrderResultMerger.mergeOrderResult(existing, benId, type, data, data.status ?: "IN_PROGRESS", truenatIntegrated, hubCreatesOrders)
 
     /** An order in the `results` list shape: one entry per test. */
     private fun mtbOrder(
@@ -280,10 +265,10 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun suspectedDropsRifOnceTheServerSaysMtbNegative() {
         val positive = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "DR TB")).cache
-        val suspected = repo.suspectedFromDiagnostics(null, benId, positive)!!
+        val suspected = suspectedFromDiagnostics(null, benId, positive)!!
         assertEquals("DR TB", suspected.mdrRifResult)
         val negative = merge(positive, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative")).cache
-        val updated = repo.suspectedFromDiagnostics(suspected.copy(syncState = SyncState.SYNCED), benId, negative)!!
+        val updated = suspectedFromDiagnostics(suspected.copy(syncState = SyncState.SYNCED), benId, negative)!!
         assertEquals("TB Negative", updated.sputumTestResult)
         assertNull(updated.mdrRifResult)
         assertEquals(false, updated.isDRTBConfirmed)
@@ -293,11 +278,11 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun suspectedDropsMtbResultWhenTheMachineReportsError2() {
         val positive = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive")).cache
-        val suspected = repo.suspectedFromDiagnostics(null, benId, positive)!!
+        val suspected = suspectedFromDiagnostics(null, benId, positive)!!
         assertEquals(true, suspected.isTBConfirmed)
         val invalid = merge(positive, "SPUTUM_TRUENAT", mtbOrder("INVALID", mtb = "Error-2")).cache
         assertNull(invalid.naatResult)
-        val updated = repo.suspectedFromDiagnostics(suspected.copy(syncState = SyncState.SYNCED), benId, invalid)!!
+        val updated = suspectedFromDiagnostics(suspected.copy(syncState = SyncState.SYNCED), benId, invalid)!!
         assertNull(updated.sputumTestResult)
         assertNull(updated.naatResult)
         assertEquals(false, updated.isTBConfirmed)
@@ -310,13 +295,13 @@ class FeedDiagnosticOrderMergeTest {
     fun suspectedDropsEarlierResultsWhileANewOrderWaitsForItsResult() {
         val earlier = merge(null, "SPUTUM_TRUENAT",
             mtbOrderWithRifStatus("CLOSED", mtb = "TB Positive", rif = "Invalid/Error", rifStatus = "CLOSED")).cache
-        val existing = repo.suspectedFromDiagnostics(null, benId, earlier)!!.copy(syncState = SyncState.SYNCED)
+        val existing = suspectedFromDiagnostics(null, benId, earlier)!!.copy(syncState = SyncState.SYNCED)
         assertEquals("TB Positive", existing.sputumTestResult)
         assertEquals("Invalid/Error", existing.mdrRifResult)
 
         val newOrder = merge(earlier, "SPUTUM_TRUENAT", mtbOrder("PENDING", id = "ext-new")).cache
         assertEquals(false, newOrder.isTBConfirmed)
-        val updated = repo.suspectedFromDiagnostics(existing, benId, newOrder)!!
+        val updated = suspectedFromDiagnostics(existing, benId, newOrder)!!
         assertNull(updated.sputumTestResult)
         assertNull(updated.naatResult)
         assertNull(updated.mdrRifResult)
@@ -329,12 +314,12 @@ class FeedDiagnosticOrderMergeTest {
     fun suspectedDropsAnEarlierRifResultWhileTheNewOrderWaitsForItsRif() {
         val earlier = merge(null, "SPUTUM_TRUENAT",
             mtbOrderWithRifStatus("CLOSED", mtb = "TB Positive", rif = "Invalid/Error", rifStatus = "CLOSED")).cache
-        val existing = repo.suspectedFromDiagnostics(null, benId, earlier)!!.copy(syncState = SyncState.SYNCED)
+        val existing = suspectedFromDiagnostics(null, benId, earlier)!!.copy(syncState = SyncState.SYNCED)
         assertEquals("Invalid/Error", existing.mdrRifResult)
 
         val newOrderMtbPositive = merge(earlier, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive", id = "ext-new")).cache
         assertEquals("ext-new", newOrderMtbPositive.rifOrderId)
-        val updated = repo.suspectedFromDiagnostics(existing, benId, newOrderMtbPositive)!!
+        val updated = suspectedFromDiagnostics(existing, benId, newOrderMtbPositive)!!
         assertEquals("TB Positive", updated.sputumTestResult)
         assertNull(updated.mdrRifResult)
         assertEquals(false, updated.isDRTBConfirmed)
@@ -345,9 +330,9 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun suspectedKeepsItsMtbResultWhenThereIsNoMtbOrder() {
         val withResult = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive")).cache
-        val existing = repo.suspectedFromDiagnostics(null, benId, withResult)!!.copy(syncState = SyncState.SYNCED)
+        val existing = suspectedFromDiagnostics(null, benId, withResult)!!.copy(syncState = SyncState.SYNCED)
         val noMtbOrder = merge(null, "XRAY_CHEST", result("PENDING")).cache
-        val updated = repo.suspectedFromDiagnostics(existing, benId, noMtbOrder) ?: existing
+        val updated = suspectedFromDiagnostics(existing, benId, noMtbOrder) ?: existing
         assertEquals("TB Positive", updated.sputumTestResult)
         assertEquals(true, updated.isTBConfirmed)
     }
@@ -356,10 +341,10 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun suspectedIsConfirmedByAPositiveLiquidCulture() {
         val negative = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative")).cache
-        val existing = repo.suspectedFromDiagnostics(null, benId, negative)!!.copy(syncState = SyncState.SYNCED)
+        val existing = suspectedFromDiagnostics(null, benId, negative)!!.copy(syncState = SyncState.SYNCED)
         assertEquals(false, existing.isTBConfirmed)
         val withCulture = negative.copy(isLiquidCultureConducted = true, liquidCultureResult = "Positive")
-        val updated = repo.suspectedFromDiagnostics(existing, benId, withCulture)!!
+        val updated = suspectedFromDiagnostics(existing, benId, withCulture)!!
         assertEquals("TB Negative", updated.sputumTestResult)
         assertEquals(true, updated.isTBConfirmed)
         assertEquals(true, updated.isConfirmed)
@@ -371,12 +356,12 @@ class FeedDiagnosticOrderMergeTest {
     fun suspectedDropsTheRifReasonOfAPreviousOrder() {
         val closed = merge(null, "SPUTUM_TRUENAT",
             mtbOrder("CLOSED", mtb = "TB Positive", reasonToCloseMDRRIF = "Sample rejected", id = "ext-old")).cache
-        val suspected = repo.suspectedFromDiagnostics(null, benId, closed)!!.copy(syncState = SyncState.SYNCED)
+        val suspected = suspectedFromDiagnostics(null, benId, closed)!!.copy(syncState = SyncState.SYNCED)
         assertEquals("Sample rejected", suspected.reasonForRefusalMDRRIF)
 
         val newOrderWaitingForRif = merge(closed, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive", id = "ext-new")).cache
         assertNull(newOrderWaitingForRif.reasonNotConductedRif)
-        val updated = repo.suspectedFromDiagnostics(suspected, benId, newOrderWaitingForRif)!!
+        val updated = suspectedFromDiagnostics(suspected, benId, newOrderWaitingForRif)!!
         assertNull(updated.reasonForRefusalMDRRIF)
     }
 
@@ -385,13 +370,13 @@ class FeedDiagnosticOrderMergeTest {
     fun suspectedDropsTheMtbReasonOfAPreviousOrder() {
         val closed = merge(null, "SPUTUM_TRUENAT",
             mtbOrder("CLOSED", reasonToCloseMTB = "Cartridge unavailable", id = "ext-old")).cache
-        val suspected = repo.suspectedFromDiagnostics(null, benId, closed)!!.copy(syncState = SyncState.SYNCED)
+        val suspected = suspectedFromDiagnostics(null, benId, closed)!!.copy(syncState = SyncState.SYNCED)
         assertEquals("Cartridge unavailable", suspected.reasonForRefusalMTB)
 
         // A new order through the feed (e.g. raised by the server): the merge itself drops the reason.
         val newOrder = merge(closed, "SPUTUM_TRUENAT", mtbOrder("PENDING", id = "ext-new")).cache
         assertNull(newOrder.reasonNotConductedNaat)
-        val updated = repo.suspectedFromDiagnostics(suspected, benId, newOrder)!!
+        val updated = suspectedFromDiagnostics(suspected, benId, newOrder)!!
         assertNull(updated.reasonForRefusalMTB)
     }
 
@@ -402,12 +387,12 @@ class FeedDiagnosticOrderMergeTest {
         val closed = merge(null, "XRAY_CHEST", OrderResultData(
             externalOrderId = "ext-x-old", orderType = "XRAY_CHEST", status = "CLOSED", results = emptyList(),
             reasonToCloseXray = "Other: Film jammed")).cache
-        val suspected = repo.suspectedFromDiagnostics(null, benId, closed)!!.copy(syncState = SyncState.SYNCED)
+        val suspected = suspectedFromDiagnostics(null, benId, closed)!!.copy(syncState = SyncState.SYNCED)
         assertEquals("Other", suspected.reasonForRefusalXray)
 
         val newOrder = merge(closed, "XRAY_CHEST", result("PENDING", id = "ext-x-new")).cache
         assertNull(newOrder.reasonNotConductedChestXray)
-        val updated = repo.suspectedFromDiagnostics(suspected, benId, newOrder)!!
+        val updated = suspectedFromDiagnostics(suspected, benId, newOrder)!!
         assertNull(updated.reasonForRefusalXray)
     }
 
@@ -422,7 +407,7 @@ class FeedDiagnosticOrderMergeTest {
             results = listOf(DiagnosticResultEntry(resultType = "XRAY_CHEST", providerStatus = "COMPLETED", resultSummary = "Normal")))).cache
         assertEquals("Normal", withResult.chestXRayResult)
         assertNull(withResult.reasonNotConductedChestXray)
-        val suspected = repo.suspectedFromDiagnostics(null, benId, withResult)!!
+        val suspected = suspectedFromDiagnostics(null, benId, withResult)!!
         assertNull(suspected.reasonForRefusalXray)
     }
 
@@ -459,9 +444,9 @@ class FeedDiagnosticOrderMergeTest {
     fun suspectedKeepsTheRifReasonWhileTheRifTestIsClosed() {
         val closed = merge(null, "SPUTUM_TRUENAT",
             mtbOrder("CLOSED", mtb = "TB Positive", reasonToCloseMDRRIF = "Sample rejected")).cache
-        val suspected = repo.suspectedFromDiagnostics(null, benId, closed)!!.copy(syncState = SyncState.SYNCED)
+        val suspected = suspectedFromDiagnostics(null, benId, closed)!!.copy(syncState = SyncState.SYNCED)
         // A later save of the same closed order (reason not carried on this copy) keeps it.
-        val updated = repo.suspectedFromDiagnostics(suspected, benId, closed.copy(reasonNotConductedRif = null))
+        val updated = suspectedFromDiagnostics(suspected, benId, closed.copy(reasonNotConductedRif = null))
             ?: suspected
         assertEquals("Sample rejected", updated.reasonForRefusalMDRRIF)
     }
@@ -513,10 +498,10 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun suspectedRowIsCreatedOnceThenLeftAlone() {
         val diag = merge(null, "XRAY_CHEST", result("PENDING")).cache.copy(syncState = SyncState.SYNCED)
-        val created = repo.suspectedFromDiagnostics(null, benId, diag)
+        val created = suspectedFromDiagnostics(null, benId, diag)
         assertNotNull(created)
         assertEquals(SyncState.UNSYNCED, created!!.syncState)
         assertEquals(true, created.isChestXRayDone)
-        assertNull(repo.suspectedFromDiagnostics(created.copy(syncState = SyncState.SYNCED), benId, diag))
+        assertNull(suspectedFromDiagnostics(created.copy(syncState = SyncState.SYNCED), benId, diag))
     }
 }

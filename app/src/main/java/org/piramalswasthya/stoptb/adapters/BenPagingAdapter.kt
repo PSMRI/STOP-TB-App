@@ -99,6 +99,11 @@ class BenPagingAdapter(
         parent: ViewGroup, viewType: Int
     ) = BenListAdapter.BenViewHolder.from(parent)
 
+    override fun onViewRecycled(holder: BenListAdapter.BenViewHolder) {
+        holder.onRecycled()
+        super.onViewRecycled(holder)
+    }
+
     override fun onBindViewHolder(holder: BenListAdapter.BenViewHolder, position: Int) {
         val item = getItem(position) ?: return
         holder.bind(

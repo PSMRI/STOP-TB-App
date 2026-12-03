@@ -105,6 +105,6 @@ class SchemaMigrationTest {
         val RELEASED_VERSIONS = listOf(61, 68, 71)
 
         /** Versions whose exported schema JSON exists in app/schemas. */
-        val BASE_VERSIONS = listOf(61, 67, 68, 71)
+        val BASE_VERSIONS = listOf(61, 67, 68, 71, 75)
     }
 }

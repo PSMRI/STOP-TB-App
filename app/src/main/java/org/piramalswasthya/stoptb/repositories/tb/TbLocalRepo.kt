@@ -32,6 +32,7 @@ import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.TBDao
+import org.piramalswasthya.stoptb.database.room.dao.TbCaseSql
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.database.shared_preferences.SyncRetryStore
 import org.piramalswasthya.stoptb.helpers.Konstants
@@ -113,13 +114,7 @@ class TbLocalRepo @Inject constructor(
         tbDao.hasPollableOrder(xray, truenat)
     }
 
-    val allTbSuspected: Flow<List<TBSuspectedCache>> = tbDao.getAllTbSuspected()
-
     fun tbSuspectedFor(benIds: Collection<Long>): Flow<List<TBSuspectedCache>> = tbDao.getTbSuspectedFor(benIds.toList())
-
-    suspend fun getDiagnosticsList(): List<TBDiagnosticsCache> = withContext(Dispatchers.IO) {
-        tbDao.getDiagnosticsList()
-    }
 
     suspend fun getTBScreening(benId: Long): TBScreeningCache? {
         return withContext(Dispatchers.IO) {
@@ -136,13 +131,6 @@ class TbLocalRepo @Inject constructor(
             val savedId = tbDao.saveTbScreening(tbScreeningCache)
             benDao.updateScreeningStatus(tbScreeningCache.benId,"SCREENED")   // NEW
             SyncDailyStore.record("TB_SCREENING", listOf(savedId), "SAVE", "SUCCESS")
-        }
-    }
-
-    suspend fun saveGeneralOpd(generalOpdCache: GeneralOpdCache) {
-        withContext(Dispatchers.IO) {
-            val savedId = tbDao.saveGeneralOpd(generalOpdCache)
-            SyncDailyStore.record("GENERAL_OPD", listOf(savedId), "SAVE", "SUCCESS")
         }
     }
 
@@ -439,8 +427,7 @@ class TbLocalRepo @Inject constructor(
 
     private fun TBDiagnosticsCache.isKnownTbCase(): Boolean {
         if (isTBConfirmed == true || isConfirmed) return true
-        val naat = naatResult?.trim()?.uppercase().orEmpty()
-        if (naat == "POSITIVE" || naat == "MTB DETECTED" || naat == "TB POSITIVE") return true
+        if (naatResult?.trim()?.uppercase().orEmpty() in TbCaseSql.POSITIVE_NAAT_RESULTS) return true
         return liquidCultureResult?.trim()?.equals("POSITIVE", ignoreCase = true) == true
     }
 

@@ -453,19 +453,6 @@ object WorkerUtils {
         manualCampRefreshInProgress = false
     }
 
-    fun isManualCampRefreshInProgress(): Boolean = manualCampRefreshInProgress
-
-    fun cancelCampPullWorker(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(pullWorkerUniqueName)
-    }
-
-    fun triggerGenBenIdWorker(context: Context) {
-        val workRequest = OneTimeWorkRequestBuilder<GenerateBenIdsWorker>()
-            .setConstraints(GenerateBenIdsWorker.constraint).build()
-        WorkManager.getInstance(context)
-            .enqueueUniqueWork(GenerateBenIdsWorker.name, ExistingWorkPolicy.KEEP, workRequest)
-    }
-
     fun triggerDownloadCardWorker(
         context: Context, fileName: String, otpTxnID: MutableLiveData<String?>
     ): LiveData<Operation.State> {
@@ -509,14 +496,6 @@ object WorkerUtils {
         }
     }
 
-    fun triggerTrueNatDiagnosticResultPollWorker(context: Context) {
-        triggerDiagnosticResultPollWorker(context)
-    }
-
-    fun triggerRifDiagnosticResultPollWorker(context: Context) {
-        triggerDiagnosticResultPollWorker(context)
-    }
-
     private fun diagnosticOrderPushWorkName(benId: Long) = "DIAGNOSTIC-ORDER-PUSH-$benId"
 
     private fun buildOrderPushRequest(benId: Long, testType: String) =
@@ -532,7 +511,7 @@ object WorkerUtils {
      * Pushes order creation (order/push) for one or more test types for the same beneficiary as
      * background work instead of awaited inline network calls — see [DiagnosticOrderPushWorker]
      * for why. Multiple call sites can push orders for the same beneficiary (the TB Screening
-     * Form's initial referral, the X-ray-positive auto-TrueNat cascade in TBRepo.fetchOrderResult,
+     * Form's initial referral, the X-ray-positive auto-TrueNat cascade in DiagnosticOrderRepo.fetchOrderResult,
      * a manual retry) — createOrder()'s read-then-write plus syncTBSuspectedFromDiagnostics'
      * get-or-create have no transaction/lock, so two concurrent pushes for the same benId can
      * race and create duplicate orders/tb_suspected rows. Requests are always chained under one

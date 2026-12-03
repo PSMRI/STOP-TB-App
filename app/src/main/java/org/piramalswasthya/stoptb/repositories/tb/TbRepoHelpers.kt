@@ -18,3 +18,7 @@ internal fun formatNotConductedReason(reason: String?, other: String?): String? 
     if (reason.isNullOrBlank()) return null
     return if (reason.equals("Other", ignoreCase = true) && !other.isNullOrBlank()) "Other: $other" else reason
 }
+
+/** The body of an HTTP 200 response, or null (callers then report the HTTP code). */
+internal fun <T> retrofit2.Response<T>.bodyIfHttpOk(): T? =
+    if (code() == 200 && isSuccessful) body() else null

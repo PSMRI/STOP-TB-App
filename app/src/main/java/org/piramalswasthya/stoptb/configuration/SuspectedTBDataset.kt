@@ -2,6 +2,7 @@ package org.piramalswasthya.stoptb.configuration
 
 import android.content.Context
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.configuration.tb.TbReferralRules
 import org.piramalswasthya.stoptb.helpers.Languages
 import org.piramalswasthya.stoptb.model.AgeUnit
 import org.piramalswasthya.stoptb.model.BenRegCache
@@ -11,6 +12,7 @@ import org.piramalswasthya.stoptb.model.OrderStatus
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
+import org.piramalswasthya.stoptb.model.VitalCache
 import org.piramalswasthya.stoptb.utils.Log
 
 class SuspectedTBDataset(
@@ -23,6 +25,7 @@ class SuspectedTBDataset(
     private val positiveNegativeEntries get() = resources.getStringArray(R.array.tb_test_result)
     private var benCache: BenRegCache? = null
     private var screeningCache: TBScreeningCache? = null
+    private var vitalCache: VitalCache? = null
     private var diagnosticsCache: TBDiagnosticsCache? = null
     private var savedCache: TBSuspectedCache? = null
     private var isQuickPrefillLockActive: Boolean = false
@@ -145,10 +148,12 @@ class SuspectedTBDataset(
         ben: BenRegCache?,
         screening: TBScreeningCache?,
         diagnostics: TBDiagnosticsCache?,
-        saved: TBSuspectedCache?
+        saved: TBSuspectedCache?,
+        vital: VitalCache? = null
     ) {
         benCache = ben
         screeningCache = screening
+        vitalCache = vital
         diagnosticsCache = diagnostics
         savedCache = saved
         isQuickPrefillLockActive = saved?.visitLabel.isNullOrBlank() && saved != null
@@ -528,11 +533,9 @@ class SuspectedTBDataset(
         }
     }
 
-    private fun isPregnant(): Boolean {
-        val ben = benCache ?: return false
-        return ben.genDetails?.reproductiveStatusId == 1 ||
-            ben.genDetails?.reproductiveStatus?.equals("Yes", ignoreCase = true) == true
-    }
+    private fun isPregnant(): Boolean = TbReferralRules.isPregnant(
+        benCache, vitalCache?.keyPopulationRiskFactors, screeningCache?.keyPopulationRiskFactors
+    )
 
     private fun resetField(formElement: FormElement) {
         formElement.value = null

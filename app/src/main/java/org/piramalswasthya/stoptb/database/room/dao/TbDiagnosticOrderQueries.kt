@@ -30,40 +30,6 @@ interface TbDiagnosticOrderQueries {
     suspend fun getDiagnosticsList(): List<TBDiagnosticsCache>
 
     /**
-     * The beneficiaries in [benIds] that already hold a usable order id for one test type.
-     *
-     * The order-id backfill in [TBRepo.fetchBeneficiariesByStatus] used to decide this one
-     * beneficiary at a time - a `getBenByRegId` plus a whole-row `getTbDiagnosticsByBenId` per
-     * entry, over the entire in-flight backlog - which is thousands of statements queued on the
-     * single Room executor before the first one is even needed. Asking SQLite which ids are
-     * already present answers the same question in one statement per chunk, and reads one
-     * column instead of forty-six.
-     *
-     * "Usable" means the same thing the backfill means by it: non-null, non-blank, not the
-     * "N/A" placeholder the backend sends when an order exists but carries no external id.
-     */
-    @Query(
-        "SELECT benId FROM TB_DIAGNOSTICS WHERE benId IN (:benIds) " +
-                "AND xrayOrderId IS NOT NULL AND TRIM(xrayOrderId, char(32, 9, 10, 13)) <> '' " +
-                "AND UPPER(TRIM(xrayOrderId, char(32, 9, 10, 13))) <> 'N/A'"
-    )
-    suspend fun getBenIdsWithXrayOrderId(benIds: List<Long>): List<Long>
-
-    @Query(
-        "SELECT benId FROM TB_DIAGNOSTICS WHERE benId IN (:benIds) " +
-                "AND trueNatOrderId IS NOT NULL AND TRIM(trueNatOrderId, char(32, 9, 10, 13)) <> '' " +
-                "AND UPPER(TRIM(trueNatOrderId, char(32, 9, 10, 13))) <> 'N/A'"
-    )
-    suspend fun getBenIdsWithTrueNatOrderId(benIds: List<Long>): List<Long>
-
-    @Query(
-        "SELECT benId FROM TB_DIAGNOSTICS WHERE benId IN (:benIds) " +
-                "AND rifOrderId IS NOT NULL AND TRIM(rifOrderId, char(32, 9, 10, 13)) <> '' " +
-                "AND UPPER(TRIM(rifOrderId, char(32, 9, 10, 13))) <> 'N/A'"
-    )
-    suspend fun getBenIdsWithRifOrderId(benIds: List<Long>): List<Long>
-
-    /**
      * Rows with at least one PENDING order, or an INVALID TrueNat run (polled without the feed
      * while the machine retests). The result poll only acts on these, so it no longer
      * loads every TB_DIAGNOSTICS row each cycle. NOCASE matches the callers'

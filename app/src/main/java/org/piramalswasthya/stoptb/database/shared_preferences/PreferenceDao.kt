@@ -67,22 +67,6 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         return pref.getString(prefKey, null)
     }
 
-    fun getDiagPollStartTime(benId: Long, orderType: String): Long {
-        return pref.getLong("diag_poll_start_${benId}_${orderType}", 0L)
-    }
-
-    fun setDiagPollStartTime(benId: Long, orderType: String, time: Long) {
-        pref.edit().putLong("diag_poll_start_${benId}_${orderType}", time).apply()
-    }
-
-    fun getDiagPollActualStartTime(benId: Long, orderType: String): Long {
-        return pref.getLong("diag_poll_actual_start_${benId}_${orderType}", 0L)
-    }
-
-    fun setDiagPollActualStartTime(benId: Long, orderType: String, time: Long) {
-        pref.edit().putLong("diag_poll_actual_start_${benId}_${orderType}", time).apply()
-    }
-
     /** Lowest temp (negative) beneficiary ID issued so far; 0 if none. */
     fun getLastTempBenId(): Long {
         return pref.getLong("last_temp_ben_id", 0L)
@@ -338,18 +322,11 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         pref.edit().putBoolean(HUB_CREATES_REFERRAL_ORDERS, value).apply()
     }
 
-    // Orders whose changes-feed row was skipped, as "benId|orderType". Kept on disk because the
-    // feed token has already moved past that row: if the app is killed before the result is
-    // fetched directly, nothing else would bring it back.
+    // Orders whose changes-feed row was skipped, as "benId|orderType", written by older builds.
+    // Nothing adds entries now; they are only cleared.
     @Synchronized
     fun getFeedSkippedOrders(): Set<String> =
         pref.getStringSet(FEED_SKIPPED_ORDERS, null)?.toSet() ?: emptySet()
-
-    @Synchronized
-    fun addFeedSkippedOrder(entry: String) {
-        val current = getFeedSkippedOrders()
-        if (entry !in current) pref.edit().putStringSet(FEED_SKIPPED_ORDERS, current + entry).apply()
-    }
 
     @Synchronized
     fun removeFeedSkippedOrders(entries: Collection<String>) {
@@ -357,12 +334,6 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         val current = getFeedSkippedOrders()
         val remaining = current - entries.toSet()
         if (remaining.size != current.size) pref.edit().putStringSet(FEED_SKIPPED_ORDERS, remaining).apply()
-    }
-
-    @Synchronized
-    fun removeFeedSkippedOrder(entry: String) {
-        val current = getFeedSkippedOrders()
-        if (entry in current) pref.edit().putStringSet(FEED_SKIPPED_ORDERS, current - entry).apply()
     }
 
     // When visit categories, chief complaints and drug masters were last downloaded. Cleared at
@@ -585,14 +556,6 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
 
     fun getTruenatIntegrated(): Boolean {
         return pref.getBoolean("truenat_integrated", true)
-    }
-
-    fun getTrackSubmitTime(benId: Long, orderType: String): Long {
-        return pref.getLong("track_submit_time_${benId}_${orderType}", 0L)
-    }
-
-    fun setTrackSubmitTime(benId: Long, orderType: String, time: Long) {
-        pref.edit().putLong("track_submit_time_${benId}_${orderType}", time).apply()
     }
 
     /**

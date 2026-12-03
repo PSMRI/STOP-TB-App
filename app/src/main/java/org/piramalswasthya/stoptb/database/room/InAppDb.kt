@@ -1648,7 +1648,7 @@ abstract class InAppDb : RoomDatabase() {
 
                 // Data-only cleanup, no schema change: the order lifecycle redesign collapsed
                 // IN_PROGRESS/AWAITING_PROVIDER_RESULT into PENDING (see
-                // TBRepo.reducedOrderStatus) so new writes never produce them, but a row already
+                // OrderResultMerger.reducedOrderStatus) so new writes never produce them, but a row already
                 // holding one of those legacy values from before this upgrade would silently fail
                 // DiagnosticResultPollWorker's exact-PENDING pending-order filter and never get
                 // polled again.

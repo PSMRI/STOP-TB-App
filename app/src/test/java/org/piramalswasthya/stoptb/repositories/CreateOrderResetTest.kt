@@ -9,12 +9,10 @@ import org.junit.Test
 import org.mockito.Mockito
 import org.mockito.Mockito.mock
 import org.mockito.invocation.InvocationOnMock
-import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.TBDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
-import org.piramalswasthya.stoptb.database.shared_preferences.SyncRetryStore
 import org.piramalswasthya.stoptb.helpers.NetworkResponse
 import org.piramalswasthya.stoptb.model.BenRegCache
 import org.piramalswasthya.stoptb.model.OrderPushedData
@@ -81,8 +79,7 @@ class CreateOrderResetTest {
         ))
         // createOrder lives in DiagnosticOrderRepo (split out of TBRepo).
         return DiagnosticOrderRepo(
-            tbDao, benDao, preferenceDao, mock(UserRepo::class.java), api, mock(InAppDb::class.java),
-            mock(SyncRetryStore::class.java), mock(Context::class.java),
+            tbDao, benDao, preferenceDao, api, mock(Context::class.java),
             mock(TbLocalRepo::class.java), mock(TbPushRepo::class.java),
             DeviceIntegrationRepo(preferenceDao, api, mock(Context::class.java)), BenIdLocks()
         )

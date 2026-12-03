@@ -16,7 +16,9 @@ import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
 import org.piramalswasthya.stoptb.model.getAgeGenderDisplayString
 import org.piramalswasthya.stoptb.repositories.BenRepo
-import org.piramalswasthya.stoptb.repositories.TBRepo
+import org.piramalswasthya.stoptb.repositories.VitalRepo
+import org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo
+import org.piramalswasthya.stoptb.utils.suspendRunCatching
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -25,8 +27,9 @@ class TBSuspectedViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     preferenceDao: PreferenceDao,
     @ApplicationContext context: Context,
-    private val tbRepo: TBRepo,
-    private val benRepo: BenRepo
+    private val tbLocalRepo: TbLocalRepo,
+    private val benRepo: BenRepo,
+    private val vitalRepo: VitalRepo
 ) : ViewModel() {
     val benId =
         TBSuspectedFragmentArgs.fromSavedStateHandle(savedStateHandle).benId
@@ -76,10 +79,10 @@ class TBSuspectedViewModel @Inject constructor(
                     benId = ben.beneficiaryId,
                 )
             }
-            val tbScreening = tbRepo.getTBScreening(benId)
-            val tbDiagnostics = tbRepo.getTBDiagnostics(benId)
+            val tbScreening = tbLocalRepo.getTBScreening(benId)
+            val tbDiagnostics = tbLocalRepo.getTBDiagnostics(benId)
 
-            tbRepo.getTBSuspected(benId)?.let {
+            tbLocalRepo.getTBSuspected(benId)?.let {
                 tbSuspected = it
                 _recordExists.value = isFullFormSubmitted(it)
             } ?: run {
@@ -90,7 +93,8 @@ class TBSuspectedViewModel @Inject constructor(
                 ben,
                 tbScreening,
                 tbDiagnostics,
-                if (::tbSuspected.isInitialized) tbSuspected else null
+                if (::tbSuspected.isInitialized) tbSuspected else null,
+                vital = vitalRepo.getVitals(benId)
             )
 
         }
@@ -106,16 +110,16 @@ class TBSuspectedViewModel @Inject constructor(
     fun saveForm() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                try {
+                suspendRunCatching {
                     _state.postValue(State.SAVING)
                     dataset.mapValues(tbSuspected, 1)
                     tbSuspected.latitude = capturedLatitude
                     tbSuspected.longitude = capturedLongitude
                     tbSuspected.address = capturedAddress
-                    tbRepo.saveTBSuspected(tbSuspected)
+                    tbLocalRepo.saveTBSuspected(tbSuspected)
                     _state.postValue(State.SAVE_SUCCESS)
-                } catch (e: Exception) {
-                    Timber.d("saving TB Suspected data failed due to $e")
+                }.onFailure { failure ->
+                    Timber.d("saving TB Suspected data failed due to $failure")
                     _state.postValue(State.SAVE_FAILED)
                 }
             }
@@ -137,7 +141,7 @@ class TBSuspectedViewModel @Inject constructor(
     fun markAsConfirmed() {
         viewModelScope.launch {
             tbSuspected.isConfirmed = true
-            tbRepo.saveTBSuspected(tbSuspected)
+            tbLocalRepo.saveTBSuspected(tbSuspected)
         }
     }
 
