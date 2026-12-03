@@ -1850,6 +1850,17 @@ abstract class InAppDb : RoomDatabase() {
             }
         }
 
+        /**
+         * v76: the server's row id of the stored X-ray and TrueNat orders, so a changes-feed row for
+         * an older order can't replace a newer one. Nullable, no backfill: instant at any size.
+         */
+        val MIGRATION_75_76 = object : Migration(75, 76) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE `TB_DIAGNOSTICS` ADD COLUMN `xrayOrderServerId` INTEGER")
+                database.execSQL("ALTER TABLE `TB_DIAGNOSTICS` ADD COLUMN `trueNatOrderServerId` INTEGER")
+            }
+        }
+
         // Same SQL Room generates for TbBenSummary (schemas/74.json).
         private const val TB_BEN_SUMMARY_CREATE = "CREATE TABLE IF NOT EXISTS `TB_BEN_SUMMARY` (`beneficiaryId` INTEGER NOT NULL," +
             " `hasScreening` INTEGER NOT NULL, `pregVitals` INTEGER NOT NULL, `xrayList` INTEGER NOT NULL," +
@@ -2406,7 +2417,7 @@ abstract class InAppDb : RoomDatabase() {
 
 
         // Bump together with a new MIGRATION_x_y added to MIGRATIONS below.
-        const val DB_VERSION = 75
+        const val DB_VERSION = 76
 
         // Oldest schema version that can be migrated in place.
         const val OLDEST_MIGRATABLE_VERSION = 2
@@ -2486,7 +2497,8 @@ abstract class InAppDb : RoomDatabase() {
             MIGRATION_71_72,
             MIGRATION_72_73,
             MIGRATION_73_74,
-            MIGRATION_74_75
+            MIGRATION_74_75,
+            MIGRATION_75_76
         )
 
         fun getInstance(appContext: Context): InAppDb {

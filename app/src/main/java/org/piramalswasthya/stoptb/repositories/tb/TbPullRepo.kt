@@ -321,20 +321,16 @@ class TbPullRepo @Inject constructor(
 
         // Sorted TrueNat -> RIF -> X-ray and resolved to the local beneficiary; an older row than
         // an order this tablet just created is dropped.
-        data class FeedOrder(val ben: BenRegCache, val localType: String, val data: OrderResultData)
+        data class FeedOrder(val ben: BenRegCache, val localType: String, val serverRowId: Long, val data: OrderResultData)
         val bulk = ArrayList<FeedOrder>()
-        // benRegId has no index: resolve the page's keys in one query (was a full-table scan per
-        // order), then load each beneficiary by its primary key. A key that is not a benRegId
-        // falls back to a beneficiaryId lookup, as before.
-        val benIdByRegId = latest.keys.map { (benKey, _) -> benKey }.distinct().chunked(500)
-            .flatMap { regIds -> benDao.getBenIdsByRegIds(regIds) }
-            .associate { mapping -> mapping.benRegId to mapping.beneficiaryId }
+        // The feed's beneficiaryId is the beneficiary's beneficiaryId (the id order/push sends),
+        // so it is looked up by primary key only; reading it as a benRegId could pick another patient.
         for ((key, value) in latest.entries.sortedBy { typeOrder.indexOf(it.key.second) }) {
             val (benKey, localType) = key
-            val ben = benDao.getBen(benIdByRegId[benKey] ?: benKey) ?: continue
+            val ben = benDao.getBen(benKey) ?: continue
             // Nothing to fetch later: the tablet's newer order reaches the feed on its own.
             if (isOlderThanLocalOrder(ben.beneficiaryId, localType, value.second, now)) continue
-            bulk += FeedOrder(ben, localType, value.second)
+            bulk += FeedOrder(ben, localType, value.first, value.second)
         }
 
         // One set of locks and one write transaction for the page. Applying each order on its own
@@ -364,7 +360,15 @@ class TbPullRepo @Inject constructor(
                         val rawStatus = order.data.status
                         val status = if (rawStatus.isNullOrBlank()) "IN_PROGRESS" else rawStatus
                         val existing = tbDao.getTbDiagnosticsByBenId(benId)
-                        val merged = OrderResultMerger.mergeOrderResult(existing, benId, order.localType, order.data, status, truenatIntegrated, hubCreates)
+                        // A late change to an order the row has already moved past.
+                        if (OrderResultMerger.isOlderThanStoredOrder(existing, order.localType, order.serverRowId.takeIf { it > 0 })) {
+                            if (skipKey in skippedBefore) appliedSkipKeys += skipKey
+                            continue
+                        }
+                        val merged = OrderResultMerger.mergeOrderResult(
+                            existing, benId, order.localType, order.data, status, truenatIntegrated, hubCreates,
+                            serverRowId = order.serverRowId.takeIf { it > 0 }
+                        )
                         // Enqueued before the row is saved, as before: WorkManager keeps the work
                         // across a restart, so the referral is not lost if the process dies after
                         // the completed X-ray is stored.
