@@ -110,9 +110,8 @@ class TbLocalRepo @Inject constructor(
     }
 
     /** Whether any order of an integrated device still waits for an automated result. */
-    suspend fun hasPollableOrder(xray: Boolean, truenat: Boolean): Boolean = withContext(Dispatchers.IO) {
-        tbDao.hasPollableOrder(xray, truenat)
-    }
+    suspend fun hasPollableOrder(xray: Boolean, truenat: Boolean, invalidTrueNat: Boolean = false): Boolean =
+        withContext(Dispatchers.IO) { tbDao.hasPollableOrder(xray, truenat, invalidTrueNat) }
 
     fun tbSuspectedFor(benIds: Collection<Long>): Flow<List<TBSuspectedCache>> = tbDao.getTbSuspectedFor(benIds.toList())
 

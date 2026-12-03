@@ -79,20 +79,23 @@ interface TbDiagnosticOrderQueries {
      * Whether any order is still waiting for an automated result: PENDING, with a real order id
      * (not blank, not "N/A"), for a device that is integrated. X-ray checks [xray]; TrueNat and RIF
      * check [truenat]. The same test the result poll applied in Kotlin to every pending row.
+     * [invalidTrueNat] also counts INVALID TrueNat orders (waiting for the machine's retest), which
+     * direct polling covers.
      */
     @Query(
         """SELECT EXISTS(SELECT 1 FROM TB_DIAGNOSTICS WHERE
            (:xray AND xrayOrderStatus = 'PENDING' COLLATE NOCASE
              AND TRIM(COALESCE(xrayOrderId, ''), char(32, 9, 10, 13)) != ''
              AND xrayOrderId != 'N/A' COLLATE NOCASE)
-        OR (:truenat AND trueNatOrderStatus = 'PENDING' COLLATE NOCASE
+        OR (:truenat AND (trueNatOrderStatus = 'PENDING' COLLATE NOCASE
+               OR (:invalidTrueNat AND trueNatOrderStatus = 'INVALID' COLLATE NOCASE))
              AND TRIM(COALESCE(trueNatOrderId, ''), char(32, 9, 10, 13)) != ''
              AND trueNatOrderId != 'N/A' COLLATE NOCASE)
         OR (:truenat AND rifOrderStatus = 'PENDING' COLLATE NOCASE
              AND TRIM(COALESCE(rifOrderId, ''), char(32, 9, 10, 13)) != ''
              AND rifOrderId != 'N/A' COLLATE NOCASE))"""
     )
-    suspend fun hasPollableOrder(xray: Boolean, truenat: Boolean): Boolean
+    suspend fun hasPollableOrder(xray: Boolean, truenat: Boolean, invalidTrueNat: Boolean = false): Boolean
 
     @Query("SELECT * FROM TB_DIAGNOSTICS WHERE benId IN (:benIds)")
     suspend fun getDiagnosticsForBenIds(benIds: List<Long>): List<TBDiagnosticsCache>

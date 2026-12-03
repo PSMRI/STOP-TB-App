@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.piramalswasthya.stoptb.repositories.isChangesFeedHealthy
+import org.piramalswasthya.stoptb.repositories.isChangesFeedStarting
 import org.piramalswasthya.stoptb.repositories.TBRepo
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.database.room.SyncState
@@ -133,8 +134,15 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
                 // failing. Count on the feed only while it has saved a page recently for this hub;
                 // otherwise poll directly too (and ask for a pull), so results keep arriving.
                 val feedActive = isChangesFeedHealthy(feedEnabled, preferenceDao.getStoredCampHubUrl())
+                // Just after a process start the first pull may still be running: wait for it
+                // rather than poll every order. A failed pull or 2 min without a page ends the wait.
+                val feedStarting = !feedActive && isChangesFeedStarting(feedEnabled)
+                val useFeed = feedActive || feedStarting
                 if (feedEnabled && !feedActive) {
-                    Timber.d("Changes feed not delivering; polling results directly this cycle")
+                    Timber.d(
+                        if (feedStarting) "Changes feed starting; waiting for its first pull"
+                        else "Changes feed not delivering; polling results directly this cycle"
+                    )
                     WorkerUtils.triggerCampQuickPullIfConnected(appContext, preferenceDao)
                 }
 
@@ -145,12 +153,16 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
 
                 if (!tbRepo.isXrayIntegrated() && !tbRepo.isTruenatIntegrated()) {
                     Timber.d("Skipping automated result polling: no diagnostic devices are integrated")
-                } else if (feedActive) {
+                } else if (useFeed) {
                     // Results arrive with the changes feed, which the camp loop pulls every 10 s
                     // while the app is open (and at once on resume); nothing is called here. The
                     // worker keeps waking while orders are pending so it can fall back to polling
                     // if the feed stops. Only a yes/no is needed: no pending row is loaded.
-                    hasInProgress = tbRepo.hasPollableOrder(tbRepo.isXrayIntegrated(), tbRepo.isTruenatIntegrated())
+                    // While the first pull is pending, INVALID TrueNat orders keep the worker
+                    // scheduled too: if that pull fails, direct polling takes them over.
+                    hasInProgress = tbRepo.hasPollableOrder(
+                        tbRepo.isXrayIntegrated(), tbRepo.isTruenatIntegrated(), invalidTrueNat = feedStarting
+                    )
                     if (hasInProgress) {
                         Timber.d("Pending diagnostic orders found, results come from the changes feed")
                         // Keeps the "Last checked" caption current: one write per cycle, not 3 per order.
@@ -258,7 +270,7 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
                     // waking every minute for orders that are all backing off.
                     // A pending manual result is one cheap request: keep it at 60 s instead of
                     // the orders' backoff (up to 10 min).
-                    val pollDelaySec = if (!feedActive && hasInProgress && !hasPendingManualResultSync) {
+                    val pollDelaySec = if (!useFeed && hasInProgress && !hasPendingManualResultSync) {
                         val wallNow = System.currentTimeMillis()
                         val dueIn = (pollSchedule.earliestDue() ?: wallNow) - wallNow
                         (dueIn / 1000).coerceIn(60L, 600L)
