@@ -1856,8 +1856,13 @@ abstract class InAppDb : RoomDatabase() {
          */
         val MIGRATION_75_76 = object : Migration(75, 76) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                database.execSQL("ALTER TABLE `TB_DIAGNOSTICS` ADD COLUMN `xrayOrderServerId` INTEGER")
-                database.execSQL("ALTER TABLE `TB_DIAGNOSTICS` ADD COLUMN `trueNatOrderServerId` INTEGER")
+                // Skipped where a device already has the column (e.g. an earlier build of this change).
+                if (!columnExists(database, "TB_DIAGNOSTICS", "xrayOrderServerId")) {
+                    database.execSQL("ALTER TABLE `TB_DIAGNOSTICS` ADD COLUMN `xrayOrderServerId` INTEGER")
+                }
+                if (!columnExists(database, "TB_DIAGNOSTICS", "trueNatOrderServerId")) {
+                    database.execSQL("ALTER TABLE `TB_DIAGNOSTICS` ADD COLUMN `trueNatOrderServerId` INTEGER")
+                }
             }
         }
 
