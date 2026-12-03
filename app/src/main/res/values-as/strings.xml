@@ -934,6 +934,7 @@
     <string name="order_action_connect_network">ৰেফাৰেল পুনৰ চেষ্টা কৰিবলৈ অনুগ্ৰহ কৰি নেটৱৰ্ক সংযোগ পৰীক্ষা কৰক।</string>
     <string name="csv_no_data_to_export">ৰপ্তানি কৰিবলৈ কোনো ডেটা নাই</string>
     <string name="csv_downloaded">CSV ডাউনলোড হ\'ল: %1$s</string>
+    <string name="error_xray_not_for_pregnant">গৰ্ভৱতী মহিলাৰ বাবে বুকুৰ এক্স-ৰে অৰ্ডাৰ কৰা নহয়</string>
 </resources>
 
 
