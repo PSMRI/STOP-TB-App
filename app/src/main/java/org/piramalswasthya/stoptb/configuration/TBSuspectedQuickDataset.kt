@@ -1242,7 +1242,8 @@ class TBSuspectedQuickDataset(
             digitalChestXrayResult.inputType = InputType.TEXT_VIEW
             digitalChestXrayResult.isEnabled = false
             digitalChestXrayResult.required = false
-            if (isYes(digitalChestXrayConducted)) {
+            // Pregnant: Conducted is hidden and cleared, but a recorded result is still shown.
+            if (isYes(digitalChestXrayConducted) || (isPregnant() && hasStoredXrayResult)) {
                 if (isXrayCompleted) {
                     digitalChestXrayResult.value = if (diagnosticsCache?.chestXRayResult.isNullOrBlank()) "Waiting for Result" else (getLocalValueInArray(R.array.tb_digital_xray_result, diagnosticsCache?.chestXRayResult) ?: diagnosticsCache?.chestXRayResult)
                 } else if (isXrayFailed) {

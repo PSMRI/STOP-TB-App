@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.model.DiagnosticOrderType
+import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.ui.home_activity.all_ben.AllBenViewModel.OrderActionResult
 
 class RetryOutcomeTest {
@@ -58,5 +59,16 @@ class RetryOutcomeTest {
         assertThat(declineResent("Other: Travelling", org.piramalswasthya.stoptb.repositories.tb.LIVE_ORDER_KEPT)).isFalse()
         assertThat(declineResent("Other: Travelling", "ext-1")).isTrue()
         assertThat(declineResent(null, "ext-1")).isFalse()
+    }
+
+    /** The second tap of a double tap reads the new order the first tap made, so it queues nothing. */
+    @Test
+    fun createNewOrderOnlyReplacesAClosedOrder() {
+        val closed = TBDiagnosticsCache(benId = 1L, xrayOrderId = "ext-1", xrayOrderStatus = "CLOSED")
+        assertThat(canReorder(closed, "XRAY_CHEST")).isTrue()
+        assertThat(canReorder(closed.copy(xrayOrderId = "ext-2", xrayOrderStatus = "PENDING"), "XRAY_CHEST")).isFalse()
+        assertThat(canReorder(closed.copy(xrayOrderStatus = "FAILED"), "XRAY_CHEST")).isFalse()
+        assertThat(canReorder(closed, "SPUTUM_TRUENAT")).isFalse()
+        assertThat(canReorder(null, "XRAY_CHEST")).isFalse()
     }
 }

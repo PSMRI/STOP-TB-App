@@ -60,6 +60,7 @@ import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
 import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.model.OrderStatus
+import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.repositories.tb.LIVE_ORDER_KEPT
 import org.piramalswasthya.stoptb.repositories.tb.Reorder
 import org.piramalswasthya.stoptb.repositories.tb.declineToResendFor
@@ -399,8 +400,15 @@ class AllBenViewModel @Inject constructor(
         _retryingBenIds.value += benId
         viewModelScope.launch {
             try {
-                // The order seen at tap: a second tap made after the new order went live is skipped.
-                val replacingOrderId = tbRepo.getTBDiagnosticsById(benId)?.orderIdFor(orderType.wireValue)
+                val stored = tbRepo.getTBDiagnosticsById(benId)
+                // The card offers this only for a CLOSED order. Anything else means the card was
+                // stale (the new order already exists, or its push failed): nothing is queued.
+                if (!canReorder(stored, orderType.wireValue)) {
+                    _orderActionState.value = OrderActionResult.Success(R.string.order_action_already_created, orderType)
+                    return@launch
+                }
+                // A tap queued behind another push is skipped once that push makes a live order.
+                val replacingOrderId = stored?.orderIdFor(orderType.wireValue)
                 WorkerUtils.triggerDiagnosticOrderPushWorkers(
                     context, benId, listOf(orderType.wireValue), Reorder(replacingOrderId)
                 )
@@ -416,6 +424,10 @@ class AllBenViewModel @Inject constructor(
         }
     }
 }
+
+/** Create New Order replaces a CLOSED order only. */
+internal fun canReorder(stored: TBDiagnosticsCache?, testType: String): Boolean =
+    stored?.orderStatusFor(testType).equals(OrderStatus.CLOSED.name, ignoreCase = true)
 
 /** A skipped retry (another push made the order first) sent no decline. */
 internal fun declineResent(declineReason: String?, responseData: String?): Boolean =
