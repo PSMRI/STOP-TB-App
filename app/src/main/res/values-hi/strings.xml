@@ -172,7 +172,7 @@
     <string name="dashboard">डैशबोर्ड</string>
     <string name="total_unscreened">अस्क्रीन किए गए लाभार्थी</string>
     <string name="dashboard_screening_coverage">स्क्रीनिंग कवरेज</string>
-    <string name="dashboard_coverage_subtitle">जनसंख्या और कवरेज % अब तक संचयी हैं — अवधि फ़िल्टर इन पर लागू नहीं होता</string>
+    <string name="dashboard_coverage_subtitle" formatted="false">जनसंख्या और कवरेज % अब तक संचयी हैं — अवधि फ़िल्टर इन पर लागू नहीं होता</string>
     <string name="dashboard_village_population">गाँव की जनसंख्या</string>
     <string name="dashboard_screened">स्क्रीन किए गए</string>
     <string name="dashboard_unscreened">अस्क्रीन</string>
@@ -757,6 +757,7 @@
     <string name="weight_max_7000">वजन 7000 ग्राम से अधिक नहीं होना चाहिए</string>
     <string name="are_you_sure">Are you Sure?</string>
 
+
     <string name="follow_up_date_required_or_invalid">फॉलो-अप तारीख आवश्यक या अमान्य है</string>
     <string name="main_visit_not_found">मुख्य विजिट नहीं मिली</string>
     <string name="invalid_treatment_date_in_db">डेटाबेस में उपचार तारीख अमान्य है</string>
@@ -766,13 +767,13 @@
     <string name="dynamic_form_select">%s चुनें</string>
     <string name="field_is_invalid">%s अमान्य है</string>
     <string name="field_must_be_number">%s एक संख्या होनी चाहिए</string>
-
     <string name="field_min_value">%1$s कम से कम %2$s होना चाहिए</string>
     <string name="field_max_value">%1$s अधिकतम %2$s होना चाहिए</string>
     <string name="field_date_invalid">%s तारीख अमान्य है</string>
     <string name="field_date_before">%1$s %2$s से पहले नहीं हो सकता</string>
     <string name="field_date_after">%1$s %2$s के बाद नहीं हो सकता</string>
     <string name="field_is_required">%s आवश्यक है</string>
+
     <string name="dashboard_greeting_subtitle">आज असर बनाने का दिन है</string>
     <string name="dashboard_stay_safe">सुरक्षित रहें</string>
     <string name="home_greeting_subtitle">आपके रोज़ के कामों का त्वरित एक्सेस</string>
@@ -1131,6 +1132,7 @@
     <string name="error_camp_hub_disconnected">कैंप हब डिस्कनेक्ट हो गया है</string>
     <string name="error_manual_result_rejected">मैन्युअल परिणाम जमा करने का अनुरोध अस्वीकार कर दिया गया</string>
     <string name="error_push_order_failed">ऑर्डर भेजने में विफल</string>
+    <string name="error_xray_not_for_pregnant">गर्भवती महिलाओं के लिए चेस्ट एक्स-रे का ऑर्डर नहीं दिया जाता</string>
     <string name="error_retry_order_failed">ऑर्डर दोबारा भेजने में विफल</string>
     <string name="error_fetch_result_failed">परिणाम प्राप्त करने में विफल</string>
     <string name="btn_examine">जांचें</string>
@@ -1385,6 +1387,30 @@
     <string name="data_update_successful">डेटा सफलतापूर्वक अपडेट किया गया</string>
     <string name="icon_title_missing_data_ben">अधूरे डेटा वाले लाभार्थी</string>
     <string name="tpt_regimen_requires_start_date">कृपया पहले टीपीटी शुरू होने की तारीख दर्ज करें</string>
+    <!-- Diagnostic order card and actions -->
+    <string name="order_card_test_refused">जांच से इनकार</string>
+    <string name="order_card_view_result">परिणाम देखें</string>
+    <string name="order_card_create_new_xray_order">नया एक्स-रे ऑर्डर बनाएं</string>
+    <string name="order_card_enter_result">परिणाम दर्ज करें</string>
+    <string name="order_card_result">परिणाम</string>
+    <string name="order_card_referral_declined">रेफरल स्थिति: अस्वीकृत / नहीं किया गया</string>
+    <string name="order_card_referral_declined_reason">रेफरल स्थिति: अस्वीकृत / नहीं किया गया\nइनकार का कारण: %1$s</string>
+    <string name="order_card_closed_declined">ऑर्डर स्थिति: बंद — अस्वीकृत\nकारण: %1$s</string>
+    <string name="order_card_closed_not_conducted">ऑर्डर स्थिति: बंद — नहीं किया गया\nकारण: %1$s</string>
+    <string name="order_card_closed_expired">ऑर्डर स्थिति: बंद — समय समाप्त (परिणाम दर्ज नहीं हुआ)</string>
+    <string name="order_card_closed">ऑर्डर स्थिति: बंद</string>
+    <string name="order_action_already_created">इस लाभार्थी के लिए ऑर्डर पहले से बना हुआ है — रिफ्रेश किया जा रहा है।</string>
+    <string name="order_action_new_order_created">नया ऑर्डर बनाया गया और प्रक्रिया फिर से शुरू की गई।</string>
+    <string name="order_action_new_order_queued">नया ऑर्डर कतार में जोड़ा गया।</string>
+    <string name="order_action_decline_sent">इनकार कैंप हब को भेज दिया गया।</string>
+    <string name="order_action_push_in_progress">इस लाभार्थी का एक ऑर्डर पहले से भेजा जा रहा है। कृपया थोड़ी देर रुककर फिर से प्रयास करें।</string>
+    <string name="order_action_create_failed">नया ऑर्डर बनाने में विफल</string>
+    <string name="order_action_order_failed">ऑर्डर नहीं बनाया जा सका। कार्ड पर त्रुटि देखें और फिर से प्रयास करें।</string>
+    <string name="order_action_order_failed_reason">ऑर्डर नहीं बनाया जा सका: %1$s</string>
+    <string name="order_action_connect_camp_hub">रेफरल का पुनः प्रयास करने के लिए कृपया कैंप हब से कनेक्ट करें।</string>
+    <string name="order_action_connect_network">रेफरल का पुनः प्रयास करने के लिए कृपया नेटवर्क कनेक्शन जांचें।</string>
+    <string name="csv_no_data_to_export">निर्यात करने के लिए कोई डेटा नहीं</string>
+    <string name="csv_downloaded">CSV डाउनलोड हो गया: %1$s</string>
 </resources>
 
 

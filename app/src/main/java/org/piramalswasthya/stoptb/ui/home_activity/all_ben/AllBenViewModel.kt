@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.media.MediaScannerConnection
 import android.os.Environment
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
@@ -31,8 +32,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
-import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.piramalswasthya.stoptb.model.BenBasicDomain
 import org.piramalswasthya.stoptb.repositories.ABHAGenratedRepo
 import org.piramalswasthya.stoptb.repositories.BenRepo
@@ -50,13 +52,22 @@ import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.helpers.NetworkResponse
 import org.piramalswasthya.stoptb.model.BenRegCache
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.work.WorkerUtils
 import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
 import org.piramalswasthya.stoptb.model.DiagnosticOrderType
+import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.model.OrderStatus
+import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
+import org.piramalswasthya.stoptb.repositories.tb.LIVE_ORDER_KEPT
+import org.piramalswasthya.stoptb.repositories.tb.Reorder
+import org.piramalswasthya.stoptb.repositories.tb.declineToResendFor
+import org.piramalswasthya.stoptb.repositories.tb.isRealOrderId
+import org.piramalswasthya.stoptb.repositories.tb.orderErrorFor
+import org.piramalswasthya.stoptb.repositories.tb.orderIdFor
+import org.piramalswasthya.stoptb.repositories.tb.orderStatusFor
 
 @HiltViewModel
 class AllBenViewModel @Inject constructor(
@@ -98,6 +109,7 @@ class AllBenViewModel @Inject constructor(
     }
 
     private companion object {
+        const val PUSH_VISIBLE_TIMEOUT_MS = 5_000L
         const val deviceIntegrationRefreshIntervalMs = 5 * 60_000L
         var lastDeviceIntegrationRefreshAt = 0L
     }
@@ -256,7 +268,7 @@ class AllBenViewModel @Inject constructor(
             if (users.isNotEmpty()) {
                 createCsvFile(context, users)
             } else {
-                Toast.makeText(context, "No data to export", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.csv_no_data_to_export), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -278,7 +290,7 @@ class AllBenViewModel @Inject constructor(
             }
             MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null, null)
 
-            Toast.makeText(context, "CSV Downloaded: ${file.name}", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(R.string.csv_downloaded, file.name), Toast.LENGTH_LONG).show()
 
             file
         } catch (e: Exception) {
@@ -300,8 +312,18 @@ class AllBenViewModel @Inject constructor(
     sealed class OrderActionResult {
         object Idle : OrderActionResult()
         object Loading : OrderActionResult()
-        data class Success(val message: String, val orderType: DiagnosticOrderType? = null) : OrderActionResult()
-        data class Error(val error: String) : OrderActionResult()
+        data class Success(@StringRes val messageRes: Int, val orderType: DiagnosticOrderType? = null) : OrderActionResult()
+
+        /**
+         * [messageRes] when the app wrote the message (formatted with [messageArg] if set);
+         * otherwise [detail] is the repository's text.
+         */
+        data class Error(
+            @StringRes val messageRes: Int? = null,
+            val detail: String? = null,
+            val isNetworkFailure: Boolean = false,
+            val messageArg: String? = null
+        ) : OrderActionResult()
     }
 
     private val _orderActionState = MutableStateFlow<OrderActionResult>(OrderActionResult.Idle)
@@ -315,224 +337,17 @@ class AllBenViewModel @Inject constructor(
     private val _retryingBenIds = MutableStateFlow<List<Long>>(emptyList())
     val retryingBenIds: StateFlow<List<Long>> = _retryingBenIds.asStateFlow()
 
-    fun initiateOrder(benId: Long, orderType: DiagnosticOrderType) {
-        viewModelScope.launch {
-            _orderActionState.value = OrderActionResult.Loading
-            when (val response = tbRepo.createOrder(benId, orderType.wireValue)) {
-                is NetworkResponse.Success -> {
-                    _orderActionState.value = OrderActionResult.Success("Order created successfully. Order ID: ${response.data}", orderType)
-                }
-                is NetworkResponse.Error -> {
-                    _orderActionState.value = OrderActionResult.Error(response.message ?: "Failed to create order")
-                }
-                else -> {}
-            }
-        }
-    }
-
-
-
-    fun markOrderTestCompleted(benId: Long, orderType: DiagnosticOrderType) {
-        viewModelScope.launch {
-            _orderActionState.value = OrderActionResult.Loading
-            when (val response = tbRepo.markTestCompleted(benId, orderType.wireValue)) {
-                is NetworkResponse.Success -> {
-                    _orderActionState.value = OrderActionResult.Success("Test marked as completed. Status: ${response.data}", orderType)
-                }
-                is NetworkResponse.Error -> {
-                    _orderActionState.value = OrderActionResult.Error(response.message ?: "Failed to mark test completed")
-                }
-                else -> {}
-            }
-        }
-    }
-
-    fun pollOrderResult(benId: Long, orderType: DiagnosticOrderType) {
-        viewModelScope.launch {
-            _orderActionState.value = OrderActionResult.Loading
-            when (val response = tbRepo.fetchOrderResult(benId, orderType.wireValue)) {
-                is NetworkResponse.Success -> {
-                    _orderActionState.value = OrderActionResult.Success("Result fetched successfully. Status: ${response.data}", orderType)
-                }
-                is NetworkResponse.Error -> {
-                    _orderActionState.value = OrderActionResult.Error(response.message ?: "Failed to fetch result")
-                }
-                else -> {}
-            }
-        }
-    }
-
-    fun repeatTest(benId: Long, orderType: DiagnosticOrderType) {
-        viewModelScope.launch {
-            _orderActionState.value = OrderActionResult.Loading
-            when (val response = tbRepo.createOrder(benId, orderType.wireValue)) {
-                is NetworkResponse.Success -> {
-                    _orderActionState.value = OrderActionResult.Success("Fresh repeat test order created. Status: ${response.data}", orderType)
-                }
-                is NetworkResponse.Error -> {
-                    _orderActionState.value = OrderActionResult.Error(response.message ?: "Failed to create repeat test order")
-                }
-                else -> {}
-            }
-        }
-    }
-
-    private val activePushingBenIds = java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
-
-
-
-    suspend fun triggerXrayOrderPush(benId: Long) {
-        val maxRetries = 1
-        var attempt = 0
-        var success = false
-        while (attempt <= maxRetries && !success) {
-            updateDiagnosticsOrderStatus(benId, DiagnosticOrderType.XRAY_CHEST, "CREATING")
-            val response = tbRepo.createOrder(benId, DiagnosticOrderType.XRAY_CHEST.wireValue)
-            if (response is NetworkResponse.Success) {
-                success = true
-            } else {
-                attempt++
-                if (attempt <= maxRetries) {
-                    delay(5000L)
-                }
-            }
-        }
-        if (!success) {
-            updateDiagnosticsOrderStatus(benId, DiagnosticOrderType.XRAY_CHEST, "FAILED")
-        }
-    }
-
-    suspend fun triggerMtbOrderPush(benId: Long) {
-        val maxRetries = 1
-        var attempt = 0
-        var success = false
-        while (attempt <= maxRetries && !success) {
-            updateDiagnosticsOrderStatus(benId, DiagnosticOrderType.SPUTUM_TRUENAT, "CREATING")
-            val response = tbRepo.createOrder(benId, DiagnosticOrderType.SPUTUM_TRUENAT.wireValue)
-            if (response is NetworkResponse.Success) {
-                success = true
-            } else {
-                attempt++
-                if (attempt <= maxRetries) {
-                    delay(5000L)
-                }
-            }
-        }
-        if (!success) {
-            updateDiagnosticsOrderStatus(benId, DiagnosticOrderType.SPUTUM_TRUENAT, "FAILED")
-        }
-    }
-
-    suspend fun triggerRifOrderPush(benId: Long) {
-        val maxRetries = 1
-        var attempt = 0
-        var success = false
-        while (attempt <= maxRetries && !success) {
-            updateDiagnosticsOrderStatus(benId, DiagnosticOrderType.MDR_RIF, "CREATING")
-            val response = tbRepo.createOrder(benId, DiagnosticOrderType.MDR_RIF.wireValue)
-            if (response is NetworkResponse.Success) {
-                success = true
-            } else {
-                attempt++
-                if (attempt <= maxRetries) {
-                    delay(5000L)
-                }
-            }
-        }
-        if (!success) {
-            updateDiagnosticsOrderStatus(benId, DiagnosticOrderType.MDR_RIF, "FAILED")
-        }
-    }
-
-    fun retryXrayOrder(benId: Long) {
-        viewModelScope.launch {
-            triggerXrayOrderPush(benId)
-        }
-    }
-
-    fun retryMtbOrder(benId: Long) {
-        viewModelScope.launch {
-            triggerMtbOrderPush(benId)
-        }
-    }
-
-    fun retryRifOrder(benId: Long) {
-        viewModelScope.launch {
-            triggerRifOrderPush(benId)
-        }
-    }
-
-    private suspend fun updateDiagnosticsOrderStatus(benId: Long, orderType: DiagnosticOrderType, status: String) {
-        val existing = tbRepo.getTBDiagnosticsById(benId)
-        val cache = (existing ?: TBDiagnosticsCache(benId = benId)).let {
-            if (orderType == DiagnosticOrderType.XRAY_CHEST) {
-                it.copy(xrayOrderStatus = status, syncState = SyncState.UNSYNCED)
-            } else if (orderType == DiagnosticOrderType.MDR_RIF) {
-                it.copy(rifOrderStatus = status, syncState = SyncState.UNSYNCED)
-            } else {
-                it.copy(trueNatOrderStatus = status, syncState = SyncState.UNSYNCED)
-            }
-        }
-        tbRepo.saveTBDiagnostics(cache)
-    }
-
-    fun retryResultFetch(benId: Long, orderType: DiagnosticOrderType, context: Context) {
-        viewModelScope.launch {
-            _orderActionState.value = OrderActionResult.Loading
-            val response = tbRepo.retryPushOrder(benId, orderType.wireValue)
-            if (response is NetworkResponse.Success) {
-                val existing = tbRepo.getTBDiagnosticsById(benId)
-                existing?.let {
-                    val cache = if (orderType == DiagnosticOrderType.XRAY_CHEST) {
-                        it.copy(xrayOrderStatus = "AWAITING_PROVIDER_RESULT", syncState = SyncState.UNSYNCED)
-                    } else if (orderType == DiagnosticOrderType.MDR_RIF) {
-                        it.copy(rifOrderStatus = "AWAITING_PROVIDER_RESULT", syncState = SyncState.UNSYNCED)
-                    } else {
-                        it.copy(trueNatOrderStatus = "AWAITING_PROVIDER_RESULT", syncState = SyncState.UNSYNCED)
-                    }
-                    tbRepo.saveTBDiagnostics(cache)
-                }
-                if (orderType == DiagnosticOrderType.XRAY_CHEST) {
-                    WorkerUtils.triggerDiagnosticResultPollWorker(context)
-                } else if (orderType == DiagnosticOrderType.MDR_RIF) {
-                    WorkerUtils.triggerRifDiagnosticResultPollWorker(context)
-                } else {
-                    WorkerUtils.triggerTrueNatDiagnosticResultPollWorker(context)
-                }
-                _orderActionState.value = OrderActionResult.Success("Result fetch retried successfully.", orderType)
-            } else {
-                val errorMsg = (response as? NetworkResponse.Error)?.message ?: "Failed to retry order"
-                _orderActionState.value = OrderActionResult.Error(errorMsg)
-            }
-        }
-    }
-
-    private fun hasRealOrderId(orderId: String?) =
-        !orderId.isNullOrBlank() && !orderId.equals("N/A", ignoreCase = true)
-
     fun retryTest(benId: Long, orderType: DiagnosticOrderType, context: Context) {
         if (_retryingBenIds.value.contains(benId)) return
         _retryingBenIds.value += benId
         viewModelScope.launch {
             try {
                 val existingBeforePush = tbRepo.getTBDiagnosticsById(benId)
-                val statusBeforePush = if (orderType == DiagnosticOrderType.XRAY_CHEST) {
-                    existingBeforePush?.xrayOrderStatus
-                } else if (orderType == DiagnosticOrderType.MDR_RIF) {
-                    existingBeforePush?.rifOrderStatus
-                } else {
-                    existingBeforePush?.trueNatOrderStatus
-                }
-                val orderIdBeforePush = if (orderType == DiagnosticOrderType.XRAY_CHEST) {
-                    existingBeforePush?.xrayOrderId
-                } else if (orderType == DiagnosticOrderType.MDR_RIF) {
-                    existingBeforePush?.rifOrderId
-                } else {
-                    existingBeforePush?.trueNatOrderId
-                }
-                if (statusBeforePush.equals("PENDING", ignoreCase = true) && hasRealOrderId(orderIdBeforePush)) {
+                val statusBeforePush = existingBeforePush?.orderStatusFor(orderType.wireValue)
+                val orderIdBeforePush = existingBeforePush?.orderIdFor(orderType.wireValue)
+                if (statusBeforePush.equals("PENDING", ignoreCase = true) && orderIdBeforePush.isRealOrderId()) {
                     _orderActionState.value = OrderActionResult.Success(
-                        "Order already created for this beneficiary — refreshing.", orderType
+                        R.string.order_action_already_created, orderType
                     )
                     return@launch
                 }
@@ -540,26 +355,36 @@ class AllBenViewModel @Inject constructor(
                     WorkerUtils.isDiagnosticOrderPushActive(context, benId)
                 }
                 if (pushActive) {
-                    _orderActionState.value = OrderActionResult.Error(
-                        "An order push is already in progress for this beneficiary. Please wait a moment and try again."
-                    )
+                    _orderActionState.value = OrderActionResult.Error(R.string.order_action_push_in_progress)
                     return@launch
                 }
                 _orderActionState.value = OrderActionResult.Loading
-                val response = tbRepo.createOrder(benId, orderType.wireValue)
+                // A declined referral whose push failed is retried as the decline, never as an order.
+                val declineReason = existingBeforePush?.declineToResendFor(orderType.wireValue)
+                val response = tbRepo.createOrder(
+                    benId, orderType.wireValue, reasonForRefusal = declineReason, onlyIfNoLiveOrder = true
+                )
                 if (response is NetworkResponse.Success) {
-                    if (orderType == DiagnosticOrderType.XRAY_CHEST) {
-                        WorkerUtils.triggerDiagnosticResultPollWorker(context)
-                    } else if (orderType == DiagnosticOrderType.MDR_RIF) {
-                        WorkerUtils.triggerRifDiagnosticResultPollWorker(context)
-                    } else {
-                        WorkerUtils.triggerTrueNatDiagnosticResultPollWorker(context)
-                    }
-
-                    _orderActionState.value = OrderActionResult.Success("New order created and workflow restarted.", orderType)
+                    WorkerUtils.triggerDiagnosticResultPollWorker(context)
+                    // The call can succeed while the server returns the order itself as FAILED.
+                    val stored = tbRepo.getTBDiagnosticsById(benId)
+                    val storedOrderId = stored?.orderIdFor(orderType.wireValue)
+                    _orderActionState.value = retryOutcome(
+                        orderType = orderType,
+                        storedStatus = stored?.orderStatusFor(orderType.wireValue),
+                        storedError = stored?.orderErrorFor(orderType.wireValue),
+                        // Skipped because another push created the order first: nothing new was made.
+                        sameOrderAsBefore = response.data == LIVE_ORDER_KEPT ||
+                            (declineReason == null && storedOrderId.isRealOrderId() && storedOrderId == orderIdBeforePush),
+                        declineResent = declineResent(declineReason, response.data)
+                    )
                 } else {
-                    val errorMsg = (response as? NetworkResponse.Error)?.message ?: "Failed to create new order"
-                    _orderActionState.value = OrderActionResult.Error(errorMsg)
+                    val errorMsg = (response as? NetworkResponse.Error)?.message?.takeIf { it.isNotBlank() }
+                    _orderActionState.value = if (errorMsg == null) {
+                        OrderActionResult.Error(R.string.order_action_create_failed)
+                    } else {
+                        OrderActionResult.Error(detail = errorMsg, isNetworkFailure = isNetworkFailure(errorMsg))
+                    }
                 }
             } finally {
                 _retryingBenIds.value -= benId
@@ -568,63 +393,87 @@ class AllBenViewModel @Inject constructor(
     }
 
     // Routed through the DiagnosticOrderPushWorker chain (serialized per benId) instead of a
-    // direct createOrder() call, so two quick taps can't create a duplicate order.
+    // direct createOrder() call, so two quick taps can't create a duplicate order. The spinner is
+    // held here only until the queued work shows up in the screen's pushing set.
     fun createNewOrder(benId: Long, orderType: DiagnosticOrderType, context: Context) {
         if (_retryingBenIds.value.contains(benId)) return
         _retryingBenIds.value += benId
-        WorkerUtils.triggerDiagnosticOrderPushWorkers(context, benId, listOf(orderType.wireValue))
-        _orderActionState.value = OrderActionResult.Success("New order queued.", orderType)
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                delay(300L)
-                while (WorkerUtils.isDiagnosticOrderPushActive(context, benId)) {
-                    delay(500L)
-                }
-            }
-            _retryingBenIds.value -= benId
-        }
-    }
-    //Cache of beneficiaries confirmed to have no active push
-    private val checkedNoPushBenIds = mutableSetOf<Long>()
-
-    //Tracks beneficiaries with an active check coroutine in flight.
-    private val checkingBenIds = mutableSetOf<Long>()
-
-    fun invalidateCheckedNoPushBenIds() {
-        checkedNoPushBenIds.clear()
-    }
-
-    fun checkAndTrackInFlightPush(benId: Long, context: Context) {
-        if (_retryingBenIds.value.contains(benId)) return
-        //If we already checked WorkManager for this row and confirmed nothing is uploading, don't keep asking WorkManager on every scroll/re-render
-        if (checkedNoPushBenIds.contains(benId)) return
-        //If a query for this row is already in flight, don't launch a redundant second one.
-        if (!checkingBenIds.add(benId)) return
         viewModelScope.launch {
             try {
-                val isActive = withContext(Dispatchers.IO) {
-                    WorkerUtils.isDiagnosticOrderPushActive(context, benId)
-                }
-                if (!isActive) {
-                    checkedNoPushBenIds += benId
+                val stored = tbRepo.getTBDiagnosticsById(benId)
+                // The card offers this only for a CLOSED order. Anything else means the card was
+                // stale (the new order already exists, or its push failed): nothing is queued.
+                if (!canReorder(stored, orderType.wireValue)) {
+                    _orderActionState.value = OrderActionResult.Success(R.string.order_action_already_created, orderType)
                     return@launch
                 }
-                _retryingBenIds.value += benId
-                try {
-                    withContext(Dispatchers.IO) {
-                        while (WorkerUtils.isDiagnosticOrderPushActive(context, benId)) {
-                            delay(500L)
-                        }
-                    }
-                } finally {
-                    _retryingBenIds.value -= benId
-                }
+                // A tap queued behind another push is skipped once that push makes a live order.
+                val replacingOrderId = stored?.orderIdFor(orderType.wireValue)
+                WorkerUtils.triggerDiagnosticOrderPushWorkers(
+                    context, benId, listOf(orderType.wireValue), Reorder(replacingOrderId)
+                )
+                _orderActionState.value = OrderActionResult.Success(R.string.order_action_new_order_queued, orderType)
+                val pushes = WorkerUtils.diagnosticOrderPushBenIds(context)
+                val queued = withTimeoutOrNull(PUSH_VISIBLE_TIMEOUT_MS) { pushes.first { pushing -> benId in pushing } }
+                // Held until the push ends, so the card never sees a gap between this marker and
+                // its own view of the push set.
+                if (queued != null) pushes.first { pushing -> benId !in pushing }
             } finally {
-                checkingBenIds.remove(benId)
+                _retryingBenIds.value -= benId
             }
         }
     }
 }
+
+/** Create New Order replaces a CLOSED order only. */
+internal fun canReorder(stored: TBDiagnosticsCache?, testType: String): Boolean =
+    stored?.orderStatusFor(testType).equals(OrderStatus.CLOSED.name, ignoreCase = true)
+
+/** A skipped retry (another push made the order first) sent no decline. */
+internal fun declineResent(declineReason: String?, responseData: String?): Boolean =
+    declineReason != null && responseData != LIVE_ORDER_KEPT
+
+/**
+ * Toast after a Retry Referral call the server accepted: the order it returned may itself be FAILED
+ * (e.g. the vendor rejected the patient's details), in which case that reason is shown instead.
+ */
+internal fun retryOutcome(
+    orderType: DiagnosticOrderType,
+    storedStatus: String?,
+    storedError: String?,
+    sameOrderAsBefore: Boolean = false,
+    declineResent: Boolean = false
+): AllBenViewModel.OrderActionResult = when {
+    storedStatus.equals(OrderStatus.FAILED.name, ignoreCase = true) -> {
+        val reason = storedError?.trim()?.takeIf { it.isNotEmpty() }
+        if (reason == null) {
+            AllBenViewModel.OrderActionResult.Error(R.string.order_action_order_failed)
+        } else {
+            AllBenViewModel.OrderActionResult.Error(R.string.order_action_order_failed_reason, messageArg = reason)
+        }
+    }
+    declineResent -> AllBenViewModel.OrderActionResult.Success(R.string.order_action_decline_sent, orderType)
+    // The server already held this order (or another push created it first): nothing new was made.
+    sameOrderAsBefore -> AllBenViewModel.OrderActionResult.Success(R.string.order_action_already_created, orderType)
+    else -> AllBenViewModel.OrderActionResult.Success(R.string.order_action_new_order_created, orderType)
+}
+
+/**
+ * The repository passes a failed request on as the exception's message only. These are the
+ * platform/OkHttp exception messages (never translated), not text shown to the user.
+ */
+internal fun isNetworkFailure(errorMessage: String): Boolean = NETWORK_FAILURE_MARKERS.any { marker ->
+    errorMessage.contains(marker, ignoreCase = true)
+}
+
+private val NETWORK_FAILURE_MARKERS = listOf(
+    "Unable to resolve host",
+    "failed to connect",
+    "timeout",
+    "timed out",
+    "Network is unreachable",
+    "No address associated with hostname"
+)
 
 private data class BenListQuery(
     val text: String,

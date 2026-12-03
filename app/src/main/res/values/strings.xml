@@ -408,7 +408,7 @@
     <string name="label_others">Others: %d</string>
     <string name="label_senior_citizen">Age(>=60): %d</string>
     <string name="dashboard_screening_coverage">Screening Coverage</string>
-    <string name="dashboard_coverage_subtitle">Population and coverage % are cumulative to date — not limited by the period filter</string>
+    <string name="dashboard_coverage_subtitle" formatted="false">Population and coverage % are cumulative to date — not limited by the period filter</string>
     <string name="dashboard_village_population">Village Population</string>
     <string name="dashboard_screened">Screened</string>
     <string name="dashboard_unscreened">Unscreened</string>
@@ -1480,6 +1480,29 @@
     <string name="order_status_retry_referral">Retry Referral</string>
     <string name="order_status_checking">Checking…</string>
     <string name="order_status_being_created">Order being created</string>
+    <string name="order_card_test_refused">TEST REFUSED</string>
+    <string name="order_card_view_result">VIEW RESULT</string>
+    <string name="order_card_create_new_xray_order">Create New X-Ray Order</string>
+    <string name="order_card_enter_result">ENTER RESULT</string>
+    <string name="order_card_result">RESULT</string>
+    <string name="order_card_referral_declined">Referral Status: Declined / Not Conducted</string>
+    <string name="order_card_referral_declined_reason">Referral Status: Declined / Not Conducted\nReason for Refusal: %1$s</string>
+    <string name="order_card_closed_declined">Order Status: Closed — Declined\nReason: %1$s</string>
+    <string name="order_card_closed_not_conducted">Order Status: Closed — Not Conducted\nReason: %1$s</string>
+    <string name="order_card_closed_expired">Order Status: Closed — Expired (Result not entered)</string>
+    <string name="order_card_closed">Order Status: Closed</string>
+    <string name="order_action_already_created">Order already created for this beneficiary — refreshing.</string>
+    <string name="order_action_new_order_created">New order created and workflow restarted.</string>
+    <string name="order_action_new_order_queued">New order queued.</string>
+    <string name="order_action_decline_sent">Refusal sent to the camp hub.</string>
+    <string name="order_action_push_in_progress">An order push is already in progress for this beneficiary. Please wait a moment and try again.</string>
+    <string name="order_action_create_failed">Failed to create new order</string>
+    <string name="order_action_order_failed">Order could not be created. See the error on the card and try again.</string>
+    <string name="order_action_order_failed_reason">Order could not be created: %1$s</string>
+    <string name="order_action_connect_camp_hub">Please connect to the camp hub to retry the referral.</string>
+    <string name="order_action_connect_network">Please check the network connection to retry the referral.</string>
+    <string name="csv_no_data_to_export">No data to export</string>
+    <string name="csv_downloaded">CSV Downloaded: %1$s</string>
     <string name="diagnostic_manual_result_success">Result submitted successfully</string>
     <string name="diagnostic_order_creation_failed">Unable to submit result: order could not be created (%1$s)</string>
     <string name="error_beneficiary_not_found">Beneficiary not found</string>
@@ -1495,6 +1518,7 @@
     <string name="error_camp_hub_disconnected">Camp Hub is disconnected</string>
     <string name="error_manual_result_rejected">Manual result submission was rejected</string>
     <string name="error_push_order_failed">Failed to push order</string>
+    <string name="error_xray_not_for_pregnant">Chest X-ray is not ordered for pregnant women</string>
     <string name="error_retry_order_failed">Failed to retry order</string>
     <string name="error_fetch_result_failed">Failed to fetch result</string>
     <string name="btn_examine">Examine</string>

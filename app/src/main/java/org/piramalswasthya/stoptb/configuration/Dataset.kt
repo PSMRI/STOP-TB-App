@@ -317,14 +317,14 @@ abstract class Dataset(context: Context, val currentLanguage: Languages) {
         targetSideEffect: List<FormElement>? = null
     ): Int {
         val anyRemoved = list.remove(target)
-          return if (anyRemoved) {
-                target.value = null
-                targetSideEffect?.let { sideEffectList ->
-                    sideEffectList.forEach { list.remove(it) }
-                    sideEffectList.forEach { it.value = null }
-                }
-                list.indexOf(source)
-            } else -1
+        return if (anyRemoved) {
+            target.value = null
+            targetSideEffect?.let { sideEffectList ->
+                sideEffectList.forEach { list.remove(it) }
+                sideEffectList.forEach { it.value = null }
+            }
+            list.indexOf(source)
+        } else -1
 
 
     }

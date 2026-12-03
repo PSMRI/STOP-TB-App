@@ -106,9 +106,9 @@ class TBScreeningFormFragment : Fragment() {
                             viewModel.updateListOnValueChanged(formId, index)
                             // A headline reports index -1 from bind(): nothing was answered, so
                             // there is nothing to redraw.
-                            if (formId != 27 && index >= 0)
-                            hardCodedListUpdate(16)
-
+                            if (formId != 27 && index >= 0) {
+                                hardCodedListUpdate(16)
+                            }
                         }
                     }, isEnabled = !(recordExists || viewModel.viewOnly)
                 )
@@ -155,8 +155,6 @@ class TBScreeningFormFragment : Fragment() {
         binding.tvFormTitle.visibility = View.VISIBLE
         binding.tvFormTitle.text = getString(R.string.check_if_the_person_has_any_of_these_symptoms)
 
-        // Auto geolocation disabled for TB Screening form: location is not required to open/use this module.
-//        captureGeolocation()
         binding.btnSubmit.setOnClickListener {
             submitTBScreeningForm()
         }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.piramalswasthya.stoptb.helpers.NetworkResponse
 import org.piramalswasthya.stoptb.repositories.TBRepo
+import org.piramalswasthya.stoptb.repositories.tb.Reorder
 import timber.log.Timber
 
 // Creates a single diagnostic order (order/push) in the background. This used to be an awaited,
@@ -30,6 +31,8 @@ class DiagnosticOrderPushWorker @AssistedInject constructor(
         const val name = "DiagnosticOrderPushWorker"
         const val KEY_BEN_ID = "ben_id"
         const val KEY_TEST_TYPE = "test_type"
+        const val KEY_REORDER = "reorder"
+        const val KEY_REPLACING_ORDER_ID = "replacing_order_id"
         private const val DEVICE_CONFIG_MAX_AGE_MS = 10 * 60_000L
     }
 
@@ -44,7 +47,10 @@ class DiagnosticOrderPushWorker @AssistedInject constructor(
             withContext(Dispatchers.IO) {
                 // The order first: the integration flags only decide whether to start the result
                 // poll afterwards, so the user doesn't wait on two vendor/health calls.
-                val response = tbRepo.createOrder(benId, testType)
+                val reorder = if (inputData.getBoolean(KEY_REORDER, false)) {
+                    Reorder(inputData.getString(KEY_REPLACING_ORDER_ID))
+                } else null
+                val response = tbRepo.createOrder(benId, testType, reorder = reorder)
                 tbRepo.refreshDeviceIntegrationConfig(maxAgeMs = DEVICE_CONFIG_MAX_AGE_MS)
                 val isIntegrated = when (testType) {
                     "XRAY_CHEST" -> tbRepo.isXrayIntegrated()

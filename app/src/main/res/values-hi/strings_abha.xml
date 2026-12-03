@@ -61,7 +61,7 @@
     <string name="str_invalid_ben_name">कृपया सही लाभार्थी का नाम दर्ज करें</string>
     <string name="str_here_abha_no">यह रहा आपका आभा संख्या!</string>
     <string name="str_abha_already_exist">यह आभा पहले से मौजूद है!</string>
-    <string name="abha_already_linked_message">यह आभा संख्या पहले से किसी और से जुड़ा है, कृपया सही आधार संख्या डालकर पुनः प्रयास करें</string>
+    <string name="abha_already_linked_message">यह आभा संख्या पहले से किसी और से जुड़ी है, कृपया \n<b>%1$s %2$s</b> की सही आधार संख्या डालकर पुनः प्रयास करें</string>
     <string name="str_abha_successfully_created">आभा खाता सफलतापूर्वक बनाया गया!</string>
     <string name="str_abha_card_downloaded">आप आभा कार्ड को डाउनलोड फोल्डर में देख सकते हैं!!</string>
     <string name="str_abha_otp_note">यह OTP केवल 10 मिनट तक मान्य है</string>

@@ -1648,7 +1648,7 @@ abstract class InAppDb : RoomDatabase() {
 
                 // Data-only cleanup, no schema change: the order lifecycle redesign collapsed
                 // IN_PROGRESS/AWAITING_PROVIDER_RESULT into PENDING (see
-                // TBRepo.reducedOrderStatus) so new writes never produce them, but a row already
+                // OrderResultMerger.reducedOrderStatus) so new writes never produce them, but a row already
                 // holding one of those legacy values from before this upgrade would silently fail
                 // DiagnosticResultPollWorker's exact-PENDING pending-order filter and never get
                 // polled again.
@@ -1847,6 +1847,22 @@ abstract class InAppDb : RoomDatabase() {
                 TbBenSummarySql.createTriggers(database)
                 database.execSQL(TbBenSummarySql.FILL)
                 database.execSQL(BenSearchSql.FILL)
+            }
+        }
+
+        /**
+         * v76: the server's row id of the stored X-ray and TrueNat orders, so a changes-feed row for
+         * an older order can't replace a newer one. Nullable, no backfill: instant at any size.
+         */
+        val MIGRATION_75_76 = object : Migration(75, 76) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Skipped where a device already has the column (e.g. an earlier build of this change).
+                if (!columnExists(database, "TB_DIAGNOSTICS", "xrayOrderServerId")) {
+                    database.execSQL("ALTER TABLE `TB_DIAGNOSTICS` ADD COLUMN `xrayOrderServerId` INTEGER")
+                }
+                if (!columnExists(database, "TB_DIAGNOSTICS", "trueNatOrderServerId")) {
+                    database.execSQL("ALTER TABLE `TB_DIAGNOSTICS` ADD COLUMN `trueNatOrderServerId` INTEGER")
+                }
             }
         }
 
@@ -2406,7 +2422,7 @@ abstract class InAppDb : RoomDatabase() {
 
 
         // Bump together with a new MIGRATION_x_y added to MIGRATIONS below.
-        const val DB_VERSION = 75
+        const val DB_VERSION = 76
 
         // Oldest schema version that can be migrated in place.
         const val OLDEST_MIGRATABLE_VERSION = 2
@@ -2486,7 +2502,8 @@ abstract class InAppDb : RoomDatabase() {
             MIGRATION_71_72,
             MIGRATION_72_73,
             MIGRATION_73_74,
-            MIGRATION_74_75
+            MIGRATION_74_75,
+            MIGRATION_75_76
         )
 
         fun getInstance(appContext: Context): InAppDb {

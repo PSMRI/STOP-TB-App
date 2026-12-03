@@ -9,12 +9,12 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.piramalswasthya.stoptb.configuration.KeyPopulationRiskFactorAutoSelect
 import org.piramalswasthya.stoptb.configuration.TBScreeningDataset
+import org.piramalswasthya.stoptb.configuration.tb.TbReferralRules
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.model.BenRegCache
@@ -23,8 +23,11 @@ import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.model.getAgeGenderDisplayString
 import org.piramalswasthya.stoptb.repositories.BenRepo
-import org.piramalswasthya.stoptb.repositories.TBRepo
+import org.piramalswasthya.stoptb.repositories.VitalRepo
+import org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo
+import org.piramalswasthya.stoptb.repositories.tb.TbPushRepo
 import org.piramalswasthya.stoptb.utils.Log
+import org.piramalswasthya.stoptb.utils.suspendRunCatching
 import org.piramalswasthya.stoptb.work.WorkerUtils
 import timber.log.Timber
 import javax.inject.Inject
@@ -34,8 +37,10 @@ class TBScreeningFormViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val preferenceDao: PreferenceDao,
     @ApplicationContext private val context: Context,
-    private val tbRepo: TBRepo,
-    private val benRepo: BenRepo
+    private val tbLocalRepo: TbLocalRepo,
+    private val tbPushRepo: TbPushRepo,
+    private val benRepo: BenRepo,
+    private val vitalRepo: VitalRepo
 ) : ViewModel() {
     // Re-resolved in init and before saving: the nav arg can be a temp ID the push has replaced.
     var benId =
@@ -88,8 +93,6 @@ class TBScreeningFormViewModel @Inject constructor(
             .joinToString(", ")
     }
 
-    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.IO
-
     init {
         viewModelScope.launch {
             //Resolve the current beneficiary ID to load the correct beneficiary's data when the form opens.
@@ -104,7 +107,7 @@ class TBScreeningFormViewModel @Inject constructor(
                 )
             }
 
-            tbRepo.getTBScreening(benId)?.let {
+            tbLocalRepo.getTBScreening(benId)?.let {
                 tbScreeningCache = it
                 _recordExists.value = true
             } ?: run {
@@ -112,16 +115,17 @@ class TBScreeningFormViewModel @Inject constructor(
             }
 
             val isContact = ben?.let {
-                tbRepo.isContactOfKnownTbPatient(it.beneficiaryId, it.householdId)
+                tbLocalRepo.isContactOfKnownTbPatient(it.beneficiaryId, it.householdId)
             } == true
             dataset.setContactOfKnownTbPatient(isContact)
             if (isContact && ben != null) {
-                tbRepo.applyKnownTbContactRiskFactors(ben.householdId)
+                tbLocalRepo.applyKnownTbContactRiskFactors(ben.householdId)
                 if (_recordExists.value == true) {
-                    tbRepo.getTBScreening(benId)?.let { tbScreeningCache = it }
+                    tbLocalRepo.getTBScreening(benId)?.let { tbScreeningCache = it }
                 }
             }
 
+            dataset.setVitalRiskFactors(vitalRepo.getVitals(benId)?.keyPopulationRiskFactors)
             val residentialArea = ben?.let { resolveResidentialArea(it) }
             dataset.setUpPage(
                 ben,
@@ -138,12 +142,12 @@ class TBScreeningFormViewModel @Inject constructor(
      */
     suspend fun refreshAutoSelectedRiskFactors(): Boolean {
         val ben = benRepo.getBenFromId(benId) ?: return false
-        val isContact = tbRepo.isContactOfKnownTbPatient(ben.beneficiaryId, ben.householdId)
+        val isContact = tbLocalRepo.isContactOfKnownTbPatient(ben.beneficiaryId, ben.householdId)
         dataset.setContactOfKnownTbPatient(isContact)
         if (isContact) {
-            tbRepo.applyKnownTbContactRiskFactors(ben.householdId)
+            tbLocalRepo.applyKnownTbContactRiskFactors(ben.householdId)
             if (_recordExists.value == true) {
-                tbRepo.getTBScreening(benId)?.let { tbScreeningCache = it }
+                tbLocalRepo.getTBScreening(benId)?.let { tbScreeningCache = it }
             }
         }
         if (_recordExists.value != true) {
@@ -203,11 +207,8 @@ class TBScreeningFormViewModel @Inject constructor(
                     initializeDiagnosticsAndPush(tbScreeningCache)
 
                     if (syncImmediately) {
-                        try {
-                            tbRepo.pushUnSyncedTBScreeningRecords()
-                        } catch (e: Exception) {
-                            Timber.e(e, "Immediate sync failed, will sync in background")
-                        }
+                        suspendRunCatching { tbPushRepo.pushUnSyncedTBScreeningRecords() }
+                            .onFailure { failure -> Timber.e(failure, "Immediate sync failed, will sync in background") }
                     }
                     _state.postValue(State.SAVE_SUCCESS)
                 } catch (e: CancellationException) {
@@ -227,11 +228,11 @@ class TBScreeningFormViewModel @Inject constructor(
 
     fun saveFormDirectlyfromCbac() {
         viewModelScope.launch {
-            withContext(defaultDispatcher) {
+            withContext(Dispatchers.IO) {
                 try {
                     saveValues()
                     _state.postValue(State.SAVING)
-                    tbRepo.saveTBScreening(tbScreeningCache)
+                    tbLocalRepo.saveTBScreening(tbScreeningCache)
 
                     initializeDiagnosticsAndPush(tbScreeningCache)
 
@@ -263,40 +264,26 @@ class TBScreeningFormViewModel @Inject constructor(
      *
      * The two writes deliberately propagate. This used to be wrapped end-to-end in
      * `catch (e: Exception) { Timber.e(...) }`, which swallowed a failed
-     * [TBRepo.saveTBScreening] and let [saveForm] post SAVE_SUCCESS anyway - the user was told
+     * [TbLocalRepo.saveTBScreening] and let [saveForm] post SAVE_SUCCESS anyway - the user was told
      * the screening was saved when nothing had been written, and on an offline camp device
      * there is no second copy. Only the order-push trigger below is best-effort.
      */
     private suspend fun initializeDiagnosticsAndPush(tbScreeningCache: TBScreeningCache) {
-        val isPresumptive = tbScreeningCache.coughMoreThan2Weeks == true ||
-                tbScreeningCache.bloodInSputum == true ||
-                tbScreeningCache.feverMoreThan2Weeks == true ||
-                tbScreeningCache.riseOfFever == true ||
-                tbScreeningCache.lossOfAppetite == true ||
-                tbScreeningCache.lossOfWeight == true ||
-                tbScreeningCache.nightSweats == true ||
-                tbScreeningCache.chestPain == true ||
-                tbScreeningCache.shortnessOfBreath == true ||
-                tbScreeningCache.fatigue == true ||
-                tbScreeningCache.failureToGainWeightInChildren == true ||
-                tbScreeningCache.decreasedActivityOrPlayfulnessInChildren == true ||
-                tbScreeningCache.otherSymptoms == true ||
-                tbScreeningCache.historyOfTb == true ||
-                tbScreeningCache.takingAntiTBDrugs == true ||
-                tbScreeningCache.familySufferingFromTB == true
-
-        val ben = benRepo.getBenFromId(benId)
-        val reproductiveStatus = ben?.genDetails?.reproductiveStatus
-        val isPregnant = ben?.genDetails?.reproductiveStatusId == 1 || reproductiveStatus.equals("Yes", ignoreCase = true)
-
-        val refersXray = !isPregnant
-        val refersTruenat = isPresumptive || isPregnant
+        val isPresumptive = TBScreeningDataset.TbScreeningUtils.isPresumptive(tbScreeningCache) == true
+        val isPregnant = TbReferralRules.isPregnant(
+            benRepo.getBenFromId(benId),
+            vitalRepo.getVitals(benId)?.keyPopulationRiskFactors,
+            tbScreeningCache.keyPopulationRiskFactors
+        )
+        val referrals = TbReferralRules.referrals(isPresumptive, isPregnant)
+        val refersXray = referrals.xray
+        val refersTruenat = referrals.trueNat
 
         tbScreeningCache.referredForDigitalChestXray = refersXray
         tbScreeningCache.referredForSputumCollection = refersTruenat
-        tbRepo.saveTBScreening(tbScreeningCache)
+        tbLocalRepo.saveTBScreening(tbScreeningCache)
 
-        val existingDiag = tbRepo.getTBDiagnosticsById(benId)
+        val existingDiag = tbLocalRepo.getTBDiagnosticsById(benId)
         var currentDiag = existingDiag ?: TBDiagnosticsCache(
             benId = benId,
             syncState = SyncState.UNSYNCED
@@ -327,7 +314,7 @@ class TBScreeningFormViewModel @Inject constructor(
                 currentDiag = currentDiag.copy(trueNatOrderStatus = OrderStatus.PENDING.name)
             }
         }
-        tbRepo.saveTBDiagnostics(currentDiag)
+        tbLocalRepo.saveTBDiagnostics(currentDiag)
 
         // A camp hub that reports it creates the referred orders makes them from the screening
         // record itself, so the order no longer depends on this tablet reaching the hub at save
@@ -346,20 +333,12 @@ class TBScreeningFormViewModel @Inject constructor(
             // Best effort from here on: the rows are already committed, and a worker owns
             // the actual push. Failing to pre-sync or to enqueue must not turn a saved
             // screening into SAVE_FAILED.
-            try {
-                tbRepo.pushUnSyncedTBScreeningRecords()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.e(e, "TB Screening pre-order-push sync failed; proceeding with order push anyway")
-            }
-            try {
-                WorkerUtils.triggerDiagnosticOrderPushWorkers(context, benId, ordersToPush)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.e(e, "Failed to enqueue diagnostic order push workers for benId=$benId")
-            }
+            suspendRunCatching { tbPushRepo.pushUnSyncedTBScreeningRecords() }
+                .onFailure { failure ->
+                    Timber.e(failure, "TB Screening pre-order-push sync failed; proceeding with order push anyway")
+                }
+            suspendRunCatching { WorkerUtils.triggerDiagnosticOrderPushWorkers(context, benId, ordersToPush) }
+                .onFailure { failure -> Timber.e(failure, "Failed to enqueue diagnostic order push workers for benId=$benId") }
         }
     }
 
