@@ -228,6 +228,8 @@ class CreateOrderResetTest {
         val response = repo.createOrder(benId, "XRAY_CHEST", onlyIfNoLiveOrder = true)
 
         assertTrue(response is NetworkResponse.Success)
+        // Told apart from a created order, so Retry doesn't say "New order created".
+        assertEquals(org.piramalswasthya.stoptb.repositories.tb.LIVE_ORDER_KEPT, response.data)
         assertEquals(0, pushCalls)
         assertTrue(savedRows.isEmpty())
     }
@@ -242,5 +244,20 @@ class CreateOrderResetTest {
         assertEquals(1, pushCalls)
         assertEquals("ext-2", savedRows.first().xrayOrderId)
         assertEquals(null, lastPushRequest?.reasonToCloseXray)
+    }
+
+    /** A different, already finished order starts clean: the old order's result is not shown under it. */
+    @Test
+    fun differentCompletedOrderDoesNotKeepTheOldResult() = runBlocking {
+        val stored = TBDiagnosticsCache(benId = benId).copy(
+            trueNatOrderId = "mtb-old", trueNatOrderStatus = OrderStatus.FAILED.name, naatResult = "TB Positive"
+        )
+        val repo = repoForOrderPush(stored, serverStatus = "COMPLETED", externalOrderId = "mtb-new")
+
+        repo.createOrder(benId, "SPUTUM_TRUENAT")
+
+        val row = savedRows.first()
+        assertEquals("mtb-new", row.trueNatOrderId)
+        assertNull(row.naatResult)
     }
 }

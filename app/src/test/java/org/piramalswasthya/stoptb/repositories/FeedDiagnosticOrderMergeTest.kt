@@ -540,4 +540,24 @@ class FeedDiagnosticOrderMergeTest {
         assertEquals(5L, merge(stored, "XRAY_CHEST", result("COMPLETED", "Normal", id = "ext-1")).cache.xrayOrderServerId)
         assertNull(merge(stored, "XRAY_CHEST", result("PENDING", id = "ext-2")).cache.xrayOrderServerId)
     }
+
+    @Test
+    fun aFeedRowForANewerOrderIsRecognised() {
+        val stored = TBDiagnosticsCache(benId = benId, xrayOrderId = "ext-1", xrayOrderServerId = 20L)
+        assertTrue(OrderResultMerger.isNewerThanStoredOrder(stored, "XRAY_CHEST", 21L))
+        assertFalse(OrderResultMerger.isNewerThanStoredOrder(stored, "XRAY_CHEST", 20L))
+        assertFalse(OrderResultMerger.isNewerThanStoredOrder(stored, "XRAY_CHEST", null))
+        assertFalse(OrderResultMerger.isNewerThanStoredOrder(stored.copy(xrayOrderServerId = null), "XRAY_CHEST", 21L))
+    }
+
+    @Test
+    fun aNewXrayOrderWithoutResultsDropsThePreviousResult() {
+        val stored = TBDiagnosticsCache(benId = benId, xrayOrderId = "ext-1", xrayOrderStatus = "COMPLETED",
+            chestXRayResult = "Normal", isChestXRayDone = true)
+        val merged = merge(stored, "XRAY_CHEST", result("PENDING", id = "ext-2")).cache
+        assertEquals("ext-2", merged.xrayOrderId)
+        assertNull(merged.chestXRayResult)
+        // The same order with no results keeps what it had.
+        assertEquals("Normal", merge(stored, "XRAY_CHEST", result("COMPLETED", id = "ext-1")).cache.chestXRayResult)
+    }
 }

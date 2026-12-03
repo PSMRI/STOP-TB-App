@@ -31,6 +31,10 @@ import timber.log.Timber
  * failed push, fetching and applying results, and keeping TB_SUSPECTED in step. The merge rules
  * are pure, in [OrderResultMerger] and [suspectedFromDiagnostics].
  */
+
+/** createOrder(onlyIfNoLiveOrder = true) found a live order and pushed nothing. */
+internal const val LIVE_ORDER_KEPT = "LIVE_ORDER_KEPT"
+
 @Singleton
 class DiagnosticOrderRepo @Inject constructor(
     private val tbDao: TBDao,
@@ -68,7 +72,7 @@ class DiagnosticOrderRepo @Inject constructor(
             if (onlyIfNoLiveOrder) {
                 val stored = tbDao.getTbDiagnosticsByBenId(benId)
                 if (stored != null && hasLiveOrder(stored, testType)) {
-                    return@withLock NetworkResponse.Success(stored.orderIdFor(testType) ?: "")
+                    return@withLock NetworkResponse.Success(LIVE_ORDER_KEPT)
                 }
             }
             pushOrder(benId, testType, reasonForRefusal)
@@ -153,14 +157,13 @@ class DiagnosticOrderRepo @Inject constructor(
                             val existing = tbDao.getTbDiagnosticsByBenId(benId)
                             val base = existing ?: TBDiagnosticsCache(benId = benId)
                             // The server gave back the order this row already holds (a retry after a
-                            // push whose answer was lost) or one that is already finished: keep its
-                            // results instead of clearing them as for a new test.
+                            // push whose answer was lost): keep its results. A different order starts
+                            // clean; if it is already finished its own result is fetched below.
                             val storedId = existing?.orderIdFor(testType)
                             val sameOrder = storedId != null &&
                                 (storedId == orderId || storedId == data.providerOrderId.asValidOrderId())
-                            val keepResults = !refused && (sameOrder ||
-                                storedStatus == OrderStatus.COMPLETED.name || storedStatus == OrderStatus.INVALID.name)
-                            fetchResultAfter = keepResults && !sameOrder &&
+                            val keepResults = !refused && sameOrder
+                            fetchResultAfter = !refused && !sameOrder &&
                                 storedStatus != OrderStatus.PENDING.name && storedStatus != OrderStatus.FAILED.name
                             val updated = when {
                                 keepResults -> keptOrderRow(base, testType, orderId, storedStatus, data.id, data.errorMessage)
@@ -292,7 +295,9 @@ class DiagnosticOrderRepo @Inject constructor(
     ) {
         try {
             val confirmed = benIdLocks.withLock(benId) {
-                val updated = suspectedFromDiagnostics(tbDao.getTbSuspected(benId), benId, diag, reasonForRefusalMDRRIF)
+                // Read again under the lock: a result saved since the caller's snapshot must win.
+                val current = tbDao.getTbDiagnosticsByBenId(benId) ?: diag
+                val updated = suspectedFromDiagnostics(tbDao.getTbSuspected(benId), benId, current, reasonForRefusalMDRRIF)
                 updated != null && tbLocalRepo.saveTBSuspectedLocked(updated)
             }
             // As saveTBSuspected does: a confirmed case marks its household's members as

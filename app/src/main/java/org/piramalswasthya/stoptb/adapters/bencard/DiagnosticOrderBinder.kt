@@ -79,7 +79,8 @@ class DiagnosticOrderBinder(
 
     fun bind(item: BenBasicDomain, state: OrderCardState, clickListener: BenListAdapter.BenClickListener?) {
         val vital = block
-        state.hubRefreshDelayMs?.let { delayMs -> scheduleHubOrderRefresh(delayMs) }
+        // A partial rebind can leave the hub window: drop a refresh the new state doesn't need.
+        state.hubRefreshDelayMs?.let { delayMs -> scheduleHubOrderRefresh(delayMs) } ?: cancelHubRefresh()
         bindErrorMsg(state.errorMessage)
 
         if (state.managesSecondary) {
@@ -114,6 +115,9 @@ class DiagnosticOrderBinder(
     }
 
     private fun RvItemBenVitalActionBinding.hideExtras() {
+        // A hidden spinner keeps animating until stopped.
+        (ivOrderStatusPillIcon.drawable as? CircularProgressDrawable)?.stop()
+        (ivRifOrderStatusPillIcon.drawable as? CircularProgressDrawable)?.stop()
         llOrderStatusPill.visibility = View.GONE
         tvLastCheckedCaption.visibility = View.GONE
         llPollingStoppedCaption.visibility = View.GONE

@@ -163,7 +163,10 @@ object OrderButtonResolver {
     private fun resolveOther(input: OrderCardInput): OrderCardState {
         val base = if (input.source == SOURCE_LIQUID_CULTURE) {
             // View-only once submitted: results take 40-45 days and are not re-edited from here.
-            if (!input.diagnostics?.liquidCultureResult.isNullOrBlank()) {
+            if (input.diagnostics == null && !input.diagnosticsLoaded) {
+                // Not loaded yet: offering Enter Result could reopen a submitted result.
+                button(R.string.order_status_checking, android.R.color.darker_gray, OrderAction.NONE, DiagnosticOrderType.LIQUID_CULTURE)
+            } else if (!input.diagnostics?.liquidCultureResult.isNullOrBlank()) {
                 button(R.string.order_card_view_result, android.R.color.holo_green_dark, OrderAction.VIEW_LC, DiagnosticOrderType.LIQUID_CULTURE)
             } else {
                 button(R.string.order_card_enter_result, android.R.color.holo_red_dark, OrderAction.ENTER_LC, DiagnosticOrderType.LIQUID_CULTURE)
@@ -188,7 +191,8 @@ object OrderButtonResolver {
             completedButton = button(R.string.order_card_view_result, android.R.color.holo_green_dark, OrderAction.VIEW, DiagnosticOrderType.XRAY_CHEST),
             hasCollapsedResult = false,
             failureBelongsToRif = false,
-            closedAfterResult = false,
+            // The server can close an X-ray order that has a result: don't call it "not entered".
+            closedAfterResult = !tbDiag?.chestXRayResult.isNullOrBlank(),
             notConductedIconEnd = true,
             orderIdLabel = "X-Ray Order ID",
         )

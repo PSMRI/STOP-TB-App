@@ -60,6 +60,7 @@ import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
 import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.model.OrderStatus
+import org.piramalswasthya.stoptb.repositories.tb.LIVE_ORDER_KEPT
 import org.piramalswasthya.stoptb.repositories.tb.declineToResendFor
 import org.piramalswasthya.stoptb.repositories.tb.isRealOrderId
 import org.piramalswasthya.stoptb.repositories.tb.orderErrorFor
@@ -370,12 +371,13 @@ class AllBenViewModel @Inject constructor(
                         orderType = orderType,
                         storedStatus = stored?.orderStatusFor(orderType.wireValue),
                         storedError = stored?.orderErrorFor(orderType.wireValue),
-                        sameOrderAsBefore = declineReason == null && storedOrderId.isRealOrderId() &&
-                            storedOrderId == orderIdBeforePush,
+                        // Skipped because another push created the order first: nothing new was made.
+                        sameOrderAsBefore = response.data == LIVE_ORDER_KEPT ||
+                            (declineReason == null && storedOrderId.isRealOrderId() && storedOrderId == orderIdBeforePush),
                         declineResent = declineReason != null
                     )
                 } else {
-                    val errorMsg = (response as? NetworkResponse.Error)?.message
+                    val errorMsg = (response as? NetworkResponse.Error)?.message?.takeIf { it.isNotBlank() }
                     _orderActionState.value = if (errorMsg == null) {
                         OrderActionResult.Error(R.string.order_action_create_failed)
                     } else {
@@ -398,9 +400,11 @@ class AllBenViewModel @Inject constructor(
         _orderActionState.value = OrderActionResult.Success(R.string.order_action_new_order_queued, orderType)
         viewModelScope.launch {
             try {
-                withTimeoutOrNull(PUSH_VISIBLE_TIMEOUT_MS) {
-                    WorkerUtils.diagnosticOrderPushBenIds(context).first { pushing -> benId in pushing }
-                }
+                val pushes = WorkerUtils.diagnosticOrderPushBenIds(context)
+                val queued = withTimeoutOrNull(PUSH_VISIBLE_TIMEOUT_MS) { pushes.first { pushing -> benId in pushing } }
+                // Held until the push ends, so the card never sees a gap between this marker and
+                // its own view of the push set.
+                if (queued != null) pushes.first { pushing -> benId !in pushing }
             } finally {
                 _retryingBenIds.value -= benId
             }

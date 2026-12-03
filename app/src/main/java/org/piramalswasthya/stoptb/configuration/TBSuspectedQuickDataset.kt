@@ -1035,7 +1035,7 @@ class TBSuspectedQuickDataset(
 
     fun shouldShowSubmit(): Boolean {
         // Liquid Culture Enter Result: the result is the only input, so nothing to submit until it is chosen.
-        if (referralType == 8 && !lockLiquidCulture && liquidCultureResult.value.isNullOrBlank()) return false
+        if (referralType == 8 && isYes(liquidCultureConducted) && !lockLiquidCulture && liquidCultureResult.value.isNullOrBlank()) return false
         if (!referralMode) return true
         return listOf(
             shouldShowDigitalChestXray() && !lockDigitalChestXray,

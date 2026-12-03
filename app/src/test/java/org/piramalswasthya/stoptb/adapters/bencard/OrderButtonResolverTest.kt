@@ -241,9 +241,11 @@ class OrderButtonResolverTest {
         val state = resolve(TRUENAT, diag(TRUENAT, status = "CLOSED", orderId = "ord-1", naat = "Invalid"))
         assertThat(state.statusText).isEqualTo(UiText(R.string.order_card_closed))
         assertThat(state.primary.action).isEqualTo(OrderAction.REORDER)
-        // X-ray has no such case.
+        // An X-ray closed with a stored result is not "Result not entered".
         val xrayState = resolve(XRAY, diag(XRAY, status = "CLOSED", orderId = "ord-1") { copy(chestXRayResult = "Normal") })
-        assertThat(xrayState.statusText).isEqualTo(UiText(R.string.order_card_closed_expired))
+        assertThat(xrayState.statusText).isEqualTo(UiText(R.string.order_card_closed))
+        val expired = resolve(XRAY, diag(XRAY, status = "CLOSED", orderId = "ord-1"))
+        assertThat(expired.statusText).isEqualTo(UiText(R.string.order_card_closed_expired))
     }
 
     @Test
@@ -396,5 +398,13 @@ class OrderButtonResolverTest {
         const val TRUENAT = OrderButtonResolver.SOURCE_TRUENAT
         const val LC = OrderButtonResolver.SOURCE_LIQUID_CULTURE
         val BOTH = listOf(XRAY, TRUENAT)
+    }
+
+    @Test
+    fun `liquid culture waits for diagnostics before offering Enter Result`() {
+        val state = resolve(LC, null, loaded = false)
+        assertThat(state.primary.labelRes).isEqualTo(R.string.order_status_checking)
+        assertThat(state.primary.action).isEqualTo(OrderAction.NONE)
+        assertThat(resolve(LC, null, loaded = true).primary.action).isEqualTo(OrderAction.ENTER_LC)
     }
 }

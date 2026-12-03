@@ -134,7 +134,7 @@ object OrderResultMerger {
                     reasonNotConductedChestXrayOther = closeReason.second
                 )
                 // The server holds no X-ray result: one that was stored before is gone.
-                perTest.hasResultsList -> merged.copy(chestXRayResult = null, isChestXRayDone = if (isCompleted) base.isChestXRayDone else null)
+                perTest.hasResultsList || newOrder -> merged.copy(chestXRayResult = null, isChestXRayDone = if (isCompleted) base.isChestXRayDone else null)
                 else -> merged
             }
         }
@@ -307,6 +307,13 @@ object OrderResultMerger {
         if (existing == null || serverRowId == null || DiagnosticOrderTypes.isRif(orderType)) return false
         val storedRowId = if (DiagnosticOrderTypes.isXray(orderType)) existing.xrayOrderServerId else existing.trueNatOrderServerId
         return storedRowId != null && serverRowId < storedRowId
+    }
+
+    /** Whether the feed row is for a newer order than the one stored. False when either id is unknown. */
+    internal fun isNewerThanStoredOrder(existing: TBDiagnosticsCache?, orderType: String, serverRowId: Long?): Boolean {
+        if (existing == null || serverRowId == null || DiagnosticOrderTypes.isRif(orderType)) return false
+        val storedRowId = if (DiagnosticOrderTypes.isXray(orderType)) existing.xrayOrderServerId else existing.trueNatOrderServerId
+        return storedRowId != null && serverRowId > storedRowId
     }
 
     // A response without a row id (order/result, manualResult) keeps the stored one for the same

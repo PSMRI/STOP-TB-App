@@ -329,7 +329,7 @@ class TbPullRepo @Inject constructor(
             val (benKey, localType) = key
             val ben = benDao.getBen(benKey) ?: continue
             // Nothing to fetch later: the tablet's newer order reaches the feed on its own.
-            if (isOlderThanLocalOrder(ben.beneficiaryId, localType, value.second, now)) continue
+            if (isOlderThanLocalOrder(ben.beneficiaryId, localType, value.first, value.second, now)) continue
             bulk += FeedOrder(ben, localType, value.first, value.second)
         }
 
@@ -356,7 +356,7 @@ class TbPullRepo @Inject constructor(
                         // Checked again under the lock: diagnosticOrderRepo.createOrder() saves a new order and records
                         // its time under this same lock, so one placed after the page was sorted
                         // above shows here, and the older feed row must not overwrite it.
-                        if (isOlderThanLocalOrder(benId, order.localType, order.data, System.currentTimeMillis())) continue
+                        if (isOlderThanLocalOrder(benId, order.localType, order.serverRowId, order.data, System.currentTimeMillis())) continue
                         val rawStatus = order.data.status
                         val status = if (rawStatus.isNullOrBlank()) "IN_PROGRESS" else rawStatus
                         val existing = tbDao.getTbDiagnosticsByBenId(benId)
@@ -482,16 +482,19 @@ class TbPullRepo @Inject constructor(
         )
     }
 
-    private suspend fun isOlderThanLocalOrder(benId: Long, localType: String, data: OrderResultData, now: Long): Boolean {
+    private suspend fun isOlderThanLocalOrder(
+        benId: Long, localType: String, serverRowId: Long, data: OrderResultData, now: Long
+    ): Boolean {
         val createdAt = diagnosticOrderRepo.orderCreatedTimestamps["${benId}_$localType"] ?: return false
         if (now - createdAt >= diagnosticOrderRepo.ORDER_STATUS_GRACE_PERIOD_MS) return false
+        val stored = tbDao.getTbDiagnosticsByBenId(benId)
+        // A newer order than the one just created (e.g. a server reorder) is never dropped: the feed
+        // won't send its row again.
+        if (OrderResultMerger.isNewerThanStoredOrder(stored, localType, serverRowId.takeIf { it > 0 })) return false
         val feedOrderId = data.externalOrderId.asValidOrderId() ?: return true
-        val localOrderId = localOrderIdFor(benId, localType) ?: return true
+        val localOrderId = stored?.orderIdFor(localType).asValidOrderId() ?: return true
         return feedOrderId != localOrderId
     }
-
-    private suspend fun localOrderIdFor(benId: Long, localType: String): String? =
-        tbDao.getTbDiagnosticsByBenId(benId)?.orderIdFor(localType).asValidOrderId()
 
     private fun feedResponse(records: JSONArray): JSONObject =
         JSONObject().put("statusCode", 200).put("data", JSONObject().put("data", records))
