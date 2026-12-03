@@ -79,9 +79,6 @@ class RecordsRepo @Inject constructor(
     val hhListforAsha get() = householdDao.getAllHouseholdForAshaFamilyMembers(selectedVillage)
         .map { list -> list.map { it.asBasicDomainModel() } }
 
-    val allBenList get() = benDao.getAllBen(selectedVillage)
-        .map { list -> list.map { it.asBasicDomainModel() } }
-
     val childCountsByBen: Flow<Map<Long, Int>> get() =
         benDao.getChildCountsForAllBen(selectedVillage)
             .map { list -> list.associate { it.benId to it.childCount } }
@@ -319,53 +316,11 @@ class RecordsRepo @Inject constructor(
 
     fun getBenListCount() = benDao.getAllBenGenderCount(selectedVillage, "FEMALE")
 
-    val ncdList get() = allBenList
-    val ncdListCount get() = allBenListCount
-
-    val getNcdEligibleList get() = benDao.getBenWithCbac(selectedVillage)
-    val getNcdrefferedList get() = benDao.getBenWithReferredCbac(selectedVillage)
-    val getHwcRefferedList get() = benDao.getReferredHWCBenList(selectedVillage)
-
-    val getNcdEligibleListCount get() = benDao.getBenWithCbacCount(selectedVillage)
-    val getNcdrefferedListCount get() = benDao.getReferredBenCount(selectedVillage)
-    val getHwcReferedListCount get() = benDao.getReferredHWCBenCount(selectedVillage)
     val digitalChestXrayReferralCount get() = referralCard { it.xray }
     val trueNatReferralCount get() = referralCard { it.trueNat }
     val liquidCultureReferralCount get() = referralCard { it.liquidCulture }
     val hwcReferralCount get() = referralCard { it.hwc }
     val clinicalAssessmentReferralCount get() = referralCard { it.clinical }
-
-    val getNcdPriorityList get() = getNcdEligibleList.map {
-        it.filter { it.savedCbacRecords.isNotEmpty() && it.savedCbacRecords.maxBy { it.createdDate }.total_score > 4 }
-    }
-    val getNcdPriorityListCount get() = getNcdPriorityList.map { it.count() }
-
-    val getNcdNonEligibleList get() = getNcdEligibleList.map {
-        it.filter { it.savedCbacRecords.isNotEmpty() && it.savedCbacRecords.maxBy { it.createdDate }.total_score <= 4 }
-    }
-    val getNcdNonEligibleListCount get() = getNcdNonEligibleList.map { it.count() }
-
-    fun malariaScreeningList(hhId: Long) = benDao.getAllMalariaScreeningBen(selectedVillage, hhId = hhId)
-        .map { list -> list.map { it.asMalariaScreeningDomainModel() } }
-
-    fun aesScreeningList(hhId: Long) = benDao.getAllAESScreeningBen(selectedVillage, hhId = hhId)
-        .map { list -> list.map { it.asAESScreeningDomainModel() } }
-
-
-    fun KalazarScreeningList(hhId: Long) = benDao.getAllKALAZARScreeningBen(selectedVillage, hhId = hhId)
-        .map { list -> list.map { it.asKALAZARScreeningDomainModel() } }
-
-    fun LeprosyScreeningList(hhId: Long) = benDao.getAllLeprosyScreeningBen(selectedVillage, hhId = hhId)
-        .map { list -> list.map { it.asLeprosyScreeningDomainModel() } }
-
-    fun LeprosySuspectedList() = benDao.getLeprosyScreeningBenBySymptoms(selectedVillage, 0)
-        .map { list -> list.map { it.asLeprosyScreeningDomainModel() } }
-
-    fun LeprosyConfirmedList() = benDao.getConfirmedLeprosyCases(selectedVillage = selectedVillage)
-        .map { list -> list.map { it.asLeprosyScreeningDomainModel() } }
-
-    fun filariaScreeningList(hhId: Long) = benDao.getAllFilariaScreeningBen(selectedVillage, hhId = hhId)
-        .map { list -> list.map { it.asFilariaScreeningDomainModel() } }
 
     // PR 6: the TB lists page from the database and search in SQL; they used to load (and
     // filter) the whole village with every row's @Relation children on each emission.
@@ -417,10 +372,6 @@ class RecordsRepo @Inject constructor(
             .flow.map { page -> page.map { row -> row.asTbSuspectedDomainModel() } }
     // Counted in SQL: was the whole Confirmed list loaded just for .size.
     val tbConfirmedListCount get() = tbCard { it.confirmed }
-
-    val leprosySuspectedListCount get() = benDao.getLeprosyScreeningBenCountBySymptoms(selectedVillage, 0)
-    val leprosyConfirmedCasesListCount get() = benDao.getConfirmedLeprosyCaseCount(selectedVillage = selectedVillage)
-
 
     val benWithAbhaCount get() = benWithAbhaListCount
 

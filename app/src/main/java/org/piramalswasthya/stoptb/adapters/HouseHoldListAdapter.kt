@@ -9,11 +9,9 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.paging.PagingDataAdapter
 import androidx.recyclerview.widget.RecyclerView
 import org.piramalswasthya.stoptb.R
-import org.piramalswasthya.stoptb.configuration.IconDataset
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.databinding.RvItemHouseholdBinding
 import org.piramalswasthya.stoptb.model.HouseHoldBasicDomain
-import org.piramalswasthya.stoptb.ui.getTitle
 import org.piramalswasthya.stoptb.ui.home_activity.new_household_registration.DoorLockSubmit
 
 
@@ -69,12 +67,7 @@ class HouseHoldListAdapter(private val diseaseType: String, private var isDiseas
 
             if (isDisease) {
                 binding.button4.visibility = View.GONE
-                if (diseaseType == IconDataset.Disease.FILARIA.getTitle(binding.root.context) ) {
-                    binding.button4.visibility = View.INVISIBLE
-                    binding.btnMda.visibility = View.VISIBLE
-                } else {
-                    binding.btnMda.visibility = View.GONE
-                }
+                binding.btnMda.visibility = View.GONE
             } else if (!isDisease) {
                 binding.button4.visibility = if (showAddMember) View.VISIBLE else View.INVISIBLE
                 binding.button4.isEnabled = showAddMember

@@ -10,7 +10,6 @@ import org.piramalswasthya.stoptb.model.Icon
 import org.piramalswasthya.stoptb.repositories.RecordsRepo
 import org.piramalswasthya.stoptb.ui.home_activity.communicable_diseases.CdFragmentDirections
 import org.piramalswasthya.stoptb.ui.home_activity.home.ReferralIconsFragmentDirections
-import org.piramalswasthya.stoptb.ui.home_activity.non_communicable_diseases.NcdFragmentDirections
 //import org.piramalswasthya.stoptb.helpers.isRegistrationOfficerRole
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.model.AppModule
@@ -24,9 +23,6 @@ class IconDataset @Inject constructor(
     private val preferenceDao: PreferenceDao,
     private val roleManager: RoleManager
 ) {
-    enum class Disease {
-        MALARIA, KALA_AZAR, AES_JE, FILARIA, LEPROSY, DEWARMING
-    }
     /**
      * Single-role users see the original card set ([getSingleRoleIconDataset]). Multi-role
      * users see a narrower, role-exclusive set per active tab ([getMultiRoleIconDataset]) —
@@ -363,66 +359,6 @@ class IconDataset @Inject constructor(
         }
     }
 
-    fun getNCDDataset(resources: Resources) = listOf(
-        Icon(
-            R.drawable.ic__ncd_eligibility,
-            resources.getString(R.string.icon_title_ncd_eligible_list),
-            resources.getString(R.string.home_card_ncd_eligible_subtitle),
-            recordsRepo.getNcdEligibleListCount,
-            NcdFragmentDirections.actionNcdFragmentToNcdEligibleListFragment()
-        ),
-        Icon(
-            R.drawable.ic__ncd_priority,
-            resources.getString(R.string.icon_title_ncd_priority_list),
-            resources.getString(R.string.home_card_ncd_priority_subtitle),
-            recordsRepo.getNcdPriorityListCount,
-            NcdFragmentDirections.actionNcdFragmentToNcdPriorityListFragment()
-        ),
-        Icon(
-            R.drawable.ic_ncd_noneligible,
-            resources.getString(R.string.icon_title_ncd_non_eligible_list),
-            resources.getString(R.string.home_card_ncd_non_priority_subtitle),
-            recordsRepo.getNcdNonEligibleListCount,
-            NcdFragmentDirections.actionNcdFragmentToNcdNonEligibleListFragment()
-        ),
-//        Icon(
-//            R.drawable.ic_ncd_noneligible,
-//            resources.getString(R.string.ncd_refer_list),
-//            recordsRepo.getNcdrefferedListCount,
-//            NcdFragmentDirections.actionNcdFragmentToNcdReferredListFragment()
-//        )
-    ).apply {
-        forEachIndexed { index, icon ->
-            icon.colorPrimary = index % 2 == 0
-        }
-    }
-    fun getNCDDatasetForVolunteer(resources: Resources) = listOf(
-        Icon(
-            R.drawable.ic__ncd_eligibility,
-            resources.getString(R.string.icon_title_ncd_eligible_list),
-            resources.getString(R.string.home_card_ncd_eligible_subtitle),
-            recordsRepo.getNcdEligibleListCount,
-            NcdFragmentDirections.actionNcdFragmentToNcdEligibleListFragment()
-        ),
-        Icon(
-            R.drawable.ic__ncd_priority,
-            resources.getString(R.string.icon_title_ncd_priority_list),
-            resources.getString(R.string.home_card_ncd_priority_subtitle),
-            recordsRepo.getNcdPriorityListCount,
-            NcdFragmentDirections.actionNcdFragmentToNcdPriorityListFragment()
-        ),
-        Icon(
-            R.drawable.ic_ncd_noneligible,
-            resources.getString(R.string.icon_title_ncd_non_eligible_list),
-            resources.getString(R.string.home_card_ncd_non_priority_subtitle),
-            recordsRepo.getNcdNonEligibleListCount,
-            NcdFragmentDirections.actionNcdFragmentToNcdNonEligibleListFragment()
-        )
-    ).apply {
-        forEachIndexed { index, icon ->
-            icon.colorPrimary = index % 2 == 0
-        }
-    }
     fun getCDDataset(resources: Resources): List<Icon> {
         val iconList = mutableListOf(
             Icon(

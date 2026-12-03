@@ -13,10 +13,8 @@ import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.database.shared_preferences.ReferralStatusManager
 import org.piramalswasthya.stoptb.model.BenRegCache
-import org.piramalswasthya.stoptb.model.ReferalCache
 import org.piramalswasthya.stoptb.model.getAgeGenderDisplayString
 import org.piramalswasthya.stoptb.repositories.BenRepo
-import org.piramalswasthya.stoptb.repositories.NcdReferalRepo
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -25,8 +23,7 @@ class AnthropometryViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val benRepo: BenRepo,
     private val preferenceDao: PreferenceDao,
-    private val referralStatusManager: ReferralStatusManager,
-    private val ncdReferalRepo: NcdReferalRepo
+    private val referralStatusManager: ReferralStatusManager
 ) : ViewModel() {
 
     enum class State {
@@ -111,11 +108,10 @@ class AnthropometryViewModel @Inject constructor(
                     ben.updatedBy = preferenceDao.getLoggedInUser()?.userName
 
                     benRepo.updateRecord(ben)
-                    if (temperature != null && temperature > 99.0) {
-                        buildHwcReferral(ben)?.let {
-                            ncdReferalRepo.saveReferedNCD(it)
-                            referralStatusManager.markAsReferred(benId, "TB")
-                        }
+                    if (temperature != null && temperature > 99.0 &&
+                        preferenceDao.getLoggedInUser() != null
+                    ) {
+                        referralStatusManager.markAsReferred(benId, "TB")
                     }
                     _state.postValue(State.SAVE_SUCCESS)
 
@@ -135,26 +131,4 @@ class AnthropometryViewModel @Inject constructor(
     /** Returns the server-side benRegId for the current ben (needed for VitalScreen navigation). */
     suspend fun getBenRegId(): Long =
         benRepo.getBenFromId(benId)?.benRegId ?: 0L
-
-    private fun buildHwcReferral(ben: BenRegCache): ReferalCache? {
-        val user = preferenceDao.getLoggedInUser() ?: return null
-        return ReferalCache(
-            benId = benId,
-            referredToInstituteID = 2,
-            refrredToAdditionalServiceList = listOf("Health and Wellness Centre"),
-            referredToInstituteName = "HWC",
-            referralReason = "Temperature > 99 F",
-            revisitDate = System.currentTimeMillis(),
-            vanID = user.vanId,
-            parkingPlaceID = user.serviceMapId,
-            beneficiaryRegID = ben.benRegId,
-            benVisitID = 0L,
-            visitCode = 0L,
-            providerServiceMapID = user.serviceMapId,
-            createdBy = user.userName,
-            type = "TB",
-            isSpecialist = false,
-            syncState = SyncState.UNSYNCED
-        )
-    }
 }
