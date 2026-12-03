@@ -560,4 +560,18 @@ class FeedDiagnosticOrderMergeTest {
         // The same order with no results keeps what it had.
         assertEquals("Normal", merge(stored, "XRAY_CHEST", result("COMPLETED", id = "ext-1")).cache.chestXRayResult)
     }
+
+    @Test
+    fun formSaveKeepsEachServerRowIdWithItsOrderId() {
+        // The form still holds order A; a reorder has since stored order B.
+        val stored = TBDiagnosticsCache(benId = benId, xrayOrderId = "ext-b", xrayOrderServerId = 101L)
+        val form = stored.copy(xrayOrderId = "ext-a", xrayOrderServerId = 100L)
+        val saved = local.formRowOverStored(form, stored)
+        assertEquals("ext-b", saved.xrayOrderId)
+        assertEquals(101L, saved.xrayOrderServerId)
+        // No stored order: the form's order and its row id are taken together.
+        val fromForm = local.formRowOverStored(form, stored.copy(xrayOrderId = null, xrayOrderServerId = null))
+        assertEquals("ext-a", fromForm.xrayOrderId)
+        assertEquals(100L, fromForm.xrayOrderServerId)
+    }
 }

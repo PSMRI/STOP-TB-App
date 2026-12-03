@@ -176,7 +176,10 @@ class TbLocalRepo @Inject constructor(
         return form.copy(
             id = stored.id,
             xrayOrderId = stored.xrayOrderId ?: form.xrayOrderId,
+            // Each row id comes from the same side as its order id.
+            xrayOrderServerId = if (stored.xrayOrderId != null) stored.xrayOrderServerId else form.xrayOrderServerId,
             trueNatOrderId = stored.trueNatOrderId ?: form.trueNatOrderId,
+            trueNatOrderServerId = if (stored.trueNatOrderId != null) stored.trueNatOrderServerId else form.trueNatOrderServerId,
             rifOrderId = stored.rifOrderId,
             // Owned by submitManualResult's offline path; a stale copy would stop the replay.
             xrayManualResultPendingSync = stored.xrayManualResultPendingSync,
@@ -240,11 +243,13 @@ class TbLocalRepo @Inject constructor(
                     if (fresh.trueNatOrderId != cache.trueNatOrderId) {
                         cache.naatResult = fresh.naatResult
                         cache.trueNatOrderId = fresh.trueNatOrderId
+                        cache.trueNatOrderServerId = fresh.trueNatOrderServerId
                         cache.trueNatOrderStatus = fresh.trueNatOrderStatus
                     }
                     if (fresh.xrayOrderId != cache.xrayOrderId) {
                         cache.chestXRayResult = fresh.chestXRayResult
                         cache.xrayOrderId = fresh.xrayOrderId
+                        cache.xrayOrderServerId = fresh.xrayOrderServerId
                         cache.xrayOrderStatus = fresh.xrayOrderStatus
                     }
                     if (fresh.rifOrderId != cache.rifOrderId) {
