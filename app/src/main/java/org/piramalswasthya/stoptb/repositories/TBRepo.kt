@@ -39,8 +39,8 @@ class TBRepo @Inject constructor(
     suspend fun hasDiagnosticsWithPendingManualResult(): Boolean =
         tbLocalRepo.hasDiagnosticsWithPendingManualResult()
 
-    suspend fun hasPollableOrder(xray: Boolean, truenat: Boolean): Boolean =
-        tbLocalRepo.hasPollableOrder(xray, truenat)
+    suspend fun hasPollableOrder(xray: Boolean, truenat: Boolean, invalidTrueNat: Boolean = false): Boolean =
+        tbLocalRepo.hasPollableOrder(xray, truenat, invalidTrueNat)
 
     suspend fun getTBScreening(benId: Long): TBScreeningCache? =
         tbLocalRepo.getTBScreening(benId)

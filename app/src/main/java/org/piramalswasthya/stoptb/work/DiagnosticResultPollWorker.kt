@@ -158,7 +158,11 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
                     // while the app is open (and at once on resume); nothing is called here. The
                     // worker keeps waking while orders are pending so it can fall back to polling
                     // if the feed stops. Only a yes/no is needed: no pending row is loaded.
-                    hasInProgress = tbRepo.hasPollableOrder(tbRepo.isXrayIntegrated(), tbRepo.isTruenatIntegrated())
+                    // While the first pull is pending, INVALID TrueNat orders keep the worker
+                    // scheduled too: if that pull fails, direct polling takes them over.
+                    hasInProgress = tbRepo.hasPollableOrder(
+                        tbRepo.isXrayIntegrated(), tbRepo.isTruenatIntegrated(), invalidTrueNat = feedStarting
+                    )
                     if (hasInProgress) {
                         Timber.d("Pending diagnostic orders found, results come from the changes feed")
                         // Keeps the "Last checked" caption current: one write per cycle, not 3 per order.
