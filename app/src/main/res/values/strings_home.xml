@@ -40,16 +40,13 @@
     <string name="icon_title_ec">Eligible Couple List</string>
     <string name="icon_title_mc">Maternal Health</string>
     <string name="icon_title_cc">Child Care</string>
-    <string name="icon_title_ncd">NCD</string>
     <string name="icon_title_cd">Communicable Diseases</string>
     <string name="icon_title_imm">Routine Immunization</string>
     <string name="icon_title_hrp">High Risk Assessment</string>
     <string name="icon_title_gop">General OPD Care List</string>
     <string name="icon_title_msl">Menopause Stage List</string>
-    <string name="btn_new_maa_meeting">New Maa Meeting Registration</string>
     <string name="icon_title_dr">Death Reports</string>
     <string name="icon_title_vlf">Village Meetings</string>
-    <string name="icon_title_vhnd">VHND Forms</string>
     <string name="icon_title_ahd">AHD Forms</string>
     <string name="icon_title_vhnc">VHSNC Meeting</string>
     <string name="icon_title_phc">PHC Review Meeting Forms</string>
@@ -59,14 +56,6 @@
     <string name="icon_title_phc_list">PHC Review Meeting Forms List</string>
     <string name="icon_cluster_phc_list">Cluster Meeting Forms List</string>
     <string name="icon_title_disease">Disease Control</string>
-    <string name="icon_title_maleria">Malaria</string>
-    <string name="icon_title_kalaazar">KALA AZAR</string>
-    <string name="icon_title_Filaria">Filaria</string>
-    <string name="icon_title_ka">Kala Azar</string>
-    <string name="icon_title_aes">AES/JE</string>
-    <string name="icon_title_filaria">Filaria</string>
-    <string name="icon_title_leprosy">Leprosy</string>
-    <string name="icon_title_malaria_confirmed">Malaria Confirmed Cases</string>
     <string name="icon_title_dearming">Deworming</string>
     <string name="icon_title_abha">ABHA\nCount</string>
     <string name="icon_title_abhas">ABHA\nBeneficiaries</string>
@@ -93,12 +82,7 @@
     <string name="icon_title_dmc">Delivery Stage List</string>
     <string name="icon_title_pncmc">PNC Mother List</string>
     <string name="icon_title_rmc">Reproductive Age List</string>
-    <string name="icon_title_ncd_list">NCD List</string>
-    <string name="icon_title_ncd_eligible_list">NCD Eligible List</string>
-    <string name="icon_title_ncd_non_eligible_list">NCD Non-Priority List</string>
-    <string name="icon_title_ncd_priority_list">NCD Priority List</string>
     <string name="icon_title_ncd_tb_screening">TB Screening</string>
-    <string name="icon_title_ncd_tb">Tuberculosis</string>
 
     <string name="icon_title_ncd_tb_suspected">Presumptive TB cases</string>
     <string name="icon_title_ncd_tb_confirmed">Confirmed TB cases</string>
@@ -125,7 +109,6 @@
     <string name="place_of_vhnd">Place of VHND session</string>
     <string name="participants">Participants</string>
     <string name="participants_attended">Participants Attended</string>
-    <string name="leprosy_title">Check if the person has any of these symptoms</string>
     <string name="no_b_attended">No. of Beneficiaries Attended</string>
     <string name="total_no_b_attended">Total No. of Beneficiaries Attended</string>
     <string name="total_no_pw_attended">Number of Pregnant Woman attended for ANC check up</string>

@@ -412,38 +412,3 @@ fun Button.visibleIfEligibleFemale(age: Int?, isDeath: String?, reproductiveStat
 fun View.setVisibleOrGone(show: Boolean?) {
     visibility = if (show == true) View.VISIBLE else View.GONE
 }
-
-// Used only by the CBAC layouts; removed together with them.
-@BindingAdapter("formattedDate")
-fun setFormattedDate(view: TextView, timestamp: Long?) {
-    timestamp?.let {
-        val sdf = java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.ENGLISH)
-        view.text = sdf.format(java.util.Date(it))
-    }
-}
-
-@BindingAdapter("list_avail")
-fun Button.setCbacListAvail(list: List<Any>?) {
-    list?.let {
-        visibility = if (list.isEmpty()) View.INVISIBLE else View.VISIBLE
-    }
-}
-
-@BindingAdapter("cbac_name", "asteriskColor")
-fun TextView.setAsteriskText(fieldName: String?, numAsterisk: Int?) {
-    fieldName?.let {
-        numAsterisk?.let {
-            text = when (numAsterisk) {
-                1 -> android.text.Html.fromHtml(
-                    resources.getString(R.string.radio_title_cbac, fieldName),
-                    android.text.Html.FROM_HTML_MODE_LEGACY
-                )
-                2 -> android.text.Html.fromHtml(
-                    resources.getString(R.string.radio_title_cbac_ds, fieldName),
-                    android.text.Html.FROM_HTML_MODE_LEGACY
-                )
-                else -> fieldName
-            }
-        }
-    }
-}
