@@ -45,6 +45,7 @@ class TBSuspectedQuickDataset(
     private var lockTrueNat = false
     private var lockRif = false
     private var lockLiquidCulture = false
+    private var hasStoredXrayResult = false
     private val nikshayIdUnavailable = "N/A"
 
     // ── Always visible ────────────────────────────────────────────────────────
@@ -344,7 +345,8 @@ class TBSuspectedQuickDataset(
         )
         reasonNotConductedChestXrayOther.value = saved?.reasonNotConductedChestXrayOther
         
-        if (!saved?.chestXRayResult.isNullOrBlank()) {
+        hasStoredXrayResult = !saved?.chestXRayResult.isNullOrBlank()
+        if (hasStoredXrayResult) {
             digitalChestXrayResult.inputType = InputType.TEXT_VIEW
             digitalChestXrayResult.value = getLocalValueInArray(R.array.tb_digital_xray_result, saved?.chestXRayResult) ?: saved?.chestXRayResult
         } else if (isXrayDeviceIntegrated && referralType == 6 && isYes(digitalChestXrayConducted) && manualEntryAction != OrderAction.COMPLETE.name) {
@@ -1053,8 +1055,10 @@ class TBSuspectedQuickDataset(
         add(nikshayId)
 
         if (referralType == 0 || referralType == 6) {
-            // Digital Chest X-Ray section — hidden entirely for pregnant women
-            if (!isPregnant()) {
+            // Digital Chest X-Ray section: hidden for pregnant women, except a result already recorded.
+            if (isPregnant()) {
+                if (hasStoredXrayResult) add(digitalChestXrayResult)
+            } else {
                 add(referredForDigitalChestXray)
                 if (isYes(referredForDigitalChestXray)) {
                     if (referralMode || referralType == 0 || referralType == 6) {

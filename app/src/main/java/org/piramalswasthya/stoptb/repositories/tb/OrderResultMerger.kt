@@ -111,7 +111,7 @@ object OrderResultMerger {
         val newOrder = fetchedOrderId != null && fetchedOrderId != base.xrayOrderId
         var merged = base.copy(
             xrayOrderId = fetchedOrderId ?: base.xrayOrderId,
-            xrayOrderServerId = serverRowIdAfter(serverRowId, newOrder, base.xrayOrderServerId),
+            xrayOrderServerId = serverRowIdAfter(serverRowId, fetchedOrderId, newOrder, base.xrayOrderServerId),
             reasonNotConductedChestXray = if (newOrder) null else base.reasonNotConductedChestXray,
             reasonNotConductedChestXrayOther = if (newOrder) null else base.reasonNotConductedChestXrayOther,
             xrayOrderStatus = mappedStatus,
@@ -134,7 +134,7 @@ object OrderResultMerger {
                     reasonNotConductedChestXrayOther = closeReason.second
                 )
                 // The server holds no X-ray result: one that was stored before is gone.
-                perTest.hasResultsList || newOrder -> merged.copy(chestXRayResult = null, isChestXRayDone = if (isCompleted) base.isChestXRayDone else null)
+                perTest.hasResultsList || newOrder -> merged.copy(chestXRayResult = null, isChestXRayDone = if (isCompleted && !newOrder) base.isChestXRayDone else null)
                 else -> merged
             }
         }
@@ -170,7 +170,7 @@ object OrderResultMerger {
         val newOrder = fetchedOrderId != null && fetchedOrderId != base.trueNatOrderId
         var merged = base.copy(
             trueNatOrderId = orderId,
-            trueNatOrderServerId = serverRowIdAfter(serverRowId, newOrder, base.trueNatOrderServerId),
+            trueNatOrderServerId = serverRowIdAfter(serverRowId, fetchedOrderId, newOrder, base.trueNatOrderServerId),
             trueNatOrderStatus = mappedStatus,
             isReferredForSputum = true,
             reasonNotConductedNaat = if (newOrder) null else base.reasonNotConductedNaat,
@@ -317,9 +317,9 @@ object OrderResultMerger {
     }
 
     // A response without a row id (order/result, manualResult) keeps the stored one for the same
-    // order and forgets it for a different order.
-    private fun serverRowIdAfter(serverRowId: Long?, newOrder: Boolean, stored: Long?): Long? =
-        serverRowId ?: if (newOrder) null else stored
+    // order and forgets it for a different order. A row id without an order id isn't stored.
+    private fun serverRowIdAfter(serverRowId: Long?, fetchedOrderId: String?, newOrder: Boolean, stored: Long?): Long? =
+        serverRowId?.takeIf { fetchedOrderId != null } ?: if (newOrder) null else stored
 
     /** The vendor's code for an invalid TrueNat run (MTB or RIF); the machine retests the order. */
     internal fun isMachineRunError(summary: String): Boolean = summary.trim().equals("Error-2", ignoreCase = true)

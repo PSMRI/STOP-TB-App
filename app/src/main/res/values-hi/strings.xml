@@ -1132,6 +1132,7 @@
     <string name="error_camp_hub_disconnected">कैंप हब डिस्कनेक्ट हो गया है</string>
     <string name="error_manual_result_rejected">मैन्युअल परिणाम जमा करने का अनुरोध अस्वीकार कर दिया गया</string>
     <string name="error_push_order_failed">ऑर्डर भेजने में विफल</string>
+    <string name="error_xray_not_for_pregnant">गर्भवती महिलाओं के लिए चेस्ट एक्स-रे का ऑर्डर नहीं दिया जाता</string>
     <string name="error_retry_order_failed">ऑर्डर दोबारा भेजने में विफल</string>
     <string name="error_fetch_result_failed">परिणाम प्राप्त करने में विफल</string>
     <string name="btn_examine">जांचें</string>

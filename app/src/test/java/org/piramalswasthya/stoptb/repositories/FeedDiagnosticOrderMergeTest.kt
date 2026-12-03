@@ -574,4 +574,26 @@ class FeedDiagnosticOrderMergeTest {
         assertEquals("ext-a", fromForm.xrayOrderId)
         assertEquals(100L, fromForm.xrayOrderServerId)
     }
+
+    @Test
+    fun aNewCompletedXrayOrderWithoutResultsDropsThePreviousDoneFlag() {
+        val stored = TBDiagnosticsCache(benId = benId, xrayOrderId = "ext-1", xrayOrderStatus = "COMPLETED",
+            chestXRayResult = "Normal", isChestXRayDone = true)
+        val merged = merge(stored, "XRAY_CHEST", result("COMPLETED", id = "ext-2")).cache
+        assertNull(merged.chestXRayResult)
+        assertNull(merged.isChestXRayDone)
+    }
+
+    @Test
+    fun aRowIdWithoutAnOrderIdIsNotStored() {
+        val stored = TBDiagnosticsCache(benId = benId, xrayOrderId = "ext-1", xrayOrderServerId = 100L)
+        val noOrderId = OrderResultData(externalOrderId = null, status = "PENDING")
+        val merged = OrderResultMerger.mergeOrderResult(stored, benId, "XRAY_CHEST", noOrderId, "PENDING", true, serverRowId = 200L).cache
+        assertEquals(100L, merged.xrayOrderServerId)
+        val mtb = OrderResultMerger.mergeOrderResult(
+            stored.copy(trueNatOrderId = "mtb-1", trueNatOrderServerId = 50L), benId, "SPUTUM_TRUENAT",
+            noOrderId.copy(orderType = "MTB"), "PENDING", true, serverRowId = 300L
+        ).cache
+        assertEquals(50L, mtb.trueNatOrderServerId)
+    }
 }

@@ -252,6 +252,9 @@ class TbLocalRepo @Inject constructor(
                         cache.xrayOrderServerId = fresh.xrayOrderServerId
                         cache.xrayOrderStatus = fresh.xrayOrderStatus
                     }
+                    // A snapshot taken before the row id arrived keeps the stored one for the same order.
+                    if (cache.trueNatOrderServerId == null) cache.trueNatOrderServerId = fresh.trueNatOrderServerId
+                    if (cache.xrayOrderServerId == null) cache.xrayOrderServerId = fresh.xrayOrderServerId
                     if (fresh.rifOrderId != cache.rifOrderId) {
                         cache.trueNatRifResult = fresh.trueNatRifResult
                         cache.rifOrderId = fresh.rifOrderId

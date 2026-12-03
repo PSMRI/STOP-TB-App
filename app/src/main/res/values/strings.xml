@@ -1518,6 +1518,7 @@
     <string name="error_camp_hub_disconnected">Camp Hub is disconnected</string>
     <string name="error_manual_result_rejected">Manual result submission was rejected</string>
     <string name="error_push_order_failed">Failed to push order</string>
+    <string name="error_xray_not_for_pregnant">Chest X-ray is not ordered for pregnant women</string>
     <string name="error_retry_order_failed">Failed to retry order</string>
     <string name="error_fetch_result_failed">Failed to fetch result</string>
     <string name="btn_examine">Examine</string>

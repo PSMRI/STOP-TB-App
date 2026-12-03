@@ -61,6 +61,7 @@ import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.model.OrderStatus
 import org.piramalswasthya.stoptb.repositories.tb.LIVE_ORDER_KEPT
+import org.piramalswasthya.stoptb.repositories.tb.Reorder
 import org.piramalswasthya.stoptb.repositories.tb.declineToResendFor
 import org.piramalswasthya.stoptb.repositories.tb.isRealOrderId
 import org.piramalswasthya.stoptb.repositories.tb.orderErrorFor
@@ -374,7 +375,7 @@ class AllBenViewModel @Inject constructor(
                         // Skipped because another push created the order first: nothing new was made.
                         sameOrderAsBefore = response.data == LIVE_ORDER_KEPT ||
                             (declineReason == null && storedOrderId.isRealOrderId() && storedOrderId == orderIdBeforePush),
-                        declineResent = declineReason != null
+                        declineResent = declineResent(declineReason, response.data)
                     )
                 } else {
                     val errorMsg = (response as? NetworkResponse.Error)?.message?.takeIf { it.isNotBlank() }
@@ -396,10 +397,14 @@ class AllBenViewModel @Inject constructor(
     fun createNewOrder(benId: Long, orderType: DiagnosticOrderType, context: Context) {
         if (_retryingBenIds.value.contains(benId)) return
         _retryingBenIds.value += benId
-        WorkerUtils.triggerDiagnosticOrderPushWorkers(context, benId, listOf(orderType.wireValue))
-        _orderActionState.value = OrderActionResult.Success(R.string.order_action_new_order_queued, orderType)
         viewModelScope.launch {
             try {
+                // The order seen at tap: a second tap made after the new order went live is skipped.
+                val replacingOrderId = tbRepo.getTBDiagnosticsById(benId)?.orderIdFor(orderType.wireValue)
+                WorkerUtils.triggerDiagnosticOrderPushWorkers(
+                    context, benId, listOf(orderType.wireValue), Reorder(replacingOrderId)
+                )
+                _orderActionState.value = OrderActionResult.Success(R.string.order_action_new_order_queued, orderType)
                 val pushes = WorkerUtils.diagnosticOrderPushBenIds(context)
                 val queued = withTimeoutOrNull(PUSH_VISIBLE_TIMEOUT_MS) { pushes.first { pushing -> benId in pushing } }
                 // Held until the push ends, so the card never sees a gap between this marker and
@@ -411,6 +416,10 @@ class AllBenViewModel @Inject constructor(
         }
     }
 }
+
+/** A skipped retry (another push made the order first) sent no decline. */
+internal fun declineResent(declineReason: String?, responseData: String?): Boolean =
+    declineReason != null && responseData != LIVE_ORDER_KEPT
 
 /**
  * Toast after a Retry Referral call the server accepted: the order it returned may itself be FAILED

@@ -14,6 +14,7 @@ import org.piramalswasthya.stoptb.model.TBConfirmedTreatmentCache
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
+import org.piramalswasthya.stoptb.repositories.tb.Reorder
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -188,9 +189,10 @@ class TBRepo @Inject constructor(
         benId: Long,
         testType: String,
         reasonForRefusal: String? = null,
-        onlyIfNoLiveOrder: Boolean = false
+        onlyIfNoLiveOrder: Boolean = false,
+        reorder: Reorder? = null
     ): NetworkResponse<String> =
-        diagnosticOrderRepo.createOrder(benId, testType, reasonForRefusal, onlyIfNoLiveOrder)
+        diagnosticOrderRepo.createOrder(benId, testType, reasonForRefusal, onlyIfNoLiveOrder, reorder)
 
     suspend fun fetchOrderResult(
         benId: Long,

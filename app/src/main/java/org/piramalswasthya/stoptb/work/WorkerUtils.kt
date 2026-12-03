@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.piramalswasthya.stoptb.helpers.SyncDiagnostics
 import org.piramalswasthya.stoptb.helpers.SyncHttpOrigins
+import org.piramalswasthya.stoptb.repositories.tb.Reorder
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
 
@@ -520,7 +521,7 @@ object WorkerUtils {
             }
             .distinctUntilChanged()
 
-    private fun buildOrderPushRequest(benId: Long, testType: String) =
+    private fun buildOrderPushRequest(benId: Long, testType: String, reorder: Reorder?) =
         OneTimeWorkRequestBuilder<DiagnosticOrderPushWorker>()
             .addTag(DIAGNOSTIC_ORDER_PUSH_TAG)
             .addTag("$DIAGNOSTIC_ORDER_PUSH_BEN_TAG_PREFIX$benId")
@@ -528,6 +529,8 @@ object WorkerUtils {
                 Data.Builder()
                     .putLong(DiagnosticOrderPushWorker.KEY_BEN_ID, benId)
                     .putString(DiagnosticOrderPushWorker.KEY_TEST_TYPE, testType)
+                    .putBoolean(DiagnosticOrderPushWorker.KEY_REORDER, reorder != null)
+                    .putString(DiagnosticOrderPushWorker.KEY_REPLACING_ORDER_ID, reorder?.replacingOrderId)
                     .build()
             ).build()
 
@@ -543,9 +546,14 @@ object WorkerUtils {
      * starts fresh otherwise), so every push for a beneficiary is fully serialized and, when more
      * than one testType is passed, runs in the given order (e.g. X-ray before TrueNat).
      */
-    fun triggerDiagnosticOrderPushWorkers(context: Context, benId: Long, testTypes: List<String>) {
+    fun triggerDiagnosticOrderPushWorkers(
+        context: Context,
+        benId: Long,
+        testTypes: List<String>,
+        reorder: Reorder? = null
+    ) {
         if (testTypes.isEmpty()) return
-        val requests = testTypes.map { testType -> buildOrderPushRequest(benId, testType) }
+        val requests = testTypes.map { testType -> buildOrderPushRequest(benId, testType, reorder) }
         val workManager = WorkManager.getInstance(context)
         var continuation = workManager.beginUniqueWork(
             diagnosticOrderPushWorkName(benId), ExistingWorkPolicy.APPEND_OR_REPLACE, requests.first()

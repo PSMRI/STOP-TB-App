@@ -860,6 +860,8 @@ class TbPullRepo @Inject constructor(
                                 existing?.serverUpdatedDate, serverUpdatedDate)
                             continue
                         }
+                        val pulledXrayOrderId = item.optStringOrNull("xrayOrderId") ?: existing?.xrayOrderId
+                        val pulledTrueNatOrderId = item.optStringOrNull("trueNatOrderId") ?: existing?.trueNatOrderId
                         val cache = (existing ?: TBDiagnosticsCache(benId = benId)).copy(
                             visitDate = visitDate,
                             nikshayId = item.optStringOrNull("nikshayId") ?: existing?.nikshayId,
@@ -869,9 +871,12 @@ class TbPullRepo @Inject constructor(
                             naatResult = item.optStringOrNull("truenatResult") ?: existing?.naatResult,
                             recommendedForLiquidCultureTest = item.optNullableBoolean("recommendedForLiquidCulture") ?: existing?.recommendedForLiquidCultureTest,
                             liquidCultureResult = item.optStringOrNull("liquidCultureResult") ?: existing?.liquidCultureResult,
-                            xrayOrderId = item.optStringOrNull("xrayOrderId") ?: existing?.xrayOrderId,
+                            xrayOrderId = pulledXrayOrderId,
+                            // The row id belongs to the old order once the order id changes.
+                            xrayOrderServerId = existing?.xrayOrderServerId?.takeIf { pulledXrayOrderId == existing.xrayOrderId },
                             xrayOrderStatus = item.optStringOrNull("xrayOrderStatus") ?: existing?.xrayOrderStatus,
-                            trueNatOrderId = item.optStringOrNull("trueNatOrderId") ?: existing?.trueNatOrderId,
+                            trueNatOrderId = pulledTrueNatOrderId,
+                            trueNatOrderServerId = existing?.trueNatOrderServerId?.takeIf { pulledTrueNatOrderId == existing.trueNatOrderId },
                             trueNatOrderStatus = item.optStringOrNull("trueNatOrderStatus") ?: existing?.trueNatOrderStatus,
                             trueNatRifResult = item.optStringOrNull("trueNatRifResult") ?: existing?.trueNatRifResult,
                             rifOrderId = item.optStringOrNull("rifOrderId") ?: existing?.rifOrderId,

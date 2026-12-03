@@ -52,4 +52,11 @@ class RetryOutcomeTest {
             OrderActionResult.Success(R.string.order_action_decline_sent, DiagnosticOrderType.SPUTUM_TRUENAT)
         )
     }
+
+    @Test
+    fun skippedRetryIsNotReportedAsADeclineSent() {
+        assertThat(declineResent("Other: Travelling", org.piramalswasthya.stoptb.repositories.tb.LIVE_ORDER_KEPT)).isFalse()
+        assertThat(declineResent("Other: Travelling", "ext-1")).isTrue()
+        assertThat(declineResent(null, "ext-1")).isFalse()
+    }
 }
