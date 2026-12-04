@@ -359,12 +359,17 @@ internal class DashboardListAdapter(
         ) {
             val open = openDemoRows.getOrPut(item.id) { mutableSetOf() }
             val counts = item.classCounts
-            bindDemoRowState(details.rowMale, item.data.male, item.classifications, 0, open, counts?.get(TptGroup.MALE))
-            bindDemoRowState(details.rowFemale, item.data.female, item.classifications, 1, open, counts?.get(TptGroup.FEMALE))
+            fun classes(group: Int) = if (item.id == ID_MTB) {
+                DashboardClassifications.mtb.mapIndexed { index, def ->
+                    def.copy(actualCount = item.data.mtbClassCounts[group]?.getOrNull(index) ?: 0)
+                }
+            } else item.classifications
+            bindDemoRowState(details.rowMale, item.data.male, classes(0), 0, open, counts?.get(TptGroup.MALE))
+            bindDemoRowState(details.rowFemale, item.data.female, classes(1), 1, open, counts?.get(TptGroup.FEMALE))
             bindDemoRowState(details.rowPregnant, item.data.pregnant, null, 2, open)
-            bindDemoRowState(details.rowChildren, item.data.children, item.classifications, 3, open, counts?.get(TptGroup.CHILDREN))
-            bindDemoRowState(details.rowSenior, item.data.seniorCitizen, item.classifications, 4, open, counts?.get(TptGroup.SENIOR))
-            bindDemoRowState(details.rowTransgender, item.data.others, item.classifications, 5, open, counts?.get(TptGroup.TRANSGENDER))
+            bindDemoRowState(details.rowChildren, item.data.children, classes(3), 3, open, counts?.get(TptGroup.CHILDREN))
+            bindDemoRowState(details.rowSenior, item.data.seniorCitizen, classes(4), 4, open, counts?.get(TptGroup.SENIOR))
+            bindDemoRowState(details.rowTransgender, item.data.others, classes(5), 5, open, counts?.get(TptGroup.TRANSGENDER))
         }
 
         private fun bindDemoRowState(
