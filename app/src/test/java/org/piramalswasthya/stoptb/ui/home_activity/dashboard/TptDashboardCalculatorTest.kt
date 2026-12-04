@@ -100,7 +100,8 @@ class TptDashboardCalculatorTest {
             assertEquals(4, female)
             assertEquals(1, children)
             assertEquals(1, seniorCitizen)
-            assertEquals(1, others) // TRANSGENDER only, not PREFER_NOT_TO_SAY
+            assertEquals(2, others) // TRANSGENDER and PREFER_NOT_TO_SAY
+            assertEquals(total, male + female + others)
             assertEquals(0, pregnant)
         }
         // eligible, initiated, ongoing, completed, discontinued, not eligible
@@ -108,7 +109,25 @@ class TptDashboardCalculatorTest {
         assertEquals(listOf(3, 3, 1, 0, 1, 1), counts.byGroup[TptGroup.FEMALE])
         assertEquals(listOf(1, 1, 0, 1, 0, 0), counts.byGroup[TptGroup.CHILDREN])
         assertEquals(listOf(1, 1, 0, 0, 1, 0), counts.byGroup[TptGroup.SENIOR])
-        assertEquals(listOf(1, 1, 0, 0, 1, 0), counts.byGroup[TptGroup.TRANSGENDER])
+        assertEquals(listOf(2, 2, 1, 0, 1, 0), counts.byGroup[TptGroup.TRANSGENDER])
+    }
+
+    @Test
+    fun `unknown gender counts in the transgender row`() {
+        val counts = TptDashboardCalculator.compute(Ben(1, "", 30).cfu("RECOMMEND_FOR_TPT").rows, 0, 0, now)
+        assertEquals(1, counts.breakdown.others)
+        assertEquals(listOf(1, 0, 0, 0, 0, 0), counts.byGroup[TptGroup.TRANSGENDER])
+    }
+
+    @Test
+    fun `status and period date use the same latest contact follow up`() {
+        // Synced row: higher responseId but older createdAt than the local row.
+        val local = TptDashboardRow(1, "MALE", dobForAge(30), KIND_CFU, "RECOMMEND_FOR_TPT", "03-12-2026", createdAt = 200, responseId = 1)
+        val synced = TptDashboardRow(1, "MALE", dobForAge(30), KIND_CFU, "TPT_NOT_RECOMMENDED", "15-11-2026", createdAt = 100, responseId = 2)
+        val dayStart = TptDashboardCalculator.parseDate("03-12-2026")!!
+        val counts = TptDashboardCalculator.compute(listOf(local, synced), dayStart, dayStart + 24L * 60 * 60 * 1000 - 1, now)
+        assertEquals(1, counts.breakdown.total)
+        assertEquals(listOf(1, 0, 0, 0, 0, 0), counts.byGroup[TptGroup.MALE])
     }
 
     @Test

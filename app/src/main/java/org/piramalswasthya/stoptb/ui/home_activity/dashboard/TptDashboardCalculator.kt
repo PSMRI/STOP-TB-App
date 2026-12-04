@@ -49,9 +49,7 @@ object TptDashboardCalculator {
 
     /** Statuses of one beneficiary, or empty when not assessed for TPT. */
     fun statusesOf(rows: List<TptDashboardRow>): Set<TptStatus> {
-        val screening = rows.filter { it.kind == KIND_CFU }
-            .maxWithOrNull(compareBy<TptDashboardRow> { it.createdAt }.thenBy { it.responseId })
-            ?.let { ClinicalScreeningStatus.fromValue(it.value) }
+        val screening = latestCfu(rows)?.let { ClinicalScreeningStatus.fromValue(it.value) }
         val visits = rows.filter { it.kind == KIND_VISIT }
         val initiated = visits.isNotEmpty() || rows.any { it.kind == KIND_START }
 
@@ -77,11 +75,16 @@ object TptDashboardCalculator {
 
     /** Date that places a beneficiary in a dashboard period: Contact Follow Up date, else TPT start date. */
     fun assessedOn(rows: List<TptDashboardRow>): Long? {
-        val latestCfu = rows.filter { it.kind == KIND_CFU }.maxByOrNull { it.responseId }
+        val latestCfu = latestCfu(rows)
         val start = rows.filter { it.kind == KIND_START }.maxByOrNull { it.responseId }
         return parseDate(latestCfu?.dateText) ?: parseDate(start?.dateText)
             ?: latestCfu?.createdAt ?: start?.createdAt
     }
+
+    /** Latest Contact Follow Up; used for both the status and the period date so they agree. */
+    private fun latestCfu(rows: List<TptDashboardRow>): TptDashboardRow? =
+        rows.filter { it.kind == KIND_CFU }
+            .maxWithOrNull(compareBy<TptDashboardRow> { it.createdAt }.thenBy { it.responseId })
 
     fun compute(rows: List<TptDashboardRow>, startTime: Long, endTime: Long, nowMillis: Long): TptDashboardCounts {
         val periodActive = startTime != 0L && endTime != 0L
@@ -102,7 +105,8 @@ object TptDashboardCalculator {
             val groups = buildList {
                 if (gender == "MALE") add(TptGroup.MALE)
                 if (gender == "FEMALE") add(TptGroup.FEMALE)
-                if (gender == "TRANSGENDER") add(TptGroup.TRANSGENDER)
+                // Transgender row = everyone not male/female (incl. prefer not to say), as on the other tiles.
+                if (gender != "MALE" && gender != "FEMALE") add(TptGroup.TRANSGENDER)
                 if (age < 15) add(TptGroup.CHILDREN)
                 if (age >= 60) add(TptGroup.SENIOR)
             }

@@ -5,10 +5,12 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.TBDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
@@ -338,9 +340,11 @@ class DashboardViewModel @Inject constructor(
             sectionStep(filterKey, "nikshay", _nikshayCount) { tbDao.getDashboardNikshayBreakdown(assignedVillageIds, villageName, startTime, endTime).first() },
             sectionStep(filterKey, "abha", _abhaCount) { benDao.getDashboardAbhaBreakdown(assignedVillageIds, startTime, endTime).first() },
             tptStep(filterKey) {
-                TptDashboardCalculator.compute(
-                    tbDao.getDashboardTptRows(assignedVillageIds, villageName), startTime, endTime, System.currentTimeMillis()
-                )
+                val rows = tbDao.getDashboardTptRows(assignedVillageIds, villageName)
+                // Counting can take a while for a large village; keep it off the main thread.
+                withContext(Dispatchers.Default) {
+                    TptDashboardCalculator.compute(rows, startTime, endTime, System.currentTimeMillis())
+                }
             },
         )
 
