@@ -346,6 +346,11 @@
             app:argType="string"
             app:nullable="true"
             android:defaultValue="@null" />
+        <!-- CXR Assessment card only: the request whose card is removed once a result is saved. -->
+        <argument
+            android:name="cxrRetestRequestId"
+            android:defaultValue="-1L"
+            app:argType="long" />
     </fragment>
 
     <fragment

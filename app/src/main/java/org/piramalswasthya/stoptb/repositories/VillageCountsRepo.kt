@@ -80,6 +80,6 @@ class VillageCountsRepo @Inject constructor(
         const val MAX_FIELDS = 8
         val BEN_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_SCREENING")
         val TB_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_BEN_SUMMARY", "TB_SUSPECTED", "TB_DIAGNOSTICS")
-        val REFERRAL_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_BEN_SUMMARY")
+        val REFERRAL_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_BEN_SUMMARY", "CLINICAL_ASSESSMENT_BEN")
     }
 }

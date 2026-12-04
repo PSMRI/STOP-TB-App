@@ -338,6 +338,9 @@
     <string name="referral_hwc">Health and Wellness Centre</string>
     <string name="referral_liquid_culture">Liquid Culture</string>
     <string name="referral_clinical_assessment">Clinical Assessment &amp; Diagnosis</string>
+    <string name="referral_cxr_assessment">CXR Assessment</string>
+    <string name="cxr_recommended_xray">Recommended for X-ray</string>
+    <string name="cxr_recommended_truenat">Recommended for True-NAAT</string>
     <string name="dashboard_tb_screening_subtitle">Track outreach and screening volume</string>
     <string name="dashboard_tb_suspected_subtitle">Follow up high-risk suspected cases</string>
     <string name="dashboard_tb_confirmed_subtitle">Monitor confirmed patients and support</string>

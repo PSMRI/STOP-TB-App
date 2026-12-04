@@ -68,19 +68,12 @@ interface BenSearchQueries {
     @Query(BenListSql.LIQUID_CULTURE_MATCHES_PAGE)
     suspend fun liquidCultureReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
-    @Query(BenListSql.CLINICAL_ASSESSMENT_MATCHES_PAGE)
-    suspend fun clinicalAssessmentMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
-
     @Query(BenListSql.SEARCH_MATCH_COUNT)
     suspend fun countSearchMatches(ftsQuery: String, cap: Int): Int
 
     /** Source 9: TPT (household contacts of a confirmed case). */
     @Query(BenListSql.FROM_VILLAGES + BenListSql.TPT + BenListSql.FILTERS + BenListSql.DEFAULT_ORDER + BenListSql.PAGE)
     suspend fun tptPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
-
-    /** Source 10: Clinical Assessment & Diagnosis referral. */
-    @Query(BenListSql.CLINICAL_ASSESSMENT_PAGE)
-    suspend fun clinicalAssessmentPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
     /** Source 11: Vulnerable Population. */
     @Query(BenListSql.FROM_VILLAGES + BenListSql.VULNERABLE + BenListSql.FILTERS + BenListSql.DEFAULT_ORDER + BenListSql.PAGE)

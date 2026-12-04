@@ -8,11 +8,15 @@ import org.json.JSONObject
 import com.google.gson.Gson
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
+import org.piramalswasthya.stoptb.model.ClinicalAssessment
+import org.piramalswasthya.stoptb.model.CxrRetest
 import org.piramalswasthya.stoptb.model.dynamicEntity.ServerCounsellingResponseDto
 import org.piramalswasthya.stoptb.network.AmritApiService
 import org.piramalswasthya.stoptb.network.SyncChangesRequest
 import org.piramalswasthya.stoptb.repositories.contactTracing.IContactTracingRepository
 import org.piramalswasthya.stoptb.repositories.dynamicRepo.ICounsellingRepository
+import org.piramalswasthya.stoptb.repositories.tb.ClinicalAssessmentRepo
+import org.piramalswasthya.stoptb.repositories.tb.CxrRetestRepo
 import org.piramalswasthya.stoptb.ui.counselling_activity.FormType
 import timber.log.Timber
 import java.io.IOException
@@ -84,6 +88,8 @@ class ChangesFeedRepo @Inject constructor(
     private val counsellingRepository: ICounsellingRepository,
     private val contactTracingRepository: IContactTracingRepository,
     private val db: InAppDb,
+    private val cxrRetestRepo: CxrRetestRepo,
+    private val clinicalAssessmentRepo: ClinicalAssessmentRepo,
 ) {
 
     enum class Outcome {
@@ -100,9 +106,13 @@ class ChangesFeedRepo @Inject constructor(
         private const val MAX_PAGES_PER_RUN = 500
 
         // Applied in this order within a page, so a beneficiary is saved before its TB records.
+        // CxrRetest.FEED_TYPE (CXR Assessment) and ClinicalAssessment.FEED_TYPE are saved apart
+        // from the rest (CxrRetestRepo, ClinicalAssessmentRepo), since their deletes are applied;
+        // their lists join beneficiaries when read, so order doesn't matter.
         val APPLIED_TYPES = listOf(
             "beneficiary", "tbScreening", "generalExamination", "generalOpd", "generalOpdLegacy",
-            "diagnostics", "tbSuspected", "tbConfirmed", "formResponse", "diagnosticOrder"
+            "diagnostics", "tbSuspected", "tbConfirmed", "formResponse", "diagnosticOrder", CxrRetest.FEED_TYPE,
+            ClinicalAssessment.FEED_TYPE
         )
     }
 
@@ -204,9 +214,21 @@ class ChangesFeedRepo @Inject constructor(
     private suspend fun applyPage(items: JSONArray) {
         val upserts = linkedMapOf<String, JSONArray>()
         var deletes = 0
+        // CXR Assessment requests are removed on delete (the request was resolved), so its
+        // items keep their op and order instead of going through the upsert-only path below.
+        val cxrItems = mutableListOf<CxrRetestRepo.FeedItem>()
+        val clinicalAssessmentItems = mutableListOf<CxrRetestRepo.FeedItem>()
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             val type = item.optString("type")
+            if (type == CxrRetest.FEED_TYPE || type == ClinicalAssessment.FEED_TYPE) {
+                val feedItem = CxrRetestRepo.FeedItem(
+                    deleted = item.optString("op") == "delete",
+                    dataJson = item.optJSONObject("data")?.toString()
+                )
+                if (type == CxrRetest.FEED_TYPE) cxrItems += feedItem else clinicalAssessmentItems += feedItem
+                continue
+            }
             if (item.optString("op") == "delete") {
                 // Removing records on the tablet is not decided yet; the next full download after
                 // re-login leaves them out.
@@ -237,6 +259,26 @@ class ChangesFeedRepo @Inject constructor(
             } catch (e: Exception) {
                 // Don't move the token past records that weren't saved.
                 throw IllegalStateException("Changes feed: could not save $type records", e)
+            }
+        }
+
+        if (cxrItems.isNotEmpty()) {
+            try {
+                cxrRetestRepo.applyFeed(cxrItems)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalStateException("Changes feed: could not save ${CxrRetest.FEED_TYPE} records", e)
+            }
+        }
+
+        if (clinicalAssessmentItems.isNotEmpty()) {
+            try {
+                clinicalAssessmentRepo.applyFeed(clinicalAssessmentItems)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalStateException("Changes feed: could not save ${ClinicalAssessment.FEED_TYPE} records", e)
             }
         }
     }

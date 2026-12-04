@@ -52,11 +52,13 @@ import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.piramalswasthya.stoptb.adapters.BenListAdapter
 import org.piramalswasthya.stoptb.helpers.NetworkResponse
 import org.piramalswasthya.stoptb.model.BenRegCache
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.work.WorkerUtils
 import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
+import org.piramalswasthya.stoptb.model.CxrRetest
 import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.model.OrderStatus
@@ -155,13 +157,21 @@ class AllBenViewModel @Inject constructor(
         if (query.text.isEmpty()) 0L else 300L
     }.flatMapLatest { query ->
         _searchGeneration.update { it + 1 }
-        Pager(
-            // maxSize bounds memory and keeps the loaded-row id list (badge queries) small.
-            config = PagingConfig(pageSize = 30, prefetchDistance = 10, maxSize = 300, enablePlaceholders = false)
-        ) {
-            recordsRepo.searchBenPagedSource(query.text, query.kind, sourceFromArgs, query.expanded, query.vulnerabilityCode)
-        }.flow.map { pagingData ->
-            pagingData.map { it.asBasicDomainModel() }
+        // maxSize bounds memory and keeps the loaded-row id list (badge queries) small.
+        val config = PagingConfig(pageSize = 30, prefetchDistance = 10, maxSize = 300, enablePlaceholders = false)
+        if (sourceFromArgs == BenListAdapter.CXR_ASSESSMENT_SOURCE) {
+            // One row per request (each card needs its own test / order type).
+            Pager(config) {
+                recordsRepo.cxrRetestPagedSource(query.text, query.kind, query.expanded)
+            }.flow.map { pagingData ->
+                pagingData.map { it.asBasicDomainModel() }
+            }
+        } else {
+            Pager(config) {
+                recordsRepo.searchBenPagedSource(query.text, query.kind, sourceFromArgs, query.expanded, query.vulnerabilityCode)
+            }.flow.map { pagingData ->
+                pagingData.map { it.asBasicDomainModel() }
+            }
         }
     }.cachedIn(viewModelScope)
 
@@ -337,6 +347,10 @@ class AllBenViewModel @Inject constructor(
     private val _retryingBenIds = MutableStateFlow<List<Long>>(emptyList())
     val retryingBenIds: StateFlow<List<Long>> = _retryingBenIds.asStateFlow()
 
+    /** CXR Assessment "Create New Order" taps in flight, per card ([CxrRetest.newOrderKey]). */
+    private val _creatingOrderKeys = MutableStateFlow<Set<String>>(emptySet())
+    val creatingOrderKeys: StateFlow<Set<String>> = _creatingOrderKeys.asStateFlow()
+
     fun retryTest(benId: Long, orderType: DiagnosticOrderType, context: Context) {
         if (_retryingBenIds.value.contains(benId)) return
         _retryingBenIds.value += benId
@@ -396,6 +410,10 @@ class AllBenViewModel @Inject constructor(
     // direct createOrder() call, so two quick taps can't create a duplicate order. The spinner is
     // held here only until the queued work shows up in the screen's pushing set.
     fun createNewOrder(benId: Long, orderType: DiagnosticOrderType, context: Context) {
+        if (sourceFromArgs == CxrRetest.CXR_LIST_SOURCE) {
+            createCxrNewOrder(benId, orderType, context)
+            return
+        }
         if (_retryingBenIds.value.contains(benId)) return
         _retryingBenIds.value += benId
         viewModelScope.launch {
@@ -420,6 +438,38 @@ class AllBenViewModel @Inject constructor(
                 if (queued != null) pushes.first { pushing -> benId !in pushing }
             } finally {
                 _retryingBenIds.value -= benId
+            }
+        }
+    }
+
+    // CXR Assessment: the same push as createNewOrder, but busy per card (benId + order type) so a
+    // beneficiary's X-ray and NAAT cards spin and accept taps on their own. The card offers Create
+    // New Order while no new order is under way (none yet, or the earlier one COMPLETED / CLOSED),
+    // so canReorder's CLOSED-only rule doesn't apply; Reorder still drops a second tap's push.
+    private fun createCxrNewOrder(benId: Long, orderType: DiagnosticOrderType, context: Context) {
+        val key = CxrRetest.newOrderKey(benId, orderType)
+        if (key in _creatingOrderKeys.value) return
+        _creatingOrderKeys.update { it + key }
+        viewModelScope.launch {
+            try {
+                val stored = tbRepo.getTBDiagnosticsById(benId)
+                val inProgress = CxrRetest.orderCardSource(
+                    orderType, stored?.xrayOrderStatus, stored?.trueNatOrderStatus
+                ) != CxrRetest.CXR_LIST_SOURCE
+                if (inProgress) {
+                    _orderActionState.value = OrderActionResult.Success(R.string.order_action_already_created, orderType)
+                    return@launch
+                }
+                val replacingOrderId = stored?.orderIdFor(orderType.wireValue)
+                WorkerUtils.triggerDiagnosticOrderPushWorkers(
+                    context, benId, listOf(orderType.wireValue), Reorder(replacingOrderId)
+                )
+                _orderActionState.value = OrderActionResult.Success(R.string.order_action_new_order_queued, orderType)
+                val pushes = WorkerUtils.diagnosticOrderPushBenIds(context)
+                val queued = withTimeoutOrNull(PUSH_VISIBLE_TIMEOUT_MS) { pushes.first { pushing -> benId in pushing } }
+                if (queued != null) pushes.first { pushing -> benId !in pushing }
+            } finally {
+                _creatingOrderKeys.update { it - key }
             }
         }
     }
