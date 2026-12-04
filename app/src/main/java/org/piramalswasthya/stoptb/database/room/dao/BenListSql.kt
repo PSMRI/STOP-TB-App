@@ -112,15 +112,6 @@ object BenListSql {
     const val LIQUID_CULTURE_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_lc" + FROM_SUMMARY_TAIL + " AND s.lc = 1" +
         FILTERS + BY_REGISTRATION + PAGE
 
-    /** Same rule as ClinicalAssessmentSql.MATCHING_BEN_IDS. */
-    private const val CLINICAL_ASSESSMENT_WHERE =
-        " AND s.caCand = 1 AND (s.caFixed = 1 OR (s.caD0 = 1 AND (s.caSym = 1 OR reproductiveStatusId = 1)" +
-        " AND (reproductiveStatusId = 1 OR CAST((strftime('%s','now') - dob/1000)/60/60/24/365 AS INTEGER) < 14" +
-        " OR s.caElig = 1)))"
-
-    const val CLINICAL_ASSESSMENT_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_ca" + FROM_SUMMARY_TAIL +
-        CLINICAL_ASSESSMENT_WHERE + FILTERS + BY_REGISTRATION + PAGE
-
     private const val XRAY_WHERE = " AND s.xrayList = 1 AND s.pregVitals = 0 AND reproductiveStatusId != 1"
     private const val XRAY_ORDER = " ORDER BY s.xrayTier ASC, s.xrayKey DESC, s.beneficiaryId DESC"
     private const val TRUENAT_WHERE =
@@ -136,7 +127,6 @@ object BenListSql {
     const val LIQUID_CULTURE_MATCHES_PAGE = FROM_MATCHES + " AND s.lc = 1" + FILTERS + BY_REGISTRATION + PAGE
     const val XRAY_MATCHES_PAGE = FROM_MATCHES + XRAY_WHERE + FILTERS + XRAY_ORDER + PAGE
     const val TRUENAT_MATCHES_PAGE = FROM_MATCHES + TRUENAT_WHERE + FILTERS + TRUENAT_ORDER + PAGE
-    const val CLINICAL_ASSESSMENT_MATCHES_PAGE = FROM_MATCHES + CLINICAL_ASSESSMENT_WHERE + FILTERS + BY_REGISTRATION + PAGE
 
     /** How many beneficiaries the search index matches, counting no further than :cap. */
     const val SEARCH_MATCH_COUNT =

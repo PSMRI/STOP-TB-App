@@ -555,7 +555,11 @@ data class BenBasicDomain(
     val placeOfCurrentLiving: Int? = null,
     val otherPlaceOfCurrentLiving: String? = null,
     val institutionName: String? = null,
-    val villageName: String? = null
+    val villageName: String? = null,
+    // CXR Assessment list only (CxrRetestListRow); null on every other list.
+    val retestRequestId: Long? = null,
+    val retestTestType: String? = null,
+    val retestOrderType: String? = null
 
 ) : Parcelable{
     val dobString: String

@@ -62,7 +62,7 @@ import javax.inject.Inject
 class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
     private companion object {
-        val READ_ONLY_REFERRAL_SOURCES = setOf(5, 6, 7, 8, 10)
+        val READ_ONLY_REFERRAL_SOURCES = setOf(5, 6, 7, 8, 10, BenListAdapter.CXR_ASSESSMENT_SOURCE)
     }
 
     private data class SearchUiState(
@@ -203,7 +203,9 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val isReadOnlyReferralList = args.source in READ_ONLY_REFERRAL_SOURCES
-        val showResultButton = args.source == 6 || args.source == 7 || args.source == 8
+        // CXR Assessment reuses the order button for "Create New Order" (BenListAdapter).
+        val showResultButton = args.source == 6 || args.source == 7 || args.source == 8 ||
+            args.source == BenListAdapter.CXR_ASSESSMENT_SOURCE
         val privilege = roleManager.privilegesUnion()
         Timber.d("RoleManager: showAbhaButton=${privilege.showAbhaButton}, showCallButton=${privilege.showCallButton}")
         val showAbhaButton = privilege.showAbhaButton && !isReadOnlyReferralList && !args.showContactTracingForms
@@ -318,7 +320,11 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 },
                 clickedOrderAction = { item, action, orderType ->
                     if (!showResultButton) return@BenClickListener
-                    orderActions.onOrderAction(item.benId, action, orderType)
+                    orderActions.onOrderAction(
+                        item.benId, action, orderType,
+                        // Set on the CXR Assessment list only: its card goes once the result is saved.
+                        cxrRetestRequestId = item.retestRequestId ?: -1L
+                    )
                 },
                 clickedGeneralOpd = { item, benId, hhId, viewOnly ->
                     if (isReadOnlyReferralList) return@BenClickListener
@@ -935,6 +941,12 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     ) { retrying, pushing -> pushing + retrying }
                         .collectLatest { benIds -> benAdapter.submitRetryingBenIds(benIds.toList()) }
                 }
+
+                if (args.source == BenListAdapter.CXR_ASSESSMENT_SOURCE) launch {
+                    viewModel.creatingOrderKeys.collectLatest { keys ->
+                        benAdapter.submitCreatingOrderKeys(keys)
+                    }
+                }
             }
         }
     }
@@ -959,13 +971,15 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 getString(R.string.referral_clinical_assessment)
             } else if (args.source == BenListAdapter.VULNERABLE_POPULATION_SOURCE) {
                 getString(R.string.icon_title_vulnerable_population)
+            } else if (args.source == BenListAdapter.CXR_ASSESSMENT_SOURCE) {
+                getString(R.string.referral_cxr_assessment)
             } else {
                 getString(R.string.icon_title_ben)
             }
 
             val icon = if (args.source == 5) {
                 R.drawable.ic_health_rural_post
-            } else if (args.source == 6) {
+            } else if (args.source == 6 || args.source == BenListAdapter.CXR_ASSESSMENT_SOURCE) {
                 R.drawable.ic_health_xray
             } else if (args.source == 7) {
                 R.drawable.ic_truenat_device

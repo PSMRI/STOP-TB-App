@@ -700,6 +700,9 @@
     <string name="referral_hwc">हेल्थ एंड वेलनेस सेंटर</string>
     <string name="referral_liquid_culture">लिक्विड कल्चर</string>
     <string name="referral_clinical_assessment">नैदानिक मूल्यांकन और निदान</string>
+    <string name="referral_cxr_assessment">सीएक्सआर मूल्यांकन</string>
+    <string name="cxr_recommended_xray">एक्स-रे के लिए अनुशंसित</string>
+    <string name="cxr_recommended_truenat">ट्रू-NAAT के लिए अनुशंसित</string>
     <string name="tb_liquid_culture_conducted">क्या लिक्विड कल्चर किया गया?</string>
     <string name="tb_liquid_culture_result">लिक्विड कल्चर का परिणाम</string>
     <string name="result">परिणाम</string>

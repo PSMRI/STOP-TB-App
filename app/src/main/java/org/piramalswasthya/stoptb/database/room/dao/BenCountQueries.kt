@@ -357,7 +357,7 @@ interface BenCountQueries {
     /**
      * The five Referrals cards in one pass: Digital Chest X-ray ([getDigitalChestXRayBenCount]),
      * TrueNat ([getTrueNatBenCount]), HWC, Liquid Culture and Clinical Assessment
-     * (see ReferralListSql / ClinicalAssessmentSql).
+     * (see ReferralListSql; Clinical Assessment is the server's list in CLINICAL_ASSESSMENT_BEN).
      */
     @Query("""
         SELECT
@@ -368,10 +368,7 @@ interface BenCountQueries {
                        SELECT b2.beneficiaryId FROM BENEFICIARY b2 WHERE b2.temperature IS NOT NULL AND b2.temperature >= 100.0
                   ) THEN 1 END) AS hwc,
             COUNT(CASE WHEN s.lc = 1 THEN 1 END) AS liquidCulture,
-            COUNT(CASE WHEN s.caFixed = 1 OR (s.caD0 = 1 AND (s.caSym = 1 OR b.reproductiveStatusId = 1)
-                       AND (b.reproductiveStatusId = 1
-                            OR CAST((strftime('%s','now') - b.dob/1000)/60/60/24/365 AS INTEGER) < 14
-                            OR s.caElig = 1)) THEN 1 END) AS clinical
+            COUNT(CASE WHEN b.benId IN (SELECT caBenId FROM CLINICAL_ASSESSMENT_BEN) THEN 1 END) AS clinical
         FROM BEN_BASIC_CACHE b LEFT JOIN TB_BEN_SUMMARY s ON s.beneficiaryId = b.benId
         WHERE b.villageId = :villageId AND b.isDeactivate = 0 AND b.isDeath = 0
     """)

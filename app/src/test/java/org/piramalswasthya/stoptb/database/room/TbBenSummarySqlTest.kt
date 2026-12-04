@@ -34,7 +34,7 @@ class TbBenSummarySqlTest {
     @Test
     fun summaryColumnsMatchTheEntity() {
         val entityColumns = TbBenSummary::class.java.declaredFields.map { it.name }.filter { it != "beneficiaryId" }.toSet()
-        assertEquals(entityColumns, TbBenSummarySql.COLUMNS.keys + TbBenSummarySql.DERIVED.keys)
+        assertEquals(entityColumns, TbBenSummarySql.COLUMNS.keys)
         assertEquals(columnsOf(TbBenSummarySql.TABLE), entityColumns + "beneficiaryId")
     }
 

@@ -29,6 +29,7 @@ import org.piramalswasthya.stoptb.helpers.getDateFromLong
 import org.piramalswasthya.stoptb.helpers.getPatientTypeByAge
 import org.piramalswasthya.stoptb.model.AppRole
 import org.piramalswasthya.stoptb.model.BenBasicDomain
+import org.piramalswasthya.stoptb.model.CxrRetest
 import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 import org.piramalswasthya.stoptb.model.ExamineDenominatorRule
 import org.piramalswasthya.stoptb.model.Gender
@@ -65,6 +66,9 @@ class BenListAdapter(
         /** AllBenFragment `source` for the Vulnerable Population / TPT-Eligible Groups list (STOP-771). */
         const val VULNERABLE_POPULATION_SOURCE = 11
 
+        /** AllBenFragment `source` for the CXR Assessment list (re-review / re-test requests, STOP-891). */
+        const val CXR_ASSESSMENT_SOURCE = CxrRetest.CXR_LIST_SOURCE
+
         /** Filter value for Tribal-NPVTG / Tribal-PVTG; matches the 'TRIBAL' literal in BenDao's source 11 clause. */
         const val VULNERABILITY_TRIBAL_CODE = "TRIBAL"
 
@@ -94,9 +98,11 @@ class BenListAdapter(
     }
 
     object BenDiffUtilCallBack : DiffUtil.ItemCallback<BenBasicDomain>() {
+        // retestRequestId is null outside the CXR Assessment list, where one beneficiary can
+        // have two cards (an X-ray and a NAAT request).
         override fun areItemsTheSame(
             oldItem: BenBasicDomain, newItem: BenBasicDomain
-        ) = oldItem.benId == newItem.benId
+        ) = oldItem.benId == newItem.benId && oldItem.retestRequestId == newItem.retestRequestId
 
         override fun areContentsTheSame(
             oldItem: BenBasicDomain, newItem: BenBasicDomain
@@ -155,22 +161,39 @@ class BenListAdapter(
             pref: PreferenceDao?,
             roleManager: RoleManager?,
             retryingBenIds: Collection<Long>,
-            clickListener: BenClickListener?
+            clickListener: BenClickListener?,
+            creatingOrderKeys: Collection<String> = emptyList()
         ) {
-            val orderType = when (source) {
+            // CXR Assessment (STOP-891): once this card's new order is under way, the card is drawn
+            // as the Digital Chest X-ray (6) / TrueNat (7) list draws it, so it gets the same Enter
+            // Result / Not Conducted / Retry Referral flow. Until then it offers Create New Order.
+            val isCxr = source == CXR_ASSESSMENT_SOURCE
+            val cxrOrderType = if (isCxr) CxrRetest.orderTypeFor(item.retestOrderType, item.retestTestType) else null
+            val orderSource = if (isCxr) {
+                CxrRetest.orderCardSource(cxrOrderType, tbDiag?.xrayOrderStatus, tbDiag?.trueNatOrderStatus)
+            } else source
+            val orderType = when (orderSource) {
                 OrderButtonResolver.SOURCE_XRAY -> DiagnosticOrderType.XRAY_CHEST
                 OrderButtonResolver.SOURCE_TRUENAT -> DiagnosticOrderType.SPUTUM_TRUENAT
                 else -> null
             }
+            // A CXR beneficiary can have an X-ray and a NAAT card: Create New Order spins per card
+            // (benId + order type), so tapping one doesn't spin both.
+            val retryInFlight = if (isCxr && orderSource == CXR_ASSESSMENT_SOURCE) {
+                cxrOrderType?.let { type -> CxrRetest.newOrderKey(item.benId, type) in creatingOrderKeys } == true
+            } else {
+                retryingBenIds.contains(item.benId)
+            }
             val state = OrderButtonResolver.resolve(
                 OrderCardInput(
-                    source = source,
+                    source = orderSource,
                     diagnostics = tbDiag,
                     diagnosticsLoaded = tbDiagnosticsLoaded,
                     prefs = OrderCardPrefs.read(pref, item.benId, orderType, tbDiag),
                     canActOnReferral = roleManager?.privilegesUnion()?.canActOnReferral == true,
-                    retryInFlight = retryingBenIds.contains(item.benId),
+                    retryInFlight = retryInFlight,
                     showOrderIds = BuildConfig.FLAVOR.contains("uat", ignoreCase = true),
+                    cxrOrderType = cxrOrderType,
                 )
             )
             orderBinder.bind(item, state, clickListener)
@@ -192,14 +215,15 @@ class BenListAdapter(
             pref: PreferenceDao?,
             roleManager: RoleManager?,
             retryingBenIds: Collection<Long>,
-            clickListener: BenClickListener?
+            clickListener: BenClickListener?,
+            creatingOrderKeys: Collection<String> = emptyList()
         ): Boolean {
             if (!showResultButton || vitalOrNull?.btnVitalScreen?.visibility != View.VISIBLE) return false
             // The screening tiles show diagnostics too.
             if (diagnosticsChanged && (showScreeningStatus || item.isNonHH)) return false
             bindOrderBlock(
                 item, source, tbDiagnosticsByBenId[item.benId], tbDiagnosticsLoaded,
-                pref, roleManager, retryingBenIds, clickListener
+                pref, roleManager, retryingBenIds, clickListener, creatingOrderKeys
             )
             return true
         }
@@ -244,6 +268,8 @@ class BenListAdapter(
             tbScreeningMap: Map<Long, TbScreeningSymptoms> = emptyMap(),
             source: Int = 0,
             retryingBenIds: Collection<Long> = emptyList(),
+            /** CXR Assessment "Create New Order" taps in flight ([CxrRetest.newOrderKey]). */
+            creatingOrderKeys: Collection<String> = emptyList(),
             showContactTracingForms: Boolean = false,
             roleManager: RoleManager? = null,
             showRedesignedCard: Boolean = false,
@@ -254,6 +280,13 @@ class BenListAdapter(
             tbSuspectedList: List<TBSuspectedCache> = emptyList()
         ) {
             orderBinder.cancelHubRefresh()
+            // CXR Assessment list only: what this card's request asks for. Other rows carry no
+            // test type, so the label stays gone (and is reset on recycled views).
+            val recommendationLabelRes = if (source == CXR_ASSESSMENT_SOURCE) {
+                CxrRetest.recommendationLabelRes(item.retestTestType, item.retestOrderType)
+            } else null
+            binding.tvRecommendationLabel.visibility = if (recommendationLabelRes != null) View.VISIBLE else View.GONE
+            if (recommendationLabelRes != null) binding.tvRecommendationLabel.setText(recommendationLabelRes)
             binding.btnAbha.visibility = View.VISIBLE
             if (!showSyncIcon) item.syncState = null
             binding.ben = item
@@ -500,7 +533,7 @@ class BenListAdapter(
                 if (showResultButton) {
                     bindOrderBlock(
                         item, source, tbDiagnosticsByBenId[item.benId], tbDiagnosticsLoaded,
-                        pref, roleManager, retryingBenIds, clickListener
+                        pref, roleManager, retryingBenIds, clickListener, creatingOrderKeys
                     )
                 } else {
                     vital.tvOrderStatus.visibility = View.GONE

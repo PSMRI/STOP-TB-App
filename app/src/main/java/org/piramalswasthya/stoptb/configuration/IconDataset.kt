@@ -16,6 +16,7 @@ import org.piramalswasthya.stoptb.model.AppModule
 import org.piramalswasthya.stoptb.model.AppRole
 import org.piramalswasthya.stoptb.model.Permission
 import org.piramalswasthya.stoptb.ui.volunteer.fragment.VolunteerHomeFragmentDirections
+import org.piramalswasthya.stoptb.model.CxrRetest
 import javax.inject.Inject
 @ActivityRetainedScoped
 class IconDataset @Inject constructor(
@@ -396,7 +397,7 @@ class IconDataset @Inject constructor(
             }
         }
     }
-    fun getReferralDataset(resources: Resources) = listOf(
+    fun getReferralDataset(resources: Resources) = listOfNotNull(
         Icon(
             R.drawable.ic_health_xray,
             resources.getString(R.string.referral_digital_chest_xray),
@@ -431,7 +432,15 @@ class IconDataset @Inject constructor(
             resources.getString(R.string.home_card_referral_subtitle),
             recordsRepo.clinicalAssessmentReferralCount,
             ReferralIconsFragmentDirections.actionReferralIconsFragmentToAllBenFragment(10)
-        )
+        ),
+        // Nurse / Counsellor only (STOP-891); the list comes from the changes feed (CxrRetestRepo).
+        if (CxrRetest.isAllowed(roleManager)) Icon(
+            R.drawable.ic_health_xray,
+            resources.getString(R.string.referral_cxr_assessment),
+            resources.getString(R.string.home_card_referral_subtitle),
+            recordsRepo.cxrAssessmentCount,
+            ReferralIconsFragmentDirections.actionReferralIconsFragmentToAllBenFragment(BenListAdapter.CXR_ASSESSMENT_SOURCE)
+        ) else null
     ).apply {
         forEachIndexed { index, icon ->
             icon.colorPrimary = index % 2 == 0

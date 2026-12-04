@@ -185,6 +185,28 @@
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
 
+                <!-- CXR Assessment list only (BenListAdapter, from the card's request test type).
+                     Gone everywhere else; a gone view collapses, so the rows below keep their place. -->
+                <TextView
+                    android:id="@+id/tvRecommendationLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/padding_normal"
+                    android:layout_marginTop="@dimen/padding_small"
+                    android:background="@drawable/bg_status_pill"
+                    android:backgroundTint="@color/dashboard_card_orange"
+                    android:fontFamily="@font/roboto_bold"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="@dimen/padding_normal"
+                    android:paddingVertical="@dimen/padding_tiny"
+                    android:textAppearance="@style/TextAppearance.Material3.LabelMedium"
+                    android:textColor="@color/dashboard_icon_orange"
+                    android:visibility="gone"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/ll_title_bar"
+                    tools:text="Recommended for X-ray"
+                    tools:visibility="visible" />
+
                 <LinearLayout
                     android:id="@+id/ncd_hof_name"
                     android:layout_width="match_parent"
@@ -196,7 +218,7 @@
                     android:paddingHorizontal="@dimen/padding_small"
                     android:paddingTop="@dimen/padding_tiny"
                     android:visibility="gone"
-                    app:layout_constraintTop_toBottomOf="@+id/ll_title_bar">
+                    app:layout_constraintTop_toBottomOf="@+id/tvRecommendationLabel">
 
                     <TextView
                         android:layout_width="wrap_content"
