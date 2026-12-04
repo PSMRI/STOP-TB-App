@@ -16,4 +16,9 @@ class DashboardMtbClassificationsTest {
         }
         assertEquals(actual, DashboardClassifications.split(3, definitions).map { it.second })
     }
+
+    @Test fun rifTotalsNeverCreateResistanceOutcomes() {
+        assertEquals(listOf(0, 0, 0, 0),
+            DashboardClassifications.split(5, DashboardClassifications.rif).map { it.second })
+    }
 }

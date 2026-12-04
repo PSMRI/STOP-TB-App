@@ -8,6 +8,7 @@ data class DashboardMtbOutcome(
     val isPregnant: Boolean,
     val mtbResult: String?,
     val xrayResult: String?,
+    val rifResult: String?,
     val count: Int
 ) {
     // Matches the six MTB labels on the dashboard. Unknown results stay unclassified.
@@ -28,13 +29,34 @@ data class DashboardMtbOutcome(
             null -> null
         }
     }
+
+    // Matches the four RIF labels. RIF is only counted for MTB-positive results; a pending or unknown RIF result stays unclassified.
+    fun rifCategory(): Int? {
+        if (category() != 0) return null
+        val rif = RifResult.fromResultText(rifResult)
+            ?: RifResult.entries.firstOrNull { it.wireValue.equals(rifResult?.trim(), true) }
+        return when (rif) {
+            RifResult.DR_TB -> 0
+            RifResult.NON_DR_TB -> 1
+            RifResult.INDETERMINATE -> 2
+            RifResult.INVALID_ERROR -> 3
+            null -> null
+        }
+    }
 }
 
+/** The rows the RIF tile counts: MTB-positive results only. */
+fun List<DashboardMtbOutcome>.mtbPositiveOnly(): List<DashboardMtbOutcome> = filter { it.category() == 0 }
+
 /** Rows can belong to both a gender and an age group; never allocate outcomes by a ratio. */
-fun List<DashboardMtbOutcome>.mtbClassCounts(): Map<Int, List<Int>> {
-    val groups = listOf(0, 1, 3, 4, 5).associateWith { MutableList(6) { 0 } }
+fun List<DashboardMtbOutcome>.mtbClassCounts(): Map<Int, List<Int>> = classCounts(6) { it.category() }
+
+fun List<DashboardMtbOutcome>.rifClassCounts(): Map<Int, List<Int>> = classCounts(4) { it.rifCategory() }
+
+private fun List<DashboardMtbOutcome>.classCounts(size: Int, categoryOf: (DashboardMtbOutcome) -> Int?): Map<Int, List<Int>> {
+    val groups = listOf(0, 1, 3, 4, 5).associateWith { MutableList(size) { 0 } }
     for (row in this) {
-        val category = row.category() ?: continue
+        val category = categoryOf(row) ?: continue
         val genderKey = when (row.gender.uppercase()) { "MALE" -> 0; "FEMALE" -> 1; else -> 5 }
         groups.getValue(genderKey)[category] += row.count
         if (row.isChild) groups.getValue(3)[category] += row.count

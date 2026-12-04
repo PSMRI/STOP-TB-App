@@ -39,10 +39,10 @@ object DashboardClassifications {
         DashboardClassDef(R.string.dashboard_class_mtb_neg_xray_presumptive, actualCount = 0),
     )
     val rif = listOf(
-        DashboardClassDef(R.string.dashboard_class_rif_dr, 0.08),
-        DashboardClassDef(R.string.dashboard_class_rif_non_dr, 0.85),
-        DashboardClassDef(R.string.dashboard_class_rif_indeterminate, 0.04),
-        DashboardClassDef(R.string.dashboard_class_rif_invalid, 0.0),
+        DashboardClassDef(R.string.dashboard_class_rif_dr, actualCount = 0),
+        DashboardClassDef(R.string.dashboard_class_rif_non_dr, actualCount = 0),
+        DashboardClassDef(R.string.dashboard_class_rif_indeterminate, actualCount = 0),
+        DashboardClassDef(R.string.dashboard_class_rif_invalid, actualCount = 0),
     )
     val liquidCulture = listOf(
         DashboardClassDef(R.string.dashboard_class_lc_positive, 0.22),

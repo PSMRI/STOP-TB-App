@@ -21,6 +21,7 @@ import org.piramalswasthya.stoptb.model.DashboardBreakdownCounts
 import org.piramalswasthya.stoptb.model.Gender
 import org.piramalswasthya.stoptb.model.LocationEntity
 import org.piramalswasthya.stoptb.model.LocationRecord
+import org.piramalswasthya.stoptb.model.mtbPositiveOnly
 
 /**
  * PR 5: each dashboard section's single breakdown query must give exactly the numbers the
@@ -162,16 +163,16 @@ class DashboardBreakdownEquivalenceTest {
         }
     }
 
-    private fun diagnostic(date: Long, result: String?, status: String?, conducted: Int? = 1) {
+    private fun diagnostic(date: Long, result: String?, status: String?, conducted: Int? = 1, rif: String? = null) {
         db.openHelper.writableDatabase.execSQL(
-            "INSERT INTO TB_DIAGNOSTICS (benId, visitDate, isConfirmed, syncState, isNaatConducted, naatResult, trueNatOrderStatus, chestXRayResult) VALUES (?, ?, 0, 2, ?, ?, ?, 'Normal')",
-            arrayOf(FIRST_BEN_ID, date, conducted, result, status))
+            "INSERT INTO TB_DIAGNOSTICS (benId, visitDate, isConfirmed, syncState, isNaatConducted, naatResult, trueNatOrderStatus, chestXRayResult, trueNatRifResult) VALUES (?, ?, 0, 2, ?, ?, ?, 'Normal', ?)",
+            arrayOf(FIRST_BEN_ID, date, conducted, result, status, rif))
     }
 
-    private fun suspected(date: Long, result: String) {
+    private fun suspected(date: Long, result: String, rif: String? = null) {
         db.openHelper.writableDatabase.execSQL(
-            "INSERT INTO TB_SUSPECTED (benId, visitDate, hasSymptoms, isConfirmed, syncState, isNaatConducted, naatResult) VALUES (?, ?, 0, 0, 2, 1, ?)",
-            arrayOf(FIRST_BEN_ID, date, result))
+            "INSERT INTO TB_SUSPECTED (benId, visitDate, hasSymptoms, isConfirmed, syncState, isNaatConducted, naatResult, mdrRifResult) VALUES (?, ?, 0, 0, 2, 1, ?, ?)",
+            arrayOf(FIRST_BEN_ID, date, result, rif))
     }
 
     private suspend fun mtbResults(start: Long = 0, end: Long = 0) =
@@ -223,6 +224,23 @@ class DashboardBreakdownEquivalenceTest {
         diagnostic(BASE + 100_000, null, "PENDING", null)
         assertEquals(listOf("TB Positive"), mtbResults(BASE, BASE + 10).map { it.mtbResult })
         assertTrue(mtbResults().isEmpty())
+    }
+
+    @Test fun negativeMtbResultGivesNoRifCountEvenWithARifValue() = runBlocking {
+        resetMtbSources()
+        diagnostic(BASE, "TB Negative", "COMPLETED", rif = "Rif Resistance Detected")
+        val rows = mtbResults()
+        assertEquals(1, rows.sumOf { it.count })
+        assertEquals(0, rows.mtbPositiveOnly().sumOf { it.count })
+    }
+
+    @Test fun rifResultComesFromTheSameRowAsTheMtbResult() = runBlocking {
+        resetMtbSources()
+        suspected(BASE, "TB Positive", rif = "Non DR TB")
+        assertEquals(listOf("Non DR TB"), mtbResults().map { it.rifResult })
+        diagnostic(BASE + 1, "TB Positive", "COMPLETED", rif = "DR TB")
+        assertEquals(listOf("DR TB"), mtbResults().map { it.rifResult })
+        assertEquals(listOf(0), mtbResults().map { it.rifCategory() })
     }
 
     @Test fun closedInvalidIsReplacedByLatestSuccessfulResult() = runBlocking {
