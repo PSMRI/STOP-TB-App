@@ -94,6 +94,8 @@ class DashboardFragment : Fragment() {
         }
         viewModel.trueNat.observe(viewLifecycleOwner) {
             adapter.updateIndicator(DashboardListAdapter.ID_MTB, it)
+        }
+        viewModel.rif.observe(viewLifecycleOwner) {
             adapter.updateIndicator(DashboardListAdapter.ID_RIF, it)
         }
         viewModel.liquidCulture.observe(viewLifecycleOwner) {

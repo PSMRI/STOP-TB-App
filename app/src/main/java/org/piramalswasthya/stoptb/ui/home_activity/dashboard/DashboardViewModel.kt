@@ -16,7 +16,10 @@ import org.piramalswasthya.stoptb.database.room.dao.TBDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.helpers.Languages
 import org.piramalswasthya.stoptb.model.DashboardBreakdownCounts
+import org.piramalswasthya.stoptb.model.DashboardMtbOutcome
 import org.piramalswasthya.stoptb.model.mtbClassCounts
+import org.piramalswasthya.stoptb.model.mtbPositiveOnly
+import org.piramalswasthya.stoptb.model.rifClassCounts
 import org.piramalswasthya.stoptb.model.LocationEntity
 import java.util.Calendar
 import android.content.Context
@@ -36,7 +39,8 @@ data class TbGenderBreakdown(
     val children: Int = 0,
     val others: Int = 0,
     val seniorCitizen: Int = 0,
-    val mtbClassCounts: Map<Int, List<Int>> = emptyMap()
+    val mtbClassCounts: Map<Int, List<Int>> = emptyMap(),
+    val rifClassCounts: Map<Int, List<Int>> = emptyMap()
 )
 
 data class CoverageStats(
@@ -172,6 +176,9 @@ class DashboardViewModel @Inject constructor(
 
     private val _trueNat = MutableLiveData(TbGenderBreakdown())
     val trueNat: LiveData<TbGenderBreakdown> get() = _trueNat
+
+    private val _rif = MutableLiveData(TbGenderBreakdown())
+    val rif: LiveData<TbGenderBreakdown> get() = _rif
 
     private val _liquidCulture = MutableLiveData(TbGenderBreakdown())
     val liquidCulture: LiveData<TbGenderBreakdown> get() = _liquidCulture
@@ -380,6 +387,7 @@ class DashboardViewModel @Inject constructor(
             "xray" to _digitalChestXray,
             "sputum" to _sputumCollection,
             "trueNat" to _trueNat,
+            "rif" to _rif,
             "liquidCulture" to _liquidCulture,
             "hwc" to _hwcReferral,
             "nikshay" to _nikshayCount,
@@ -394,7 +402,7 @@ class DashboardViewModel @Inject constructor(
         _coverage.value = CoverageStats()
         listOf(
             _tbScreening, _presumptiveTb, _tbConfirmed, _pastHistoryTb, _antiTbDrugs,
-            _digitalChestXray, _sputumCollection, _trueNat, _liquidCulture, _hwcReferral,
+            _digitalChestXray, _sputumCollection, _trueNat, _rif, _liquidCulture, _hwcReferral,
             _nikshayCount, _abhaCount,
         ).forEach { it.value = TbGenderBreakdown() }
         _tpt.value = TptDashboardCounts()
@@ -407,26 +415,35 @@ class DashboardViewModel @Inject constructor(
     )
 
     private fun mtbStep(filterKey: String, ids: List<Int>, village: String, start: Long, end: Long): suspend () -> Unit {
-        val key = "$filterKey:trueNat"
+        val mtbKey = "$filterKey:trueNat"
+        val rifKey = "$filterKey:rif"
         // Cached totals contain no outcomes. Show zero outcome counts until the actual query completes.
-        _trueNat.value = cached(key, 7)?.let { TbGenderBreakdown(it[0], it[1], it[2], it[3], it[4], it[5], it[6]) }
+        _trueNat.value = cached(mtbKey, 7)?.let { TbGenderBreakdown(it[0], it[1], it[2], it[3], it[4], it[5], it[6]) }
+            ?: TbGenderBreakdown()
+        _rif.value = cached(rifKey, 7)?.let { TbGenderBreakdown(it[0], it[1], it[2], it[3], it[4], it[5], it[6]) }
             ?: TbGenderBreakdown()
         return {
             val rows = tbDao.getDashboardMtbOutcomes(ids, village, start, end).first()
-            val breakdown = TbGenderBreakdown(
-                total = rows.sumOf { it.count },
-                male = rows.filter { it.gender == "MALE" }.sumOf { it.count },
-                female = rows.filter { it.gender == "FEMALE" }.sumOf { it.count },
-                pregnant = rows.filter { it.isPregnant }.sumOf { it.count },
-                children = rows.filter { it.isChild }.sumOf { it.count },
-                others = rows.filter { it.gender != "MALE" && it.gender != "FEMALE" }.sumOf { it.count },
-                seniorCitizen = rows.filter { it.isSenior }.sumOf { it.count },
-                mtbClassCounts = rows.mtbClassCounts()
-            )
-            if (_trueNat.value != breakdown) _trueNat.value = breakdown
-            save(key, with(breakdown) { listOf(total, male, female, pregnant, children, others, seniorCitizen) })
+            val mtb = genderTotals(rows).copy(mtbClassCounts = rows.mtbClassCounts())
+            // RIF is tested only on MTB-positive samples, so the tile counts those rows alone.
+            val positives = rows.mtbPositiveOnly()
+            val rif = genderTotals(positives).copy(rifClassCounts = positives.rifClassCounts())
+            if (_trueNat.value != mtb) _trueNat.value = mtb
+            if (_rif.value != rif) _rif.value = rif
+            save(mtbKey, with(mtb) { listOf(total, male, female, pregnant, children, others, seniorCitizen) })
+            save(rifKey, with(rif) { listOf(total, male, female, pregnant, children, others, seniorCitizen) })
         }
     }
+
+    private fun genderTotals(rows: List<DashboardMtbOutcome>) = TbGenderBreakdown(
+        total = rows.sumOf { it.count },
+        male = rows.filter { it.gender == "MALE" }.sumOf { it.count },
+        female = rows.filter { it.gender == "FEMALE" }.sumOf { it.count },
+        pregnant = rows.filter { it.isPregnant }.sumOf { it.count },
+        children = rows.filter { it.isChild }.sumOf { it.count },
+        others = rows.filter { it.gender != "MALE" && it.gender != "FEMALE" }.sumOf { it.count },
+        seniorCitizen = rows.filter { it.isSenior }.sumOf { it.count },
+    )
 
     private fun sectionStep(
         filterKey: String,
