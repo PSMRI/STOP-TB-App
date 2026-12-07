@@ -1231,6 +1231,7 @@
     <string name="order_action_decline_sent">इनकार कैंप हब को भेज दिया गया।</string>
     <string name="order_action_push_in_progress">इस लाभार्थी का एक ऑर्डर पहले से भेजा जा रहा है। कृपया थोड़ी देर रुककर फिर से प्रयास करें।</string>
     <string name="order_action_create_failed">नया ऑर्डर बनाने में विफल</string>
+    <string name="order_action_cxr_order_not_created">ऑर्डर नहीं बनाया जा सका। फिर से प्रयास करने के लिए \"नया ऑर्डर बनाएं\" पर टैप करें।</string>
     <string name="order_action_order_failed">ऑर्डर नहीं बनाया जा सका। कार्ड पर त्रुटि देखें और फिर से प्रयास करें।</string>
     <string name="order_action_order_failed_reason">ऑर्डर नहीं बनाया जा सका: %1$s</string>
     <string name="order_action_connect_camp_hub">रेफरल का पुनः प्रयास करने के लिए कृपया कैंप हब से कनेक्ट करें।</string>

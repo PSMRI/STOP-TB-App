@@ -191,6 +191,9 @@ object OrderButtonResolver {
         val base = if (type == null) {
             // A request the app can't order (unknown order type): no button.
             button(null, android.R.color.darker_gray, OrderAction.NONE, null).copy(visible = false)
+        } else if (input.diagnostics == null && !input.diagnosticsLoaded) {
+            // Not loaded yet: an order may already be under way, so Create New Order would mislead.
+            button(R.string.order_status_checking, android.R.color.darker_gray, OrderAction.NONE, type)
         } else {
             button(R.string.order_status_create_new_order, android.R.color.holo_blue_dark, OrderAction.REORDER, type)
         }

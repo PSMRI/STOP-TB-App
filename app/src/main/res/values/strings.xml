@@ -1193,6 +1193,7 @@
     <string name="order_action_decline_sent">Refusal sent to the camp hub.</string>
     <string name="order_action_push_in_progress">An order push is already in progress for this beneficiary. Please wait a moment and try again.</string>
     <string name="order_action_create_failed">Failed to create new order</string>
+    <string name="order_action_cxr_order_not_created">Order could not be created. Please tap Create New Order to try again.</string>
     <string name="order_action_order_failed">Order could not be created. See the error on the card and try again.</string>
     <string name="order_action_order_failed_reason">Order could not be created: %1$s</string>
     <string name="order_action_connect_camp_hub">Please connect to the camp hub to retry the referral.</string>

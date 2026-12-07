@@ -462,12 +462,25 @@ class AllBenViewModel @Inject constructor(
                 }
                 val replacingOrderId = stored?.orderIdFor(orderType.wireValue)
                 WorkerUtils.triggerDiagnosticOrderPushWorkers(
-                    context, benId, listOf(orderType.wireValue), Reorder(replacingOrderId)
+                    context, benId, listOf(orderType.wireValue),
+                    Reorder(replacingOrderId, keepOrderOnFailure = true)
                 )
                 _orderActionState.value = OrderActionResult.Success(R.string.order_action_new_order_queued, orderType)
                 val pushes = WorkerUtils.diagnosticOrderPushBenIds(context)
                 val queued = withTimeoutOrNull(PUSH_VISIBLE_TIMEOUT_MS) { pushes.first { pushing -> benId in pushing } }
-                if (queued != null) pushes.first { pushing -> benId !in pushing }
+                if (queued != null) {
+                    pushes.first { pushing -> benId !in pushing }
+                    // A failed push leaves the earlier order as it was (Reorder.keepOrderOnFailure):
+                    // the card offers Create New Order again, so say the tap made no order.
+                    val after = tbRepo.getTBDiagnosticsById(benId)
+                    val noNewOrder = after?.orderIdFor(orderType.wireValue) == replacingOrderId &&
+                        CxrRetest.orderCardSource(
+                            orderType, after?.xrayOrderStatus, after?.trueNatOrderStatus
+                        ) == CxrRetest.CXR_LIST_SOURCE
+                    if (noNewOrder) {
+                        _orderActionState.value = OrderActionResult.Error(R.string.order_action_cxr_order_not_created)
+                    }
+                }
             } finally {
                 _creatingOrderKeys.update { it - key }
             }
