@@ -1,6 +1,8 @@
 package org.piramalswasthya.stoptb.repositories
 
 import org.piramalswasthya.stoptb.helpers.logSyncSkip
+import org.piramalswasthya.stoptb.helpers.AmritApiCaller
+import org.piramalswasthya.stoptb.helpers.AmritCallResult
 import org.piramalswasthya.stoptb.helpers.SyncDailyStore
 
 import android.app.Application
@@ -30,20 +32,13 @@ import org.piramalswasthya.stoptb.helpers.ImageUtils
 import org.piramalswasthya.stoptb.helpers.Konstants
 import org.piramalswasthya.stoptb.helpers.logSyncModule
 import org.piramalswasthya.stoptb.helpers.syncPushOutcome
-import androidx.room.withTransaction
 import org.piramalswasthya.stoptb.database.room.InAppDb
-import org.piramalswasthya.stoptb.helpers.dynamicMapper.PayloadBuilder
 import org.piramalswasthya.stoptb.model.*
-import org.piramalswasthya.stoptb.model.getPlaceOfCurrentLivingIndex
-import org.piramalswasthya.stoptb.model.getPlaceOfCurrentLivingCode
 import org.piramalswasthya.stoptb.network.*
-import org.piramalswasthya.stoptb.ui.home_activity.all_ben.new_ben_registration.ben_form.NewBenRegViewModel
 import org.piramalswasthya.stoptb.utils.sync.BatchIsolation
 import org.piramalswasthya.stoptb.utils.Log
-import org.piramalswasthya.stoptb.work.WorkerUtils
 import timber.log.Timber
 import java.io.File
-import java.lang.Long.min
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
@@ -64,6 +59,7 @@ class BenRepo @Inject constructor(
     private val benIdGenDao: BeneficiaryIdsAvailDao,
     private val preferenceDao: PreferenceDao,
     private val userRepo: UserRepo,
+    private val amritApiCaller: AmritApiCaller,
     private val tmcNetworkApiService: AmritApiService,
     private val db: InAppDb,
     private val syncRetryStore: SyncRetryStore
@@ -626,10 +622,9 @@ class BenRepo @Inject constructor(
     }
 
     // Network failures (IOException) propagate so the push worker retries with
-    // backoff. A token refresh is retried at most once.
+    // backoff. An expired login (401/5002) is refreshed and retried once inside AmritApiCaller.
     private suspend fun createBenIdAtServerByBeneficiarySending(
-        ben: BenRegCache, user: User, locationRecord: LocationRecord,
-        retriedAfterRefresh: Boolean = false
+        ben: BenRegCache, user: User, locationRecord: LocationRecord
     ): Boolean {
         val oldDiagnosticId = ben.beneficiaryId
         var failureRecorded = false
@@ -637,11 +632,38 @@ class BenRepo @Inject constructor(
         val sendingData = ben.asNetworkSendingModel(user, locationRecord, context, household)
         Timber.d("Amrit push beneficiary registration: benId=${ben.beneficiaryId}, hhId=${ben.householdId}")
         try {
-            val response = tmcNetworkApiService.getBenIdFromBeneficiarySending(sendingData)
-            val statusCode = response.code()
-            val responseString = response.body()?.string()
-            Timber.d("Amrit push beneficiary registration response: httpStatus=$statusCode, benId=${ben.beneficiaryId}")
-            failureRecorded = SyncDailyStore.response("BENEFICIARY", listOf(oldDiagnosticId), statusCode, responseString, "REGISTER")
+            // Body of the last attempt, for the rejection message when the login could not be renewed.
+            var lastResponseString: String? = null
+            val result = amritApiCaller.call(
+                request = { tmcNetworkApiService.getBenIdFromBeneficiarySending(sendingData) },
+                readBody = { response ->
+                    response.body()?.string().also { body ->
+                        lastResponseString = body
+                        Timber.d("Amrit push beneficiary registration response: httpStatus=${response.code()}, benId=${ben.beneficiaryId}")
+                        failureRecorded = SyncDailyStore.response("BENEFICIARY", listOf(oldDiagnosticId), response.code(), body, "REGISTER")
+                    }
+                },
+                // As before, an HTTP 401 is not refreshed: it is recorded below as a rejected
+                // response. Only a body statusCode of 401/5002 refreshes the login.
+                refreshOnHttp401 = false,
+            )
+            val responseString = when (result) {
+                is AmritCallResult.Success -> result.body
+                is AmritCallResult.AuthFailed -> lastResponseString
+                is AmritCallResult.HttpError -> {
+                    Timber.d("Amrit push beneficiary registration response: httpStatus=${result.httpCode}, benId=${ben.beneficiaryId}")
+                    failureRecorded = SyncDailyStore.response("BENEFICIARY", listOf(oldDiagnosticId), result.httpCode, null, "REGISTER")
+                    null
+                }
+                is AmritCallResult.EmptyBody -> null
+            }
+            val statusCode = when (result) {
+                is AmritCallResult.Success -> result.httpCode
+                is AmritCallResult.HttpError -> result.httpCode
+                is AmritCallResult.EmptyBody -> result.httpCode
+                // Not read: an AuthFailed result always has the expired-login body above.
+                is AmritCallResult.AuthFailed -> 401
+            }
             if (responseString != null) {
                 val jsonObj = JSONObject(responseString)
                 val errorMessage = jsonObj.optString("errorMessage", "")
@@ -687,21 +709,18 @@ class BenRepo @Inject constructor(
                 }
                 Timber.e("Amrit push beneficiary registration failed: statusCode=$responseStatusCode, error=$errorMessage, benId=${ben.beneficiaryId}")
                 lastBenUploadError = "statusCode=$responseStatusCode: $errorMessage"
-                if (responseStatusCode == 5002 || responseStatusCode == 401) {
-                    if (userRepo.refreshTokenTmc(
-                            user.userName, user.password
-                        )
-                    ) throw SocketTimeoutException("Refreshed Token")
-                }
+                // As before: still expired after the refresh and retry, so refresh once more and,
+                // if that works, end with a timeout so the worker retries the sync.
+                if (result is AmritCallResult.AuthFailed &&
+                    result.reason == AmritCallResult.AuthFailed.Reason.STILL_EXPIRED_AFTER_REFRESH &&
+                    userRepo.refreshTokenTmc(user.userName, user.password)
+                ) throw SocketTimeoutException("Login still expired after token refresh")
             } else {
                 Timber.e("Amrit push beneficiary registration failed: response body is null, httpStatus=$statusCode, benId=${ben.beneficiaryId}")
                 lastBenUploadError = "HTTP $statusCode, empty response"
             }
             throw IllegalStateException("Response undesired!")
         } catch (se: SocketTimeoutException) {
-            if (se.message == "Refreshed Token" && !retriedAfterRefresh) {
-                return createBenIdAtServerByBeneficiarySending(ben, user, locationRecord, retriedAfterRefresh = true)
-            }
             Timber.e("Amrit push beneficiary registration timeout: benId=${ben.beneficiaryId}, error=$se")
             if (!failureRecorded) SyncDailyStore.record("BENEFICIARY", listOf(oldDiagnosticId), "REGISTER", "FAILURE", "TIMEOUT")
             throw se
@@ -941,7 +960,6 @@ class BenRepo @Inject constructor(
         benNetworkPostSet: MutableSet<BenPost>,
         householdNetworkPostSet: MutableSet<HouseholdNetwork>,
         kidNetworkPostSet: MutableSet<BenRegKidNetwork>,
-        retryCount: Int = 3,
     ): Boolean {
         if (benNetworkPostSet.isEmpty() && householdNetworkPostSet.isEmpty() && kidNetworkPostSet.isEmpty()) return true
         val benIds = benNetworkPostSet.map { it.benId }
@@ -963,16 +981,60 @@ class BenRepo @Inject constructor(
             Timber.e(e, "Failed to serialize rmnchData to JSON for logging")
         }
         try {
-            val response = tmcNetworkApiService.submitRmnchDataAmrit(rmnchData)
-            Log.d("Response final",response.toString())
-            val statusCode = response.code()
-            Timber.d("Amrit push syncDataToAmrit response: httpStatus=$statusCode")
+            // A body statusCode of 401/5002 is refreshed and resent once inside AmritApiCaller.
+            // An HTTP 401 is not refreshed here (refreshOnHttp401 = false), as before.
+            val result = amritApiCaller.call(
+                request = {
+                    // Each attempt records its own response, like the old resend did.
+                    failureRecorded = false
+                    tmcNetworkApiService.submitRmnchDataAmrit(rmnchData).also { response ->
+                        Log.d("Response final", response.toString())
+                        Timber.d("Amrit push syncDataToAmrit response: httpStatus=${response.code()}")
+                    }
+                },
+                readBody = { response ->
+                    // Only an HTTP 200 body is read and recorded, as before.
+                    if (response.code() != 200) {
+                        response.body()?.close()
+                        null
+                    } else {
+                        response.body()?.string().also { body ->
+                            failureRecorded = SyncDailyStore.response("BENEFICIARY", benIds, 200, body)
+                            SyncDailyStore.response("HOUSEHOLD", hhIds, 200, body)
+                        }
+                    }
+                },
+                refreshOnHttp401 = false,
+            )
+            val statusCode = when (result) {
+                is AmritCallResult.Success -> result.httpCode
+                is AmritCallResult.HttpError -> result.httpCode
+                is AmritCallResult.EmptyBody -> result.httpCode
+                is AmritCallResult.AuthFailed -> 200
+            }
+            if (result is AmritCallResult.AuthFailed) {
+                when (result.reason) {
+                    AmritCallResult.AuthFailed.Reason.NO_LOGGED_IN_USER ->
+                        throw IllegalStateException("User not logged in according to db")
+                    AmritCallResult.AuthFailed.Reason.REFRESH_FAILED,
+                    AmritCallResult.AuthFailed.Reason.REFRESH_ALREADY_USED ->
+                        throw IllegalStateException("User seems to be logged out and refresh token not working!!!!")
+                    AmritCallResult.AuthFailed.Reason.STILL_EXPIRED_AFTER_REFRESH -> {
+                        // Old behaviour kept on purpose: the resend after a refresh was a second
+                        // call of this function, which refreshed again before giving up. Its result
+                        // picks the worker outcome (timeout -> retry, refresh failure -> failure).
+                        val user = preferenceDao.getLoggedInUser()
+                            ?: throw IllegalStateException("User not logged in according to db")
+                        if (userRepo.refreshTokenTmc(user.userName, user.password))
+                            throw SocketTimeoutException("Login still expired after token refresh")
+                        else throw IllegalStateException("User seems to be logged out and refresh token not working!!!!")
+                    }
+                }
+            }
 
             if (statusCode == 200) {
 
-                val responseString: String? = response.body()?.string()
-                failureRecorded = SyncDailyStore.response("BENEFICIARY", benIds, statusCode, responseString)
-                SyncDailyStore.response("HOUSEHOLD", hhIds, statusCode, responseString)
+                val responseString: String? = (result as? AmritCallResult.Success)?.body
                 if (responseString != null) {
                     val jsonObj = JSONObject(responseString)
                     val responseStatusCode = jsonObj.getInt("statusCode")
@@ -996,14 +1058,6 @@ class BenRepo @Inject constructor(
                         SyncDailyStore.record("HOUSEHOLD", syncedHhIds, "PUSH", "SUCCESS")
 
                         return true
-                    } else if (responseStatusCode == 5002 || responseStatusCode == 401) {
-                        val user = preferenceDao.getLoggedInUser()
-                            ?: throw IllegalStateException("User not logged in according to db")
-                        if (userRepo.refreshTokenTmc(
-                                user.userName, user.password
-                            )
-                        ) throw SocketTimeoutException("Refreshed Token!")
-                        else throw IllegalStateException("User seems to be logged out and refresh token not working!!!!")
                     }
                     Timber.e("Amrit push syncDataToAmrit failed: statusCode=$responseStatusCode, error=$errorMessage")
                     lastBenUploadError = "statusCode=$responseStatusCode: $errorMessage"
@@ -1020,12 +1074,8 @@ class BenRepo @Inject constructor(
             }
             return false
         } catch (e: SocketTimeoutException) {
-            // "Refreshed Token!" is thrown above after a successful token refresh;
-            // resend once. A real timeout propagates so the worker retries with
-            // backoff (resending the batch here could duplicate it on the server).
-            if (e.message == "Refreshed Token!" && retryCount > 0) return postDataToAmritServer(
-                benNetworkPostSet, householdNetworkPostSet, kidNetworkPostSet, retryCount = 0
-            )
+            // A timeout propagates so the worker retries with backoff (resending the batch
+            // here could duplicate it on the server).
             Timber.e("Amrit push syncDataToAmrit timeout: benIds=$benIds, error=$e")
             SyncDailyStore.record("BENEFICIARY", benIds, "PUSH", "FAILURE", "NETWORK_TIMEOUT")
             SyncDailyStore.record("HOUSEHOLD", hhIds, "PUSH", "FAILURE", "NETWORK_TIMEOUT")
@@ -1057,139 +1107,6 @@ class BenRepo @Inject constructor(
         }
     }
 
-
-    suspend fun deactivateHouseHold(
-        benNetworkPostSet: List<BenRegCache>,
-        householdNetworkPostSet: HouseholdNetwork,
-        retryCount: Int = 3,
-    ): Boolean {
-        val user = preferenceDao.getLoggedInUser() ?: throw IllegalStateException("No user logged in!!")
-        val benNetworkPostList: List<BenPost> =
-            benNetworkPostSet.map {
-                val household = it.householdId?.let { hhId -> if (hhId > 0L) householdDao.getHousehold(hhId) else null }
-                it.asNetworkPostModel(context, user, household)
-            }
-
-
-        val rmnchData = SendingRMNCHData(
-            listOf(householdNetworkPostSet),
-            benNetworkPostList
-        )
-        try {
-            val jsonPayload = Gson().toJson(rmnchData)
-            Timber.d("deactivateHouseHold syncDataToAmrit payload JSON: $jsonPayload")
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to serialize deactivateHouseHold payload to JSON")
-        }
-        try {
-            val response = tmcNetworkApiService.submitRmnchDataAmrit(rmnchData)
-            val statusCode = response.code()
-
-            if (statusCode == 200) {
-
-                val responseString: String? = response.body()?.string()
-                if (responseString != null) {
-                    val jsonObj = JSONObject(responseString)
-                    val responseStatusCode = jsonObj.getInt("statusCode")
-                    val errorMessage = jsonObj.optString("errorMessage", "")
-                    if (responseStatusCode == 200) {
-                        Timber.d("response : $jsonObj")
-                        WorkerUtils.triggerAmritPullWorker(context)
-                        return true
-                    } else if (responseStatusCode == 5002) {
-                        val user = preferenceDao.getLoggedInUser()
-                            ?: throw IllegalStateException("User not logged in according to db")
-                        if (userRepo.refreshTokenTmc(
-                                user.userName, user.password
-                            )
-                        ) throw SocketTimeoutException("Refreshed Token!")
-                        else throw IllegalStateException("User seems to be logged out and refresh token not working!!!!")
-                    }
-                }
-            }
-            Timber.w("Bad Response from server, need to check $householdNetworkPostSet")
-            return false
-        } catch (e: SocketTimeoutException) {
-            Timber.e("Caught exception $e here")
-            if (retryCount > 0) return deactivateHouseHold(
-                benNetworkPostSet, householdNetworkPostSet, retryCount - 1
-            )
-            Timber.e("deactivateHouseHold: max retries exhausted")
-            return false
-        } catch (e: JSONException) {
-            Timber.e("Caught exception $e here")
-            return false
-        } catch (e: java.lang.Exception) {
-            Timber.e("Caught exception $e here")
-            return false
-        }
-    }
-
-    suspend fun deactivateBeneficiary(
-        benNetworkPostSet: List<BenRegCache>,
-        retryCount: Int = 3,
-    ): Boolean {
-        val user = preferenceDao.getLoggedInUser() ?: throw IllegalStateException("No user logged in!!")
-        val benNetworkPostList: List<BenPost> =
-            benNetworkPostSet.map {
-                val household = it.householdId?.let { hhId -> if (hhId > 0L) householdDao.getHousehold(hhId) else null }
-                it.asNetworkPostModel(context, user, household)
-            }
-
-
-        val rmnchData = SendingRMNCHData(
-            //   listOf(householdNetworkPostSet),
-            benficieryRegistrationData= benNetworkPostList
-        )
-        try {
-            val jsonPayload = Gson().toJson(rmnchData)
-            Timber.d("deactivateBeneficiary syncDataToAmrit payload JSON: $jsonPayload")
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to serialize deactivateBeneficiary payload to JSON")
-        }
-        try {
-            val response = tmcNetworkApiService.submitRmnchDataAmrit(rmnchData)
-            val statusCode = response.code()
-
-            if (statusCode == 200) {
-
-                val responseString: String? = response.body()?.string()
-                if (responseString != null) {
-                    val jsonObj = JSONObject(responseString)
-                    val responseStatusCode = jsonObj.getInt("statusCode")
-                    val errorMessage = jsonObj.optString("errorMessage", "")
-                    if (responseStatusCode == 200) {
-                        Timber.d("response : $jsonObj")
-                        WorkerUtils.triggerAmritPullWorker(context)
-                        return true
-                    } else if (responseStatusCode == 5002) {
-                        val user = preferenceDao.getLoggedInUser()
-                            ?: throw IllegalStateException("User not logged in according to db")
-                        if (userRepo.refreshTokenTmc(
-                                user.userName, user.password
-                            )
-                        ) throw SocketTimeoutException("Refreshed Token!")
-                        else throw IllegalStateException("User seems to be logged out and refresh token not working!!!!")
-                    }
-                }
-            }
-            Timber.w("Bad Response from server, need to check $benNetworkPostList")
-            return false
-        } catch (e: SocketTimeoutException) {
-            Timber.e("Caught exception $e here")
-            if (retryCount > 0) return deactivateBeneficiary(
-                benNetworkPostSet, retryCount - 1
-            )
-            Timber.e("deactivateBeneficiary: max retries exhausted")
-            return false
-        } catch (e: JSONException) {
-            Timber.e("Caught exception $e here")
-            return false
-        } catch (e: java.lang.Exception) {
-            Timber.e("Caught exception $e here")
-            return false
-        }
-    }
 
     suspend fun getMissingDataBeneficiariesFromServerForWorker(pageNumber: Int): Int {
         val user = preferenceDao.getLoggedInUser() ?: return -1
@@ -2401,163 +2318,6 @@ class BenRepo @Inject constructor(
         }
         return result
     }
-
-
-    suspend fun getBeneficiaryWithId(benRegId: Long): BenHealthDetails? {
-        try {
-            val response = tmcNetworkApiService
-                .getBenHealthID(GetBenHealthIdRequest(benRegId, null))
-            if (response.isSuccessful) {
-                val responseBody = response.body()?.string()
-
-                when (responseBody?.let { JSONObject(it).getInt("statusCode") }) {
-                    200 -> {
-                        val jsonObj = JSONObject(responseBody)
-                        val data = jsonObj.getJSONObject("data").getJSONArray("BenHealthDetails")
-                            .toString()
-                        val bens = Gson().fromJson(data, Array<BenHealthDetails>::class.java)
-                        return if (bens.isNotEmpty()) {
-                            bens.last()
-                        } else {
-                            null
-                        }
-                    }
-
-                    401,5000, 5002 -> {
-                        if (JSONObject(responseBody).getString("errorMessage")
-                                .contentEquals("Invalid login key or session is expired")
-                        ) {
-                            val user = preferenceDao.getLoggedInUser()!!
-                            userRepo.refreshTokenTmc(user.userName, user.password)
-                            return getBeneficiaryWithId(benRegId)
-                        } else {
-                            NetworkResult.Error(
-                                0,
-                                JSONObject(responseBody).getString("errorMessage")
-                            )
-                        }
-                    }
-
-                    else -> {
-                        NetworkResult.Error(0, responseBody.toString())
-                    }
-                }
-            }
-        } catch (_: java.lang.Exception) {
-        }
-        return null
-    }
-
-
-    suspend fun sendOtp(mobileNo: String): SendOtpResponse? {
-        try {
-            var sendOtp = sendOtpRequest(mobileNo)
-            val response = tmcNetworkApiService.sendOtp(sendOtp)
-            if (response.isSuccessful) {
-                val responseBody = response.body()?.string()
-                when (responseBody?.let { JSONObject(it).getInt("statusCode") }) {
-                    200 -> {
-                        val jsonObj = JSONObject(responseBody)
-                        val data = jsonObj.getJSONObject("data").toString()
-                        val response = Gson().fromJson(data, SendOtpResponse::class.java)
-                        Toast.makeText(context,"Otp sent successfully",Toast.LENGTH_SHORT).show()
-                        return response
-                    }
-
-                    5000, 5002 -> {
-                        if (JSONObject(responseBody).getString("errorMessage")
-                                .contentEquals("Invalid login key or session is expired")
-                        ) {
-                            val user = preferenceDao.getLoggedInUser()!!
-                            userRepo.refreshTokenTmc(user.userName, user.password)
-
-                        } else {
-                            NetworkResult.Error(
-                                0,
-                                JSONObject(responseBody).getString("errorMessage")
-                            )
-                        }
-                    }
-
-                    else -> {
-                        NetworkResult.Error(0, responseBody.toString())
-                    }
-                }
-            }
-        } catch (_: java.lang.Exception) {
-        }
-        return null
-    }
-    suspend fun resendOtp(mobileNo: String): SendOtpResponse? {
-        try {
-            var sendOtp = sendOtpRequest(mobileNo)
-            val response = tmcNetworkApiService.resendOtp(sendOtp)
-            if (response.isSuccessful) {
-                val responseBody = response.body()?.string()
-                when (responseBody?.let { JSONObject(it).getInt("statusCode") }) {
-                    200 -> {
-                        val jsonObj = JSONObject(responseBody)
-                        val data = jsonObj.getJSONObject("data").toString()
-                        val response = Gson().fromJson(data, SendOtpResponse::class.java)
-                        Toast.makeText(context,"Otp sent successfully",Toast.LENGTH_SHORT).show()
-                        return response
-                    }
-
-                    5000, 5002 -> {
-                        if (JSONObject(responseBody).getString("errorMessage")
-                                .contentEquals("Invalid login key or session is expired")
-                        ) {
-                            val user = preferenceDao.getLoggedInUser()!!
-                            userRepo.refreshTokenTmc(user.userName, user.password)
-
-                        } else {
-                            NetworkResult.Error(
-                                0,
-                                JSONObject(responseBody).getString("errorMessage")
-                            )
-                        }
-                    }
-
-                    else -> {
-                        NetworkResult.Error(0, responseBody.toString())
-                    }
-                }
-            }
-        } catch (_: java.lang.Exception) {
-        }
-        return null
-    }
-
-    suspend fun verifyOtp(mobileNo: String,otp:Int): ValidateOtpResponse? {
-
-        var validateOtp = ValidateOtpRequest(otp,mobileNo)
-        val response = tmcNetworkApiService.validateOtp(validateOtp)
-        if (response.isSuccessful) {
-            val responseBody = response.body()?.string()
-            when (responseBody?.let { JSONObject(it).getInt("statusCode") }) {
-                200 -> {
-                    val jsonObj = JSONObject(responseBody)
-                    val data = jsonObj.getJSONObject("data").toString()
-                    val myresponse = Gson().fromJson(responseBody, ValidateOtpResponse::class.java)
-                    NewBenRegViewModel.isOtpVerified = true
-                    return myresponse
-                }
-
-                5000, 5002 -> {
-                    Toast.makeText(context,"Please enter valid OTP.",Toast.LENGTH_SHORT).show()
-
-                }
-
-                else -> {
-                    NetworkResult.Error(0, responseBody.toString())
-                }
-            }
-        }
-
-        return null
-    }
-
-
 
     suspend fun getMinBenId(): Long {
         return withContext(Dispatchers.IO) {
