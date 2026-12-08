@@ -167,7 +167,7 @@
         <item quantity="one">%d TrueNat order on this tablet is still waiting for results from the integrated machine.</item>
         <item quantity="other">%d TrueNat orders on this tablet are still waiting for results from the integrated machine.</item>
     </plurals>
-    <string name="camp_switch_body_results">They will still get results if that machine is reachable. Otherwise, enter the results manually from each beneficiary\'s card.</string>
+    <string name="camp_switch_body_results">Results from that machine may stop coming after the switch. If a result does not arrive, enter it manually from the beneficiary\'s card.</string>
     <string name="camp_switch_body_new_orders">New orders on every tablet in this camp will need manual results.</string>
     <string name="camp_switch_anyway">Switch anyway</string>
     <string name="camp_save_conflict_title">Camp setup changed</string>

@@ -600,7 +600,8 @@ class TBSuspectedQuickViewModel @Inject constructor(
                         val truenatAwaiting = updatedDiag?.trueNatOrderStatus.equals("PENDING", ignoreCase = true)
                         val rifAwaiting = updatedDiag?.rifOrderStatus.equals("PENDING", ignoreCase = true)
 
-                        if (xrayAwaiting || truenatAwaiting || rifAwaiting) {
+                        // The poll worker also replays manual results queued for later.
+                        if (xrayAwaiting || truenatAwaiting || rifAwaiting || anyPendingManualResultSync) {
                             WorkerUtils.triggerDiagnosticResultPollWorker(context)
                         }
 

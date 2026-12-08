@@ -188,7 +188,7 @@
         <item quantity="one">इस टैबलेट पर %d ट्रूनैट ऑर्डर अभी भी इंटीग्रेटेड मशीन के परिणाम की प्रतीक्षा में है।</item>
         <item quantity="other">इस टैबलेट पर %d ट्रूनैट ऑर्डर अभी भी इंटीग्रेटेड मशीन के परिणाम की प्रतीक्षा में हैं।</item>
     </plurals>
-    <string name="camp_switch_body_results">यदि वह मशीन उपलब्ध है तो उन्हें परिणाम मिलते रहेंगे। अन्यथा, हर लाभार्थी के कार्ड से परिणाम मैन्युअल रूप से दर्ज करें।</string>
+    <string name="camp_switch_body_results">बदलाव के बाद उस मशीन से परिणाम आना बंद हो सकते हैं। यदि परिणाम न आए, तो लाभार्थी के कार्ड से उसे मैन्युअल रूप से दर्ज करें।</string>
     <string name="camp_switch_body_new_orders">इस कैंप के हर टैबलेट पर नए ऑर्डर के परिणाम मैन्युअल रूप से दर्ज करने होंगे।</string>
     <string name="camp_switch_anyway">फिर भी बदलें</string>
     <string name="camp_save_conflict_title">कैंप सेटअप बदल गया</string>

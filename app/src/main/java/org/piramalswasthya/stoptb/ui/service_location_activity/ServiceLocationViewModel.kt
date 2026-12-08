@@ -156,8 +156,11 @@ class ServiceTypeViewModel @Inject constructor(
                 selectedCampModes = null
             }
             CampConfigResult.NotConfigured -> campHubState = CampHubState.NOT_CONFIGURED
-            // A refused save leaves the hub's values in place.
-            CampConfigResult.NotAllowed -> selectedCampModes = null
+            // A refused save leaves the hub's values in place; a refused read is shown read-only.
+            CampConfigResult.NotAllowed -> {
+                selectedCampModes = null
+                if (campHubState == CampHubState.LOADING) campHubState = CampHubState.OFFLINE
+            }
             is CampConfigResult.Unavailable -> campHubState = CampHubState.OFFLINE
         }
         publishCampPanel()

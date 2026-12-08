@@ -290,7 +290,8 @@ class ServiceLocationActivity : AppCompatActivity() {
             binding.btnContinue.isEnabled = true
         }
         when (result) {
-            is CampConfigResult.Loaded -> saveVillageAndContinue()
+            // A device changed again while saving: stay so the new pick can be submitted.
+            is CampConfigResult.Loaded -> if (viewModel.pendingCampChange() == null) saveVillageAndContinue()
             is CampConfigResult.Conflict -> MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.camp_save_conflict_title)
                 .setMessage(R.string.camp_save_conflict_message)

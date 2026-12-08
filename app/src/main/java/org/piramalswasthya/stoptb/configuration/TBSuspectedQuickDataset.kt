@@ -1517,21 +1517,21 @@ class TBSuspectedQuickDataset(
         val saved = diagnosticsCache
         if (shouldShowDigitalChestXray()) {
             showReadOnlyOrder(
-                xrayView(), digitalChestXrayConducted, digitalChestXrayResult,
+                xrayView(), digitalChestXrayConducted, digitalChestXrayResult, reasonNotConductedChestXray,
                 getLocalValueInArray(R.array.tb_digital_xray_result, saved?.chestXRayResult) ?: saved?.chestXRayResult
             )
         }
         if (shouldShowTrueNatConducted()) {
             val mtb = mapMtbResultForUi(saved?.naatResult)
             showReadOnlyOrder(
-                trueNatView(), trueNatConducted, trueNatResult,
+                trueNatView(), trueNatConducted, trueNatResult, reasonNotConductedNaat,
                 getLocalValueInArray(R.array.tb_truenat_mtb_result, mtb) ?: mtb
             )
         }
         if (showRifSection()) {
             val rif = mapRifResultForUi(saved?.trueNatRifResult)
             showReadOnlyOrder(
-                rifView(), rifConducted, trueNatRifResult,
+                rifView(), rifConducted, trueNatRifResult, reasonNotConductedRif,
                 getLocalValueInArray(R.array.tb_truenat_rif_result, rif) ?: rif
             )
         }
@@ -1565,6 +1565,7 @@ class TBSuspectedQuickDataset(
         view: OrderStatusView,
         conducted: FormElement,
         result: FormElement,
+        reason: FormElement,
         storedResult: String?
     ) {
         conducted.value = boolToYesNo(view.conducted)
@@ -1581,6 +1582,9 @@ class TBSuspectedQuickDataset(
             OrderStatusView.NO_ORDER -> resources.getString(R.string.tb_order_not_created)
             // Conducted is No: the not-conducted reason is shown instead.
             OrderStatusView.CLOSED -> null
+        }
+        if (view == OrderStatusView.CLOSED && reason.value.isNullOrBlank()) {
+            reason.value = resources.getString(R.string.tb_order_closed)
         }
     }
 
