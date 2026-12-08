@@ -27,6 +27,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.configuration.GeneralOpdMasterConfig
+import org.piramalswasthya.stoptb.configuration.tb.TbTokenRules
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
@@ -312,6 +313,7 @@ class TbPullRepo @Inject constructor(
             if ((latest[key]?.first ?: Long.MIN_VALUE) >= orderId) continue
             latest[key] = orderId to parseFeedOrder(item)
         }
+        saveFeedOrderTokens(records)
         val typeOrder = listOf("SPUTUM_TRUENAT", "MDR_RIF", "XRAY_CHEST")
         val now = System.currentTimeMillis()
         val skippedBefore = preferenceDao.getFeedSkippedOrders()
@@ -448,6 +450,27 @@ class TbPullRepo @Inject constructor(
                 ?: item?.optLong("benRegID", 0L)?.takeIf { it > 0L }),
             "localSyncState" to state?.name, "localUpdatedAt" to localUpdatedAt,
             "serverUpdatedAt" to serverUpdatedAt)
+    }
+
+    /**
+     * Stores each beneficiary's token number: the "id" of its newest X-ray order. Kept apart
+     * from the order merge above: an order row that merge skips (older than a local order, or than
+     * the stored one) still carries the beneficiary's token. A beneficiary not on this device is
+     * no-op (the UPDATE matches no row).
+     */
+    private suspend fun saveFeedOrderTokens(records: JSONArray) {
+        val orders = (0 until records.length()).mapNotNull { index ->
+            val item = records.optJSONObject(index) ?: return@mapNotNull null
+            TbTokenRules.FeedOrder(
+                beneficiaryId = item.optLong("beneficiaryId", 0L),
+                orderType = item.optStringOrNull("orderType"),
+                orderId = item.optLong("id", 0L)
+            )
+        }
+        val tokens = TbTokenRules.latestXrayTokens(orders)
+        var saved = 0
+        tokens.forEach { (benId, tokenId) -> saved += benDao.updateTokenId(benId, tokenId) }
+        if (saved > 0) Timber.d("Feed diagnostic orders: stored $saved token number(s)")
     }
 
     /** One `diagnosticOrder` feed record, in the `results` list shape or the older flat one. */

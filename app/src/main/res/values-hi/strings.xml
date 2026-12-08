@@ -629,6 +629,8 @@
     <string name="tb_presumptive_alert_refer_pregnant">ट्रूनैट टेस्ट के लिए थूक एकत्र करें</string>
     <string name="tb_presumptive_alert_liquid_culture">लिक्विड कल्चर टेस्ट के लिए रेफर करें</string>
     <string name="tb_presumptive_alert_family">परिवार के सभी सदस्यों की स्क्रीनिंग की सलाह दें</string>
+    <string name="tb_token_number">टोकन नंबर: %1$s</string>
+    <string name="tb_token_fetching">आपका टोकन नंबर लाया जा रहा है…</string>
     <string name="referred_for_digital_chest_xray">डिजिटल चेस्ट एक्स-रे के लिए रेफर किया गया</string>
     <string name="referred_for_sputum_collection">स्पुटम कलेक्शन के लिए रेफर किया गया</string>
     <string name="recommended_for_truenat_test">ट्रूनैट टेस्ट की सिफारिश</string>

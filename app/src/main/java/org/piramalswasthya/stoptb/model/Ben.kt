@@ -889,6 +889,10 @@ data class BenRegCache(
     var chestXrayDoneDate: Long? = null,
     var trunatTestDoneDate: Long? = null,
 
+    // Server-issued token number, read from the beneficiary pull / changes feed only (v80).
+    // Null until the server has issued one; never sent back on the push.
+    var tokenId: Long? = null,
+
 
     var benRegId: Long = 0,
 

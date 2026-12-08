@@ -91,6 +91,14 @@ interface BenDao :
     @Query("UPDATE BENEFICIARY SET nikshayId = :nikshayId WHERE beneficiaryId = :benId AND IFNULL(nikshayId, '') != :nikshayId")
     suspend fun updateNikshayId(benId: Long, nikshayId: String): Int
 
+    // Token number from the beneficiary's latest X-ray order (changes feed). Same no-op-when-unchanged
+    // rule as updateNikshayId; leaves syncState alone, as the token is server data.
+    @Query("UPDATE BENEFICIARY SET tokenId = :tokenId WHERE beneficiaryId = :benId AND IFNULL(tokenId, 0) != :tokenId")
+    suspend fun updateTokenId(benId: Long, tokenId: Long): Int
+
+    @Query("SELECT tokenId FROM BENEFICIARY WHERE beneficiaryId = :benId")
+    fun getTokenIdFlow(benId: Long): Flow<Long?>
+
     // Fills a missing beneficiary Nikshay ID from the latest TB diagnostics, else TB suspected, record.
     // Same rule as TBRepo.linkNikshayIdToBen: trimmed, blank and "N/A" skipped.
     @Query("""

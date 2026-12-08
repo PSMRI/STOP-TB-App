@@ -1846,6 +1846,15 @@ abstract class InAppDb : RoomDatabase() {
             }
         }
 
+        /** v80: BENEFICIARY.tokenId, the server-issued token number shown after a TB screening. */
+        val MIGRATION_79_80 = object : Migration(79, 80) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                if (!columnExists(database, "BENEFICIARY", "tokenId")) {
+                    database.execSQL("ALTER TABLE BENEFICIARY ADD COLUMN tokenId INTEGER")
+                }
+            }
+        }
+
         // Same SQL Room generates for TbBenSummary (schemas/78.json).
         private const val TB_BEN_SUMMARY_CREATE_V79 = "CREATE TABLE IF NOT EXISTS `TB_BEN_SUMMARY` (`beneficiaryId` INTEGER NOT NULL," +
             " `hasScreening` INTEGER NOT NULL, `pregVitals` INTEGER NOT NULL, `xrayList` INTEGER NOT NULL," +
@@ -2459,7 +2468,7 @@ abstract class InAppDb : RoomDatabase() {
 
 
         // Bump together with a new MIGRATION_x_y added to MIGRATIONS below.
-        const val DB_VERSION = 79
+        const val DB_VERSION = 80
 
         // Oldest schema version that can be migrated in place.
         const val OLDEST_MIGRATABLE_VERSION = 2
@@ -2543,7 +2552,8 @@ abstract class InAppDb : RoomDatabase() {
             MIGRATION_75_76,
             MIGRATION_76_77,
             MIGRATION_77_78,
-            MIGRATION_78_79
+            MIGRATION_78_79,
+            MIGRATION_79_80
         )
 
         fun getInstance(appContext: Context): InAppDb {

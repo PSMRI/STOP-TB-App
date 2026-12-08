@@ -1,5 +1,6 @@
 package org.piramalswasthya.stoptb.repositories
 
+import org.piramalswasthya.stoptb.configuration.tb.TbTokenRules
 import org.piramalswasthya.stoptb.helpers.logSyncSkip
 import org.piramalswasthya.stoptb.helpers.SyncDailyStore
 
@@ -295,6 +296,9 @@ class BenRepo @Inject constructor(
         }
     }
 
+    /** The beneficiary's token number; emits again whenever the changes feed stores one. */
+    fun getTokenIdFlow(benId: Long): Flow<Long?> = benDao.getTokenIdFlow(benId)
+
     /**
      * Returns the server benId if [benId] is a temp ID the push has since replaced
      * (Camp Mode pushes within seconds, often while a form for the temp ID is open);
@@ -521,6 +525,7 @@ class BenRepo @Inject constructor(
             }
             ben.userImage = finalImagePath
             requeueIfPendingPush(ben)
+            keepStoredTokenId(ben)
             if (updateIfExists && benDao.getBen(ben.beneficiaryId) != null) {
                 benDao.updateBen(ben)
             } else {
@@ -535,9 +540,18 @@ class BenRepo @Inject constructor(
     suspend fun updateRecord(ben: BenRegCache) {
         withContext(Dispatchers.IO) {
             requeueIfPendingPush(ben)
+            keepStoredTokenId(ben)
             benDao.updateBen(ben)
             if (!ben.isDraft) SyncDailyStore.record("BENEFICIARY", listOf(ben.beneficiaryId), "SAVE", "SUCCESS")
         }
+    }
+
+    /**
+     * A beneficiary edited on this device was loaded before the changes feed may have stored its
+     * token, and saving that copy would write the token back to null; the feed does not resend it.
+     */
+    private suspend fun keepStoredTokenId(ben: BenRegCache) {
+        if (ben.tokenId == null) ben.tokenId = benDao.getBen(ben.beneficiaryId)?.tokenId
     }
 
     // Edit flows set processed to 'N'/'U' but reuse the syncState loaded with
@@ -1511,6 +1525,7 @@ class BenRepo @Inject constructor(
                             "benId" to serverBen.beneficiaryId)
                     }
                     else -> {
+                        serverBen.tokenId = TbTokenRules.mergedTokenId(serverBen.tokenId, local.tokenId)
                         benDao.updateBen(serverBen)
                         updated++
                         savedBeneficiaries.add(serverBen.beneficiaryId)
@@ -1794,6 +1809,7 @@ class BenRepo @Inject constructor(
 
                                 ashaId = jsonObject.optInt("ashaId", 0),
                                 benRegId = jsonObject.optLong("BenRegId", 0L),
+                                tokenId = TbTokenRules.parseTokenId(jsonObject.opt("tokenId")),
 
                                 gpsLatitude = benGpsLatitude,
                                 gpsLongitude = benGpsLongitude,

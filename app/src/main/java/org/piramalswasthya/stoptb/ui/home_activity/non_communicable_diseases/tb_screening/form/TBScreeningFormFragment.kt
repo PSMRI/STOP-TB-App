@@ -18,16 +18,19 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import androidx.swiperefreshlayout.widget.CircularProgressDrawable
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.R
 import androidx.activity.OnBackPressedCallback
 import org.piramalswasthya.stoptb.adapters.FormInputAdapter
+import org.piramalswasthya.stoptb.configuration.tb.TbTokenRules
 import org.piramalswasthya.stoptb.databinding.FragmentNewFormBinding
 import org.piramalswasthya.stoptb.helpers.applyAutoFlowBackPolicyOnResume
 import org.piramalswasthya.stoptb.helpers.blockBackNavigationInAutoFlow
@@ -140,6 +143,7 @@ class TBScreeningFormFragment : Fragment() {
         viewModel.benAgeGender.observe(viewLifecycleOwner) {
             binding.tvAgeGender.text = it
         }
+        viewModel.tokenState.observe(viewLifecycleOwner) { renderTokenState(it) }
         // TB Screening: show legend first, then the symptoms title just above questions.
         binding.tvFormFooter.visibility = View.VISIBLE
         val line1 = getString(R.string.tb_screening_legend_xray_sputum) // "* Refer..."
@@ -217,7 +221,36 @@ class TBScreeningFormFragment : Fragment() {
             requireContext(),
             resources.getString(R.string.tb_screening_submitted), Toast.LENGTH_SHORT
         ).show()
-        findNavController().navigateUp()
+        // Stay on the form, read-only, so the header can show the token number when the X-ray
+        // order brings it; Back leaves the form.
+        viewModel.onSaveSuccessHandled()
+    }
+
+    /** Token row of the patient header; the spinner is the X-ray card's "Fetching result…" one. */
+    private fun renderTokenState(state: TbTokenRules.TokenState) {
+        (binding.ivTokenFetching.drawable as? CircularProgressDrawable)?.stop()
+        binding.ivTokenFetching.setImageDrawable(null)
+        binding.llTokenFetching.visibility = View.GONE
+        binding.tvTokenNumber.visibility = View.GONE
+        when (state) {
+            TbTokenRules.TokenState.Hidden -> Unit
+            TbTokenRules.TokenState.Loading -> {
+                binding.ivTokenFetching.setImageDrawable(
+                    CircularProgressDrawable(requireContext()).apply {
+                        setStyle(CircularProgressDrawable.DEFAULT)
+                        setColorSchemeColors(
+                            ContextCompat.getColor(requireContext(), android.R.color.holo_orange_dark)
+                        )
+                        start()
+                    }
+                )
+                binding.llTokenFetching.visibility = View.VISIBLE
+            }
+            is TbTokenRules.TokenState.Ready -> {
+                binding.tvTokenNumber.text = getString(R.string.tb_token_number, state.tokenId.toString())
+                binding.tvTokenNumber.visibility = View.VISIBLE
+            }
+        }
     }
 
     private fun validateCurrentPage(): Boolean {
@@ -293,6 +326,7 @@ class TBScreeningFormFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        (binding.ivTokenFetching.drawable as? CircularProgressDrawable)?.stop()
         super.onDestroyView()
         _binding = null
     }
