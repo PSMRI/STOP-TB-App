@@ -21,6 +21,7 @@ import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.databinding.FragmentVitalScreenBinding
 import org.piramalswasthya.stoptb.helpers.applyAutoFlowBackPolicyOnResume
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
+import org.piramalswasthya.stoptb.utils.CommonConstants
 import org.piramalswasthya.stoptb.utils.scrollToFormValidationField
 import org.piramalswasthya.stoptb.configuration.OptionOrdering
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
@@ -323,7 +324,7 @@ class VitalScreenFragment : Fragment() {
         // Matches the "Not Applicable" / "Unknown" defaults used in TB Screening's
         // risk-factor and HIV-status fields, so the two forms report the same
         // fallback code/id when these fields aren't collected on this screen.
-        private const val NOT_APPLICABLE_RISK_FACTOR_ID = 38 // index of NOT_APPLICABLE in riskFactorCodes + 1
+        private val NOT_APPLICABLE_RISK_FACTOR_ID = CommonConstants.riskFactorId("NOT_APPLICABLE")
         private const val UNKNOWN_HIV_STATUS_ID = 4
     }
 
