@@ -201,6 +201,38 @@ class AmritApiCallerTest {
     }
 
     @Test
+    fun `body marked expired by isExpiredBody refreshes once and retries once`(): Unit = runBlocking {
+        val calls = Calls({ ok("Invalid login key or session is expired") }, { ok("""{"statusCode":200}""") })
+
+        val result = caller.call(calls.request, isExpiredBody = { !it.startsWith("{") && it.contains("Invalid login key") })
+
+        assertThat(result).isEqualTo(AmritCallResult.Success(200, 200, """{"statusCode":200}"""))
+        assertThat(calls.count).isEqualTo(2)
+        assertThat(refreshCalls).hasSize(1)
+    }
+
+    @Test
+    fun `non-object expiry body without isExpiredBody is returned without refresh`(): Unit = runBlocking {
+        val body = "Invalid login key or session is expired"
+
+        val result = caller.call(Calls({ ok(body) }).request)
+
+        assertThat(result).isEqualTo(AmritCallResult.Success(200, 0, body))
+        assertThat(refreshCalls).isEmpty()
+    }
+
+    @Test
+    fun `body still marked expired after refresh returns AuthFailed`(): Unit = runBlocking {
+        val calls = Calls({ ok("5002") }, { ok("5002") })
+
+        val result = caller.call(calls.request, isExpiredBody = { it == "5002" })
+
+        assertThat(result).isEqualTo(AmritCallResult.AuthFailed(AmritCallResult.AuthFailed.Reason.STILL_EXPIRED_AFTER_REFRESH))
+        assertThat(calls.count).isEqualTo(2)
+        assertThat(refreshCalls).hasSize(1)
+    }
+
+    @Test
     fun `bodyStatusCode matches optInt behaviour`() {
         assertThat(AmritApiCaller.bodyStatusCode("""{"statusCode":5002}""")).isEqualTo(5002)
         assertThat(AmritApiCaller.bodyStatusCode("""{"statusCode":"5002"}""")).isEqualTo(5002)

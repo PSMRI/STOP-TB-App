@@ -16,6 +16,7 @@ import org.piramalswasthya.stoptb.helpers.AmritApiCaller
 import org.piramalswasthya.stoptb.helpers.AmritCallResult
 import org.piramalswasthya.stoptb.helpers.SyncDailyStore
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
@@ -293,6 +294,8 @@ class VitalRepo @Inject constructor(
     ): Boolean {
         val benIds = records.map { (vital, _) -> vital.benId }
         return try {
+            // Body of the last attempt, to record a body that is not a JSON object as before.
+            var lastBody: String? = null
             // An expired login (401/5002) is refreshed and retried once inside AmritApiCaller.
             val result = amritApiCaller.call(
                 request = {
@@ -302,17 +305,30 @@ class VitalRepo @Inject constructor(
                 },
                 readBody = { response ->
                     response.body()?.string().also { body ->
+                        lastBody = body
                         SyncDailyStore.response("GENERAL_EXAMINATION", benIds, response.code(), body)
                     }
                 },
+                // As before, a body that is not a JSON object but names an expired login
+                // (401, 5002, Invalid login key) also refreshes the token and retries once.
+                isExpiredBody = { body -> jsonObjectError(body)?.let(::isExpiredLoginError) == true },
+                // As before, an HTTP 401 is a plain failure, not refreshed.
+                refreshOnHttp401 = false,
             )
             when (result) {
-                is AmritCallResult.Success -> result.statusCode == 200
+                is AmritCallResult.Success -> if (result.statusCode == 200) true else {
+                    recordNonObjectBody(lastBody, benIds)
+                    false
+                }
                 is AmritCallResult.HttpError -> {
                     SyncDailyStore.response("GENERAL_EXAMINATION", benIds, result.httpCode, null)
                     false
                 }
-                is AmritCallResult.EmptyBody, is AmritCallResult.AuthFailed -> false
+                is AmritCallResult.AuthFailed -> {
+                    recordNonObjectBody(lastBody, benIds)
+                    false
+                }
+                is AmritCallResult.EmptyBody -> false
             }
         } catch (e: IOException) {
             SyncDailyStore.record("GENERAL_EXAMINATION", benIds, "PUSH", "FAILURE", "NETWORK_${e.javaClass.simpleName}")
@@ -322,6 +338,35 @@ class VitalRepo @Inject constructor(
             SyncDailyStore.record("GENERAL_EXAMINATION", benIds, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
             false
         }
+    }
+
+    /**
+     * The error from reading [body] as a JSON object, as the save response was read before;
+     * null for a blank body (a plain failure) or a JSON object.
+     */
+    private fun jsonObjectError(body: String?): JSONException? {
+        if (body.isNullOrBlank()) return null
+        return try {
+            JSONObject(body)
+            null
+        } catch (e: JSONException) {
+            e
+        }
+    }
+
+    /** Same check as before: the read error names an expired login. */
+    private fun isExpiredLoginError(e: JSONException): Boolean {
+        val message = e.message.orEmpty()
+        return message.contains("401") ||
+                message.contains("5002") ||
+                message.contains("Invalid login key", ignoreCase = true)
+    }
+
+    /** A body that is not a JSON object was recorded as an exception before; keep that. */
+    private suspend fun recordNonObjectBody(body: String?, benIds: List<Long>) {
+        val error = jsonObjectError(body) ?: return
+        Timber.e(error, "Vital sync failed for benIds=%s", benIds)
+        SyncDailyStore.record("GENERAL_EXAMINATION", benIds, "PUSH", "FAILURE", "EXCEPTION_${error.javaClass.simpleName}")
     }
 
     private fun parseIntList(value: String?): List<Int>? {

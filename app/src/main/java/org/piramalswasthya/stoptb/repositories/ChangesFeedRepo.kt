@@ -122,14 +122,22 @@ class ChangesFeedRepo @Inject constructor(
         val refreshBudget = RefreshBudget.shared()
         var pages = 0
         while (true) {
-            // An expired login (401/5002) is refreshed and the page retried once inside AmritApiCaller.
+            // Body statusCode of the last attempt, for the "not authorised" message as before.
+            var lastStatus = 0
+            // An expired login (body statusCode 401/5002) is refreshed and the page retried once
+            // inside AmritApiCaller.
             val result = amritApiCaller.call(
                 request = {
                     api.getSyncChanges(
                         SyncChangesRequest(token, user.serviceMapId, villages, APPLIED_TYPES, PAGE_SIZE)
                     )
                 },
+                readBody = { response ->
+                    response.body()?.string()?.also { lastStatus = JSONObject(it).optInt("statusCode") }
+                },
                 refreshBudget = refreshBudget,
+                // As before, an HTTP 401 is handled with the other HTTP errors below, not refreshed.
+                refreshOnHttp401 = false,
             )
             val body = when (result) {
                 is AmritCallResult.Success -> JSONObject(result.body)
@@ -146,7 +154,7 @@ class ChangesFeedRepo @Inject constructor(
                     else -> throw IllegalStateException("Changes feed HTTP $code")
                 }
                 is AmritCallResult.EmptyBody -> throw IOException("Changes feed: empty body")
-                is AmritCallResult.AuthFailed -> throw IllegalStateException("Changes feed: not authorised")
+                is AmritCallResult.AuthFailed -> throw IllegalStateException("Changes feed: not authorised ($lastStatus)")
             }
             val status = body.optInt("statusCode")
             if (status != 200) {

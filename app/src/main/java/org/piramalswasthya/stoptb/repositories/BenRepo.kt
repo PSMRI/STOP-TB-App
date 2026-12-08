@@ -645,6 +645,9 @@ class BenRepo @Inject constructor(
                         failureRecorded = SyncDailyStore.response("BENEFICIARY", listOf(oldDiagnosticId), response.code(), body, "REGISTER")
                     }
                 },
+                // As before, an HTTP 401 is not refreshed: it is recorded below as a rejected
+                // response. Only a body statusCode of 401/5002 refreshes the login.
+                refreshOnHttp401 = false,
             )
             val responseString = when (result) {
                 is AmritCallResult.Success -> result.body
@@ -660,7 +663,7 @@ class BenRepo @Inject constructor(
                 is AmritCallResult.Success -> result.httpCode
                 is AmritCallResult.HttpError -> result.httpCode
                 is AmritCallResult.EmptyBody -> result.httpCode
-                // Only read when there is no body, i.e. the server answered HTTP 401.
+                // Not read: an AuthFailed result always has the expired-login body above.
                 is AmritCallResult.AuthFailed -> 401
             }
             if (responseString != null) {
@@ -712,6 +715,12 @@ class BenRepo @Inject constructor(
                 }
                 Timber.e("Amrit push beneficiary registration failed: statusCode=$responseStatusCode, error=$errorMessage, benId=${ben.beneficiaryId}")
                 lastBenUploadError = "statusCode=$responseStatusCode: $errorMessage"
+                // As before: still expired after the refresh and retry, so refresh once more and,
+                // if that works, end with a timeout so the worker retries the sync.
+                if (result is AmritCallResult.AuthFailed &&
+                    result.reason == AmritCallResult.AuthFailed.Reason.STILL_EXPIRED_AFTER_REFRESH &&
+                    userRepo.refreshTokenTmc(user.userName, user.password)
+                ) throw SocketTimeoutException("Login still expired after token refresh")
             } else {
                 Timber.e("Amrit push beneficiary registration failed: response body is null, httpStatus=$statusCode, benId=${ben.beneficiaryId}")
                 lastBenUploadError = "HTTP $statusCode, empty response"

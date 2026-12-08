@@ -1,10 +1,10 @@
 package org.piramalswasthya.stoptb.helpers
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
@@ -16,12 +16,19 @@ class TokenRefreshGateTest {
     fun `concurrent callers share one refresh`(): Unit = runBlocking {
         val jwt = AtomicReference("old-jwt")
         val refreshCalls = AtomicInteger(0)
+        // The first caller reads the JWT twice (before and inside the lock), the two waiting
+        // callers once each before the lock: hold the refresh until all of them read the old JWT.
+        val reads = AtomicInteger(0)
+        val allReadOldJwt = CompletableDeferred<Unit>()
+        val readJwt = {
+            jwt.get().also { if (reads.incrementAndGet() >= 4) allReadOldJwt.complete(Unit) }
+        }
 
         val results = (1..3).map {
             async(Dispatchers.Default) {
-                TokenRefreshGate.refreshOnce(currentJwt = { jwt.get() }) {
+                TokenRefreshGate.refreshOnce(currentJwt = readJwt) {
                     refreshCalls.incrementAndGet()
-                    delay(100)
+                    allReadOldJwt.await()
                     jwt.set("new-jwt")
                     true
                 }

@@ -76,14 +76,18 @@ class AmritApiCaller internal constructor(
      *
      * With [refreshOnHttp401] false, an HTTP 401 is returned as [AmritCallResult.HttpError]
      * instead of being treated as an expired login; only the body statusCode 401/5002 is.
+     *
+     * [isExpiredBody] marks other bodies of a successful response as an expired login, for
+     * callers that also refreshed on those before.
      */
     suspend fun call(
         request: suspend () -> Response<ResponseBody>,
         readBody: suspend (Response<ResponseBody>) -> String? = { it.body()?.string() },
         refreshBudget: RefreshBudget = RefreshBudget.perCall(),
         refreshOnHttp401: Boolean = true,
+        isExpiredBody: (String) -> Boolean = { false },
     ): AmritCallResult {
-        val first = execute(request, readBody, refreshOnHttp401)
+        val first = execute(request, readBody, refreshOnHttp401, isExpiredBody)
         if (first != null) return first
 
         if (!refreshBudget.tryUse()) {
@@ -100,7 +104,7 @@ class AmritApiCaller internal constructor(
             return AmritCallResult.AuthFailed(AmritCallResult.AuthFailed.Reason.REFRESH_FAILED)
         }
 
-        val retry = execute(request, readBody, refreshOnHttp401)
+        val retry = execute(request, readBody, refreshOnHttp401, isExpiredBody)
         if (retry != null) return retry
         Timber.w("Amrit call: still unauthorised after token refresh")
         return AmritCallResult.AuthFailed(AmritCallResult.AuthFailed.Reason.STILL_EXPIRED_AFTER_REFRESH)
@@ -111,6 +115,7 @@ class AmritApiCaller internal constructor(
         request: suspend () -> Response<ResponseBody>,
         readBody: suspend (Response<ResponseBody>) -> String?,
         refreshOnHttp401: Boolean,
+        isExpiredBody: (String) -> Boolean,
     ): AmritCallResult? {
         val response = request()
         val httpCode = response.code()
@@ -120,7 +125,7 @@ class AmritApiCaller internal constructor(
         }
         val body = readBody(response) ?: return AmritCallResult.EmptyBody(httpCode)
         val statusCode = bodyStatusCode(body)
-        if (statusCode in AUTH_EXPIRED_STATUS_CODES) return null
+        if (statusCode in AUTH_EXPIRED_STATUS_CODES || isExpiredBody(body)) return null
         return AmritCallResult.Success(httpCode, statusCode, body)
     }
 
