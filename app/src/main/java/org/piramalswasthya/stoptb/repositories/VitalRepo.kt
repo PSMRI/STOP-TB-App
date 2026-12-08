@@ -12,8 +12,11 @@ import kotlinx.coroutines.flow.flowOn
 import org.piramalswasthya.stoptb.utils.throttleLatest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
+import org.piramalswasthya.stoptb.helpers.AmritApiCaller
+import org.piramalswasthya.stoptb.helpers.AmritCallResult
 import org.piramalswasthya.stoptb.helpers.SyncDailyStore
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
@@ -42,7 +45,7 @@ class VitalRepo @Inject constructor(
     private val vitalDao: VitalDao,
     private val benDao: BenDao,
     private val preferenceDao: PreferenceDao,
-    private val userRepo: UserRepo,
+    private val amritApiCaller: AmritApiCaller,
     private val tmcNetworkApiService: AmritApiService,
     private val database: InAppDb,
     @org.piramalswasthya.stoptb.di.ApplicationScope private val appScope: kotlinx.coroutines.CoroutineScope
@@ -288,66 +291,82 @@ class VitalRepo @Inject constructor(
     private suspend fun pushVitalChunk(
         records: List<Pair<VitalCache, Long>>,
         user: org.piramalswasthya.stoptb.model.User,
-        retriedAfterRefresh: Boolean = false
     ): Boolean {
+        val benIds = records.map { (vital, _) -> vital.benId }
         return try {
-            val response = tmcNetworkApiService.saveGeneralExamination(
-                records.map { (vital, benRegId) -> GeneralExaminationSaveRequest.from(vital.copy(benRegId = benRegId), user) }
-            )
-
-            val responseBody = response.body()?.string()
-            SyncDailyStore.response("GENERAL_EXAMINATION", records.map { (vital, _) -> vital.benId }, response.code(), responseBody)
-
-            if (!response.isSuccessful || responseBody.isNullOrBlank()) {
-                return false
-            }
-
-            val statusCode = JSONObject(responseBody).optInt("statusCode", 0)
-
-            when (statusCode) {
-                200 -> true
-
-                401, 5002 -> {
-                    if (!retriedAfterRefresh && userRepo.refreshTokenTmc(user.userName, user.password)) {
-                        pushVitalChunk(records, user, retriedAfterRefresh = true)
-                    } else {
-                        false
+            // Body of the last attempt, to record a body that is not a JSON object as before.
+            var lastBody: String? = null
+            // An expired login (401/5002) is refreshed and retried once inside AmritApiCaller.
+            val result = amritApiCaller.call(
+                request = {
+                    tmcNetworkApiService.saveGeneralExamination(
+                        records.map { (vital, benRegId) -> GeneralExaminationSaveRequest.from(vital.copy(benRegId = benRegId), user) }
+                    )
+                },
+                readBody = { response ->
+                    response.body()?.string().also { body ->
+                        lastBody = body
+                        SyncDailyStore.response("GENERAL_EXAMINATION", benIds, response.code(), body)
                     }
+                },
+                // As before, a body that is not a JSON object but names an expired login
+                // (401, 5002, Invalid login key) also refreshes the token and retries once.
+                isExpiredBody = { body -> jsonObjectError(body)?.let(::isExpiredLoginError) == true },
+                // As before, an HTTP 401 is a plain failure, not refreshed.
+                refreshOnHttp401 = false,
+            )
+            when (result) {
+                is AmritCallResult.Success -> if (result.statusCode == 200) true else {
+                    recordNonObjectBody(lastBody, benIds)
+                    false
                 }
-
-                else -> false
+                is AmritCallResult.HttpError -> {
+                    SyncDailyStore.response("GENERAL_EXAMINATION", benIds, result.httpCode, null)
+                    false
+                }
+                is AmritCallResult.AuthFailed -> {
+                    recordNonObjectBody(lastBody, benIds)
+                    false
+                }
+                is AmritCallResult.EmptyBody -> false
             }
-
         } catch (e: IOException) {
-            SyncDailyStore.record("GENERAL_EXAMINATION", records.map { (vital, _) -> vital.benId }, "PUSH", "FAILURE", "NETWORK_${e.javaClass.simpleName}")
+            SyncDailyStore.record("GENERAL_EXAMINATION", benIds, "PUSH", "FAILURE", "NETWORK_${e.javaClass.simpleName}")
             throw e
         } catch (e: Exception) {
-            if (!retriedAfterRefresh && shouldRetryWithRefresh(e, user.userName, user.password)) {
-                pushVitalChunk(records, user, retriedAfterRefresh = true)
-            } else {
-                Timber.e(e, "Vital sync failed for benIds=%s", records.map { (vital, _) -> vital.benId })
-                SyncDailyStore.record("GENERAL_EXAMINATION", records.map { (vital, _) -> vital.benId }, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
-                false
-            }
+            Timber.e(e, "Vital sync failed for benIds=%s", benIds)
+            SyncDailyStore.record("GENERAL_EXAMINATION", benIds, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
+            false
         }
     }
 
-    private suspend fun shouldRetryWithRefresh(
-        error: Exception,
-        userName: String,
-        password: String
-    ): Boolean {
-        val message = error.message.orEmpty()
-
-        return if (
-            message.contains("401") ||
-            message.contains("5002") ||
-            message.contains("Invalid login key", ignoreCase = true)
-        ) {
-            userRepo.refreshTokenTmc(userName, password)
-        } else {
-            false
+    /**
+     * The error from reading [body] as a JSON object, as the save response was read before;
+     * null for a blank body (a plain failure) or a JSON object.
+     */
+    private fun jsonObjectError(body: String?): JSONException? {
+        if (body.isNullOrBlank()) return null
+        return try {
+            JSONObject(body)
+            null
+        } catch (e: JSONException) {
+            e
         }
+    }
+
+    /** Same check as before: the read error names an expired login. */
+    private fun isExpiredLoginError(e: JSONException): Boolean {
+        val message = e.message.orEmpty()
+        return message.contains("401") ||
+                message.contains("5002") ||
+                message.contains("Invalid login key", ignoreCase = true)
+    }
+
+    /** A body that is not a JSON object was recorded as an exception before; keep that. */
+    private suspend fun recordNonObjectBody(body: String?, benIds: List<Long>) {
+        val error = jsonObjectError(body) ?: return
+        Timber.e(error, "Vital sync failed for benIds=%s", benIds)
+        SyncDailyStore.record("GENERAL_EXAMINATION", benIds, "PUSH", "FAILURE", "EXCEPTION_${error.javaClass.simpleName}")
     }
 
     private fun parseIntList(value: String?): List<Int>? {
