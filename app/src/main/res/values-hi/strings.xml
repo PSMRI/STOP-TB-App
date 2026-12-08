@@ -973,6 +973,12 @@
 
     <!-- Diagnostics form — referral + denial / not-conducted strings -->
     <string name="tb_referred_for_digital_chest_xray">डिजिटल छाती एक्स-रे के लिए रेफर किया गया?</string>
+    <string name="tb_order_waiting_result">परिणाम की प्रतीक्षा है</string>
+    <string name="tb_order_not_created">ऑर्डर अभी नहीं बना है</string>
+    <string name="tb_order_invalid_retesting">अमान्य परीक्षण – दोबारा जांच हो रही है</string>
+    <string name="tb_order_failed_retry">ऑर्डर विफल – कार्ड से दोबारा प्रयास करें</string>
+    <string name="tb_order_not_conducted">नहीं किया गया – %1$s</string>
+    <string name="tb_order_closed">जांच बंद</string>
     <string name="tb_reason_for_denial_chest_xray">डिजिटल छाती एक्स-रे से इनकार का कारण</string>
     <string name="tb_reason_for_denial_chest_xray_other">इनकार का अन्य कारण बताएं (एक्स-रे)</string>
     <string name="tb_reason_not_conducted_xray">एक्स-रे न होने का कारण</string>

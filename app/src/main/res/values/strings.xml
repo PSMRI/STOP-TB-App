@@ -1234,6 +1234,12 @@
 
     <!-- Diagnostics form — referral + denial / not-conducted strings -->
     <string name="tb_referred_for_digital_chest_xray">Referred for Digital Chest X-Ray?</string>
+    <string name="tb_order_waiting_result">Waiting for Result</string>
+    <string name="tb_order_not_created">Order not created yet</string>
+    <string name="tb_order_invalid_retesting">Invalid run – retesting</string>
+    <string name="tb_order_failed_retry">Order failed – retry from card</string>
+    <string name="tb_order_not_conducted">Not conducted – %1$s</string>
+    <string name="tb_order_closed">Test closed</string>
     <string name="tb_reason_for_denial_chest_xray">Reason for Denial of Digital Chest X-Ray</string>
     <string name="tb_reason_for_denial_chest_xray_other">Specify other reason for denial (X-Ray)</string>
     <string name="tb_reason_not_conducted_xray">Reason Digital Chest X-Ray not conducted</string>

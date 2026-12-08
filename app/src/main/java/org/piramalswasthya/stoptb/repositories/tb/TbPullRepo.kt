@@ -341,8 +341,6 @@ class TbPullRepo @Inject constructor(
         // repeats what the tablet already holds costs no writes.
         var applied = 0
         if (bulk.isNotEmpty()) {
-            val truenatIntegrated = deviceIntegrationRepo.isTruenatIntegrated()
-            val hubCreates = deviceIntegrationRepo.hubCreatesOrders()
             var bulkApplied = 0
             // Households of beneficiaries this page confirms. saveTBSuspected() selects "Contact of
             // Known TB" on their members' screenings; this path writes TB_SUSPECTED directly, so
@@ -366,16 +364,10 @@ class TbPullRepo @Inject constructor(
                             continue
                         }
                         val merged = OrderResultMerger.mergeOrderResult(
-                            existing, benId, order.localType, order.data, status, truenatIntegrated, hubCreates,
+                            existing, benId, order.localType, order.data, status,
                             serverRowId = order.serverRowId.takeIf { it > 0 }
                         )
-                        // Enqueued before the row is saved, as before: WorkManager keeps the work
-                        // across a restart, so the referral is not lost if the process dies after
-                        // the completed X-ray is stored.
-                        if (merged.triggerTrueNat) {
-                            WorkerUtils.triggerDiagnosticOrderPushWorkers(context, benId, listOf("SPUTUM_TRUENAT"))
-                        }
-                        val synced = merged.cache.copy(syncState = SyncState.SYNCED)
+                        val synced = merged.copy(syncState = SyncState.SYNCED)
                         if (synced != existing) tbDao.saveTbDiagnostics(synced)
                         val existingSuspected = tbDao.getTbSuspected(benId)
                         val suspected = suspectedFromDiagnostics(existingSuspected, benId, synced)
