@@ -17,11 +17,16 @@ import org.piramalswasthya.stoptb.model.LocationEntity
 import org.piramalswasthya.stoptb.model.LocationRecord
 import org.piramalswasthya.stoptb.model.User
 import org.piramalswasthya.stoptb.model.VillageDefaults
+import org.piramalswasthya.stoptb.repositories.tb.CampConfigResult
+import org.piramalswasthya.stoptb.repositories.tb.CampDeviceConfig
+import org.piramalswasthya.stoptb.repositories.tb.CampDeviceConfigRepo
+import org.piramalswasthya.stoptb.repositories.tb.CampDeviceModes
 import javax.inject.Inject
 
 @HiltViewModel
 class ServiceTypeViewModel @Inject constructor(
     private val pref: PreferenceDao,
+    private val campConfigRepo: CampDeviceConfigRepo,
 ) : ViewModel() {
 
     enum class State {
@@ -86,6 +91,104 @@ class ServiceTypeViewModel @Inject constructor(
     // Backend master values for the selected village; these are shown locked on the page.
     val selectedVillageMasterDefaults: VillageDefaults?
         get() = _selectedVillage?.let { village -> pref.getVillageMasterDefaults(village.id) }
+
+    // Camp devices: shown in camp mode only. Read from the camp hub; the last answer is shown
+    // read-only while the hub can't be reached.
+    val showCampDevices: Boolean
+        get() = pref.isCampModeEnabled()
+
+    private var campHubState = CampHubState.LOADING
+    private var campConfig: CampDeviceConfig? = null
+    private var campConfigSeenAt: Long? = null
+    private var selectedCampModes: CampDeviceModes? = null
+    private val _campPanel = MutableLiveData<CampPanelUi>()
+    val campPanel: LiveData<CampPanelUi>
+        get() = _campPanel
+
+    fun selectXrayDevice(integrated: Boolean) {
+        val current = selectedCampModes ?: campConfig?.modes ?: return
+        selectedCampModes = current.copy(xrayIntegrated = integrated)
+        publishCampPanel()
+    }
+
+    fun selectTruenatDevice(integrated: Boolean) {
+        val current = selectedCampModes ?: campConfig?.modes ?: return
+        selectedCampModes = current.copy(truenatIntegrated = integrated)
+        publishCampPanel()
+    }
+
+    private var campLoadStarted = false
+
+    /** Reads the hub once per screen; a recreated activity just gets the current state again. */
+    fun loadCampDevices() {
+        if (!showCampDevices) return
+        if (campLoadStarted) {
+            publishCampPanel()
+            return
+        }
+        campLoadStarted = true
+        campConfigRepo.cachedConfig()?.let { (config, seenAt) ->
+            if (campConfig == null) {
+                campConfig = config
+                campConfigSeenAt = seenAt
+            }
+        }
+        campHubState = CampHubState.LOADING
+        publishCampPanel()
+        viewModelScope.launch {
+            applyCampResult(campConfigRepo.loadConfig())
+        }
+    }
+
+    private fun applyCampResult(result: CampConfigResult) {
+        when (result) {
+            is CampConfigResult.Loaded -> {
+                campHubState = CampHubState.ONLINE
+                campConfig = result.config
+                campConfigSeenAt = System.currentTimeMillis()
+            }
+            is CampConfigResult.Conflict -> {
+                campHubState = if (result.current != null) CampHubState.ONLINE else CampHubState.OFFLINE
+                result.current?.let {
+                    campConfig = it
+                    campConfigSeenAt = System.currentTimeMillis()
+                }
+                selectedCampModes = null
+            }
+            CampConfigResult.NotConfigured -> campHubState = CampHubState.NOT_CONFIGURED
+            // A refused save leaves the hub's values in place.
+            CampConfigResult.NotAllowed -> selectedCampModes = null
+            is CampConfigResult.Unavailable -> campHubState = CampHubState.OFFLINE
+        }
+        publishCampPanel()
+    }
+
+    private fun publishCampPanel() {
+        _campPanel.value = CampDevicePanel.build(campHubState, campConfig, campConfigSeenAt, selectedCampModes)
+    }
+
+    /** The device change to save before the village, or null when nothing needs saving. */
+    fun pendingCampChange(): Pair<CampDeviceModes, CampDeviceModes>? {
+        if (!showCampDevices || campHubState != CampHubState.ONLINE) return null
+        val config = campConfig ?: return null
+        val selected = selectedCampModes ?: return null
+        return if (CampDevicePanel.needsSave(config, selected)) config.modes to selected else null
+    }
+
+    suspend fun switchWarning(): SwitchWarning? {
+        val (current, selected) = pendingCampChange() ?: return null
+        if (CampDevicePanel.switchedToManual(current, selected) == (false to false)) return null
+        return CampDevicePanel.switchWarning(current, selected, campConfigRepo.countPendingDeviceOrders())
+    }
+
+    /** Saves the picked devices on the hub. */
+    suspend fun saveCampDevices(): CampConfigResult {
+        val (_, selected) = pendingCampChange() ?: return CampConfigResult.Unavailable(null)
+        val result = campConfigRepo.saveConfig(campConfig!!, selected)
+        if (result is CampConfigResult.Loaded) selectedCampModes = null
+        applyCampResult(result)
+        return result
+    }
 
     private val _state = MutableLiveData(State.LOADING)
     val state: LiveData<State>
@@ -172,7 +275,8 @@ class ServiceTypeViewModel @Inject constructor(
         return if (state.value == State.LOADING)
             false
         else
-            currentLocation?.let { pref.getVillageDefaults(it.village.id)?.isComplete == true } == true
+            currentLocation?.let { pref.getVillageDefaults(it.village.id)?.isComplete == true } == true &&
+                    (!showCampDevices || campConfigRepo.isConfirmedToday(user.userId))
     }
 
     fun setVillage(i: Int) {
@@ -237,6 +341,8 @@ class ServiceTypeViewModel @Inject constructor(
             locationRecord.village.id,
             VillageDefaults(pinCode = pinCode, residentialAreaId = residentialAreaId)
         )
+        // Submitting this screen in camp mode is today's camp setup confirmation.
+        if (showCampDevices) campConfigRepo.markConfirmedToday(user.userId)
     }
 
     private fun LocationEntity.localizedName(): String {

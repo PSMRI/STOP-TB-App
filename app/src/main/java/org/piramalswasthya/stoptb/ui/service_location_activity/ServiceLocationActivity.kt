@@ -18,8 +18,15 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.lifecycleScope
+import android.graphics.drawable.GradientDrawable
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.launch
+import org.piramalswasthya.stoptb.repositories.tb.CampConfigResult
 import org.piramalswasthya.stoptb.R
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.AndroidEntryPoint
@@ -136,12 +143,14 @@ class ServiceLocationActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             if (!villageDefaultsValid()) return@setOnClickListener
-            viewModel.saveCurrentLocation(
-                pinCode = binding.etPincode.text.toString().trim(),
-                residentialAreaId = getSelectedResidentialAreaId()
-            )
-            finish()
-            startActivity(Intent(this@ServiceLocationActivity, VolunteerActivity::class.java))
+            if (viewModel.pendingCampChange() == null) {
+                saveVillageAndContinue()
+                return@setOnClickListener
+            }
+            lifecycleScope.launch {
+                val warning = viewModel.switchWarning()
+                if (warning == null) saveCampDevicesThenVillage() else showSwitchWarning(warning)
+            }
         }
         binding.etPincode.doAfterTextChanged { binding.tilPincode.error = null }
         binding.actvResidentialAreaDropdown.setOnItemClickListener { _, _, _, _ ->
@@ -155,9 +164,9 @@ class ServiceLocationActivity : AppCompatActivity() {
                     ServiceTypeViewModel.State.SUCCESS -> {
                         binding.viewModel = viewModel
 
-                        binding.tilTuDropdown.visibility = View.GONE
-                        binding.tilTuDropdown.visibility = if (viewModel.tuList.isNotEmpty()) View.VISIBLE else View.GONE
-                        binding.tilHealthFacilityDropdown.visibility = if (viewModel.healthFacilityList.isNotEmpty()) View.VISIBLE else View.GONE
+                        binding.rowTu.visibility = if (viewModel.tuList.isNotEmpty()) View.VISIBLE else View.GONE
+                        binding.rowHealthFacility.visibility = if (viewModel.healthFacilityList.isNotEmpty()) View.VISIBLE else View.GONE
+                        setUpCampDevices()
 
                         binding.actvStateDropdown.apply {
                             isEnabled = false
@@ -221,6 +230,168 @@ class ServiceLocationActivity : AppCompatActivity() {
             }
         }
     }
+
+    private fun saveVillageAndContinue() {
+        viewModel.saveCurrentLocation(
+            pinCode = binding.etPincode.text.toString().trim(),
+            residentialAreaId = getSelectedResidentialAreaId()
+        )
+        finish()
+        startActivity(Intent(this@ServiceLocationActivity, VolunteerActivity::class.java))
+    }
+
+    private fun showSwitchWarning(warning: SwitchWarning) {
+        val title = when {
+            warning.xrayCount > 0 && warning.truenatCount > 0 -> R.string.camp_switch_title_both
+            warning.xrayCount > 0 -> R.string.camp_switch_title_xray
+            else -> R.string.camp_switch_title_truenat
+        }
+        val message = buildList {
+            if (warning.xrayCount > 0) add(resources.getQuantityString(R.plurals.camp_switch_pending_xray, warning.xrayCount, warning.xrayCount))
+            if (warning.truenatCount > 0) add(resources.getQuantityString(R.plurals.camp_switch_pending_truenat, warning.truenatCount, warning.truenatCount))
+            add(getString(R.string.camp_switch_body_results))
+            add(getString(R.string.camp_switch_body_new_orders))
+        }.joinToString("\n\n")
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.camp_switch_anyway) { _, _ ->
+                lifecycleScope.launch { saveCampDevicesThenVillage() }
+            }
+            .show()
+    }
+
+    private suspend fun saveCampDevicesThenVillage() {
+        binding.btnContinue.isEnabled = false
+        val result = try {
+            viewModel.saveCampDevices()
+        } finally {
+            binding.btnContinue.isEnabled = true
+        }
+        when (result) {
+            is CampConfigResult.Loaded -> saveVillageAndContinue()
+            is CampConfigResult.Conflict -> MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.camp_save_conflict_title)
+                .setMessage(R.string.camp_save_conflict_message)
+                .setPositiveButton(R.string.understood, null)
+                .show()
+            CampConfigResult.NotAllowed -> askSaveVillageOnly(R.string.camp_save_not_allowed)
+            CampConfigResult.NotConfigured, is CampConfigResult.Unavailable -> askSaveVillageOnly(R.string.camp_save_failed)
+        }
+    }
+
+    private fun askSaveVillageOnly(message: Int) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.camp_save_failed_title)
+            .setMessage(message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.camp_save_village_only) { _, _ -> saveVillageAndContinue() }
+            .show()
+    }
+
+    private fun setUpCampDevices() {
+        binding.cvCampDevices.visibility = if (viewModel.showCampDevices) View.VISIBLE else View.GONE
+        if (!viewModel.showCampDevices) return
+        val deviceOptions = arrayOf(
+            getString(R.string.camp_device_government),
+            getString(R.string.camp_device_integrated)
+        )
+        // Option 0 = Government machines (manual), option 1 = integrated machines.
+        for (dropdown in listOf(binding.actvCampXrayDevice, binding.actvCampTruenatDevice)) {
+            dropdown.setAdapter(ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, deviceOptions))
+        }
+        binding.actvCampXrayDevice.setOnItemClickListener { _, _, position, _ -> viewModel.selectXrayDevice(position == 1) }
+        binding.actvCampTruenatDevice.setOnItemClickListener { _, _, position, _ -> viewModel.selectTruenatDevice(position == 1) }
+        viewModel.campPanel.observe(this) { panel -> renderCampPanel(panel, deviceOptions) }
+        viewModel.loadCampDevices()
+    }
+
+    private fun renderCampPanel(panel: CampPanelUi, deviceOptions: Array<String>) {
+        val offPanel = !panel.editable
+        binding.cvCampDevices.setCardBackgroundColor(color(if (offPanel) R.color.camp_panel_off_bg else R.color.dashboard_card_teal))
+        binding.cvCampDevices.strokeColor = color(if (offPanel) R.color.camp_panel_off_stroke else R.color.camp_panel_stroke)
+
+        renderChip(panel.chip)
+
+        val stateName = panel.stateName ?: getString(R.string.camp_state_name_fallback)
+        binding.tvCampStateDefault.visibility = if (panel.stateDefaultLine != null) View.VISIBLE else View.GONE
+        panel.stateDefaultLine?.let { defaults ->
+            binding.tvCampStateDefault.text = getString(
+                R.string.camp_state_default_line, stateName,
+                shortModeLabel(defaults.xrayIntegrated), shortModeLabel(defaults.truenatIntegrated)
+            )
+        }
+
+        renderDeviceRow(binding.rowCampXray, binding.tilCampXrayDevice, binding.actvCampXrayDevice, binding.tvCampXrayChanged,
+            panel.modes?.xrayIntegrated, panel.xrayChanged, panel.editable, deviceOptions)
+        renderDeviceRow(binding.rowCampTruenat, binding.tilCampTruenatDevice, binding.actvCampTruenatDevice, binding.tvCampTruenatChanged,
+            panel.modes?.truenatIntegrated, panel.truenatChanged, panel.editable, deviceOptions)
+
+        binding.tvCampOfflineNote.visibility = if (panel.showOfflineNote) View.VISIBLE else View.GONE
+        binding.tvCampOfflineNote.text = when {
+            panel.chip == CampChip.NotConfigured -> getString(R.string.camp_not_configured_note)
+            panel.lastSeenAtMs != null -> getString(R.string.camp_offline_note_seen, formatTime(panel.lastSeenAtMs))
+            else -> getString(R.string.camp_offline_note_never)
+        }
+    }
+
+    private fun renderChip(chip: CampChip) {
+        val text = when (chip) {
+            CampChip.Checking -> getString(R.string.camp_chip_checking)
+            CampChip.HubOffline -> getString(R.string.camp_chip_offline)
+            CampChip.NotConfigured -> getString(R.string.camp_chip_not_configured)
+            CampChip.HubDefault -> getString(R.string.camp_chip_hub_default)
+            is CampChip.StateDefault -> getString(R.string.camp_chip_state_default, chip.stateName ?: getString(R.string.camp_state_name_fallback))
+            is CampChip.SetBy -> {
+                val time = chip.atMs?.let { formatTime(it) }.orEmpty()
+                if (chip.name != null) getString(R.string.camp_chip_set_by, chip.name, time)
+                else getString(R.string.camp_chip_set_at, time)
+            }
+        }
+        // Filled teal for a value set today; amber for hub problems; outlined otherwise.
+        val (fill, textColor, stroke) = when (chip) {
+            is CampChip.SetBy -> Triple(R.color.md_theme_light_primary, android.R.color.white, R.color.md_theme_light_primary)
+            CampChip.HubOffline, CampChip.NotConfigured ->
+                Triple(android.R.color.white, R.color.camp_chip_offline_text, R.color.camp_chip_offline_stroke)
+            is CampChip.StateDefault -> Triple(android.R.color.white, R.color.md_theme_light_primary, R.color.camp_panel_stroke)
+            else -> Triple(android.R.color.white, R.color.dark_grey, R.color.camp_panel_off_stroke)
+        }
+        binding.tvCampChip.text = text
+        binding.tvCampChip.setTextColor(color(textColor))
+        binding.tvCampChip.background = (ContextCompat.getDrawable(this, R.drawable.bg_camp_chip)?.mutate() as? GradientDrawable)?.apply {
+            setColor(color(fill))
+            setStroke((resources.displayMetrics.density).toInt().coerceAtLeast(1), color(stroke))
+        }
+    }
+
+    private fun renderDeviceRow(
+        row: MaterialCardView,
+        inputLayout: TextInputLayout,
+        dropdown: MaterialAutoCompleteTextView,
+        changedTag: View,
+        integrated: Boolean?,
+        changed: Boolean,
+        editable: Boolean,
+        deviceOptions: Array<String>,
+    ) {
+        dropdown.setText(integrated?.let { deviceOptions[if (it) 1 else 0] }.orEmpty(), false)
+        inputLayout.isEnabled = editable
+        inputLayout.endIconMode = if (editable) TextInputLayout.END_ICON_DROPDOWN_MENU else TextInputLayout.END_ICON_NONE
+        row.setCardBackgroundColor(color(if (editable) android.R.color.white else R.color.camp_row_off_bg))
+        val showChanged = changed && editable
+        changedTag.visibility = if (showChanged) View.VISIBLE else View.GONE
+        row.strokeColor = color(if (showChanged) R.color.md_theme_light_primary else R.color.field_row_stroke)
+        row.strokeWidth = ((if (showChanged) 1.5f else 1f) * resources.displayMetrics.density).toInt()
+    }
+
+    private fun shortModeLabel(integrated: Boolean): String =
+        getString(if (integrated) R.string.camp_device_integrated_short else R.string.camp_device_government_short)
+
+    private fun formatTime(epochMs: Long): String =
+        android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(epochMs))
+
+    private fun color(resId: Int): Int = ContextCompat.getColor(this, resId)
 
     private fun showMultiSelectDialog(
         title: String,

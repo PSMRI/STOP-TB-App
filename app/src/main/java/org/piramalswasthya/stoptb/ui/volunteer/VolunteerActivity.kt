@@ -54,6 +54,7 @@ import timber.log.Timber
 import org.piramalswasthya.stoptb.ui.abha_id_activity.AbhaIdActivity
 import org.piramalswasthya.stoptb.ui.home_activity.sync.SyncBottomSheetFragment
 import org.piramalswasthya.stoptb.ui.login_activity.LoginActivity
+import org.piramalswasthya.stoptb.repositories.tb.CampDeviceConfigRepo
 import org.piramalswasthya.stoptb.ui.service_location_activity.ServiceLocationActivity
 import org.piramalswasthya.stoptb.ui.volunteer.fragment.VolunteerViewModel
 import org.piramalswasthya.stoptb.work.WorkerUtils
@@ -144,6 +145,9 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
 
     @Inject
     lateinit var tokenExpiryManager: TokenExpiryManager
+
+    @Inject
+    lateinit var campDeviceConfigRepo: CampDeviceConfigRepo
 
     private var sessionExpiredDialog: androidx.appcompat.app.AlertDialog? = null
 
@@ -290,8 +294,11 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
 
         // Redirect to ServiceLocationActivity if location not set (multi-village users), or if the
         // selected village's Pincode / Residential Area haven't been captured yet (incl. auto-set single-village users)
+        // In camp mode the screen is also shown once a day per user to confirm the camp devices.
         val selectedVillageId = pref.getLocationRecord()?.village?.id
-        if (selectedVillageId == null || pref.getVillageDefaults(selectedVillageId)?.isComplete != true) {
+        val campSetupDue = pref.isCampModeEnabled() &&
+                pref.getLoggedInUser()?.let { user -> !campDeviceConfigRepo.isConfirmedToday(user.userId) } == true
+        if (selectedVillageId == null || pref.getVillageDefaults(selectedVillageId)?.isComplete != true || campSetupDue) {
             val intent = Intent(this, ServiceLocationActivity::class.java)
             intent.putExtra("fromVolunteer", true)
             startActivity(intent)

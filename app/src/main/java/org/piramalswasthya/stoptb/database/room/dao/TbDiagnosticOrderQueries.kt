@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.model.GeneralOpdCache
 import org.piramalswasthya.stoptb.model.TBConfirmedTreatmentCache
+import org.piramalswasthya.stoptb.model.PendingDeviceOrderCounts
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.TbDiagnosticsCardFields
 import org.piramalswasthya.stoptb.model.TBScreeningCache
@@ -96,6 +97,27 @@ interface TbDiagnosticOrderQueries {
              AND rifOrderId != 'N/A' COLLATE NOCASE))"""
     )
     suspend fun hasPollableOrder(xray: Boolean, truenat: Boolean, invalidTrueNat: Boolean = false): Boolean
+
+    /**
+     * Orders waiting for a device result, per test: PENDING with a real order id; TrueNat also
+     * counts INVALID (machine retest) and RIF. One scan of TB_DIAGNOSTICS (suspects only), run
+     * when a camp device setting is switched.
+     */
+    @Query(
+        """SELECT
+           COALESCE(SUM(CASE WHEN xrayOrderStatus = 'PENDING' COLLATE NOCASE
+               AND TRIM(COALESCE(xrayOrderId, ''), char(32, 9, 10, 13)) != ''
+               AND xrayOrderId != 'N/A' COLLATE NOCASE THEN 1 ELSE 0 END), 0) AS xray,
+           COALESCE(SUM(CASE WHEN ((trueNatOrderStatus = 'PENDING' COLLATE NOCASE
+                   OR trueNatOrderStatus = 'INVALID' COLLATE NOCASE)
+                 AND TRIM(COALESCE(trueNatOrderId, ''), char(32, 9, 10, 13)) != ''
+                 AND trueNatOrderId != 'N/A' COLLATE NOCASE)
+               OR (rifOrderStatus = 'PENDING' COLLATE NOCASE
+                 AND TRIM(COALESCE(rifOrderId, ''), char(32, 9, 10, 13)) != ''
+                 AND rifOrderId != 'N/A' COLLATE NOCASE) THEN 1 ELSE 0 END), 0) AS truenat
+        FROM TB_DIAGNOSTICS"""
+    )
+    suspend fun countPendingDeviceOrders(): PendingDeviceOrderCounts
 
     @Query("SELECT * FROM TB_DIAGNOSTICS WHERE benId IN (:benIds)")
     suspend fun getDiagnosticsForBenIds(benIds: List<Long>): List<TBDiagnosticsCache>

@@ -22,207 +22,567 @@
             android:layout_height="match_parent"
             android:fillViewport="true">
 
-        <FrameLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="wrap_content">
 
         <androidx.cardview.widget.CardView
             android:id="@+id/cv_login_item_container"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:layout_margin="@dimen/margin_normal"
-            android:elevation="@dimen/padding_wide"
-            app:cardCornerRadius="@dimen/padding_wide"
+            android:layout_margin="@dimen/padding_wide"
+            app:layout_constrainedWidth="true"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintWidth_max="640dp"
+            app:cardCornerRadius="24dp"
             app:cardElevation="@dimen/padding_wide">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="@dimen/padding_wide">
+                android:paddingStart="20dp"
+                android:paddingTop="20dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="24dp">
 
-                <com.google.android.material.textview.MaterialTextView
-                    android:id="@+id/tv_title"
-                    android:layout_width="match_parent"
+                <!-- Header: logo + brand | user name -->
+                <LinearLayout
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@{@string/tv_text_welcome_user(viewModel.userName)}"
-                    android:paddingTop="@dimen/padding_normal"
-                    android:paddingBottom="@dimen/padding_normal"
-                    android:textAlignment="center"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleLarge" />
+                    android:layout_gravity="center_horizontal"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/stop_tb_icon" />
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:fontFamily="@font/roboto_bold"
+                        android:text="@string/location_brand_name"
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="22sp" />
+
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="24dp"
+                        android:layout_marginStart="12dp"
+                        android:layout_marginEnd="12dp"
+                        android:background="@color/field_row_stroke" />
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/tv_title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/roboto_regular"
+                        android:maxLines="1"
+                        android:text="@{viewModel.userName}"
+                        android:textColor="@color/dark_grey"
+                        android:textSize="18sp" />
+                </LinearLayout>
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/tv_select_service_region"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingTop="@dimen/padding_normal"
-                    android:paddingBottom="@dimen/padding_normal"
+                    android:layout_marginTop="20dp"
+                    android:fontFamily="@font/roboto_bold"
                     android:text="@string/tv_text_select_village"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleLarge" />
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="22sp" />
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/til_state_dropdown"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tv_location_subtitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="@string/service_type_dd_state_text"
-                    android:labelFor="@id/actv_state_dropdown">
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="4dp"
+                    android:fontFamily="@font/roboto_regular"
+                    android:text="@string/location_setup_subtitle"
+                    android:textColor="@color/dark_grey"
+                    android:textSize="14sp" />
 
-                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                        android:id="@+id/actv_state_dropdown"
-                        listItems="@{viewModel.stateList}"
+                <!-- State (read-only) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/row_state"
+                    style="@style/Widget.StopTb.FieldRow">
+
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="none" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:orientation="horizontal">
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/til_district_dropdown"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="@string/service_type_dd_district_text"
-                    android:labelFor="@id/actv_district_dropdown">
+                        <ImageView
+                            style="@style/Widget.StopTb.FieldRowIcon"
+                            android:src="@drawable/ic_location_state" />
 
-                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                        android:id="@+id/actv_district_dropdown"
-                        listItems="@{viewModel.districtList}"
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/til_state_dropdown"
+                            style="@style/Widget.StopTb.FieldRowInput.Dropdown"
+                            android:hint="@string/service_type_dd_state_text"
+                            android:labelFor="@id/actv_state_dropdown"
+                            app:endIconMode="none">
+
+                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                android:id="@+id/actv_state_dropdown"
+                                listItems="@{viewModel.stateList}"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="none" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- District (read-only) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/row_district"
+                    style="@style/Widget.StopTb.FieldRow">
+
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="none" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:orientation="horizontal">
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/til_block_dropdown"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                        <ImageView
+                            style="@style/Widget.StopTb.FieldRowIcon"
+                            android:src="@drawable/ic_location_district" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/til_district_dropdown"
+                            style="@style/Widget.StopTb.FieldRowInput.Dropdown"
+                            android:hint="@string/service_type_dd_district_text"
+                            android:labelFor="@id/actv_district_dropdown"
+                            app:endIconMode="none">
+
+                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                android:id="@+id/actv_district_dropdown"
+                                listItems="@{viewModel.districtList}"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="none" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Block (never shown) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/row_block"
+                    style="@style/Widget.StopTb.FieldRow"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            style="@style/Widget.StopTb.FieldRowIcon"
+                            android:src="@drawable/ic_location_district" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/til_block_dropdown"
+                            style="@style/Widget.StopTb.FieldRowInput.Dropdown"
+                            android:hint="@string/service_type_dd_block_text"
+                            android:labelFor="@id/actv_block_dropdown"
+                            app:endIconMode="none">
+
+                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                android:id="@+id/actv_block_dropdown"
+                                listItems="@{viewModel.blockList}"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="none" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- TU -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/row_tu"
+                    style="@style/Widget.StopTb.FieldRow">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            style="@style/Widget.StopTb.FieldRowIcon"
+                            android:src="@drawable/ic_location_tu" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/til_tu_dropdown"
+                            style="@style/Widget.StopTb.FieldRowInput.Dropdown"
+                            android:hint="@string/service_type_dd_tu_text"
+                            android:labelFor="@id/actv_tu_dropdown"
+                            app:endIconDrawable="@drawable/ic_arrow_drop_down"
+                            app:endIconMode="custom">
+
+                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                android:id="@+id/actv_tu_dropdown"
+                                listItems="@{viewModel.tuList}"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="none" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Health facility -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/row_health_facility"
+                    style="@style/Widget.StopTb.FieldRow">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            style="@style/Widget.StopTb.FieldRowIcon"
+                            android:src="@drawable/ic_location_facility" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/til_health_facility_dropdown"
+                            style="@style/Widget.StopTb.FieldRowInput.Dropdown"
+                            android:hint="@string/service_type_dd_health_facility_text"
+                            android:labelFor="@id/actv_health_facility_dropdown"
+                            app:endIconDrawable="@drawable/ic_arrow_drop_down"
+                            app:endIconMode="custom">
+
+                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                android:id="@+id/actv_health_facility_dropdown"
+                                listItems="@{viewModel.healthFacilityList}"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="none" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Village -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/row_village"
+                    style="@style/Widget.StopTb.FieldRow">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            style="@style/Widget.StopTb.FieldRowIcon"
+                            android:src="@drawable/ic_health_village" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/til_village_dropdown"
+                            style="@style/Widget.StopTb.FieldRowInput"
+                            asteriskRequired="@{false}"
+                            hintText="@{@string/service_type_dd_village_text}"
+                            android:labelFor="@id/actv_village_dropdown"
+                            app:endIconDrawable="@drawable/ic_arrow_drop_down"
+                            app:endIconMode="custom">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/actv_village_dropdown"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:clickable="true"
+                                android:cursorVisible="false"
+                                android:ellipsize="end"
+                                android:focusable="false"
+                                android:focusableInTouchMode="false"
+                                android:inputType="none"
+                                android:maxLines="1"
+                                tools:ignore="SpeakableTextPresentCheck" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Pincode -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/row_pincode"
+                    style="@style/Widget.StopTb.FieldRow">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            style="@style/Widget.StopTb.FieldRowIcon"
+                            android:src="@drawable/ic_location_pincode" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/til_pincode"
+                            style="@style/Widget.StopTb.FieldRowInput"
+                            asteriskRequired="@{true}"
+                            hintText="@{@string/str_pincode}"
+                            android:labelFor="@id/et_pincode">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/et_pincode"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:imeOptions="flagNoExtractUi|actionDone"
+                                android:inputType="number"
+                                android:maxLength="6"
+                                android:maxLines="1" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Residential area -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/row_residential_area"
+                    style="@style/Widget.StopTb.FieldRow">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            style="@style/Widget.StopTb.FieldRowIcon"
+                            android:src="@drawable/ic_residential_area" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/til_residential_area_dropdown"
+                            style="@style/Widget.StopTb.FieldRowInput.Dropdown"
+                            asteriskRequired="@{true}"
+                            hintText="@{@string/nhhr_type_residential_area}"
+                            android:labelFor="@id/actv_residential_area_dropdown">
+
+                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                android:id="@+id/actv_residential_area_dropdown"
+                                listItems="@{@stringArray/nbr_residential_area_array}"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="none" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Camp devices (camp mode only) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cv_camp_devices"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="@string/service_type_dd_block_text"
+                    android:layout_marginTop="20dp"
                     android:visibility="gone"
-                    android:labelFor="@id/actv_block_dropdown">
+                    app:cardBackgroundColor="@color/dashboard_card_teal"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/camp_panel_stroke"
+                    app:strokeWidth="1dp"
+                    tools:visibility="visible">
 
-                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                        android:id="@+id/actv_block_dropdown"
-                        listItems="@{viewModel.blockList}"
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="none" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:orientation="vertical"
+                        android:padding="12dp">
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/til_tu_dropdown"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="@string/service_type_dd_tu_text"
-                    app:endIconMode="custom"
-                    app:endIconDrawable="@drawable/ic_arrow_drop_down"
-                    android:labelFor="@id/actv_tu_dropdown">
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
 
-                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                        android:id="@+id/actv_tu_dropdown"
-                        listItems="@{viewModel.tuList}"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="none" />
-                </com.google.android.material.textfield.TextInputLayout>
+                            <ImageView
+                                style="@style/Widget.StopTb.FieldRowIcon"
+                                android:layout_gravity="top"
+                                android:layout_marginStart="0dp"
+                                android:src="@drawable/ic_camp_devices" />
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/til_health_facility_dropdown"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="@string/service_type_dd_health_facility_text"
-                    app:endIconMode="custom"
-                    app:endIconDrawable="@drawable/ic_arrow_drop_down"
-                    android:labelFor="@id/actv_health_facility_dropdown">
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
 
-                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                        android:id="@+id/actv_health_facility_dropdown"
-                        listItems="@{viewModel.healthFacilityList}"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="none" />
-                </com.google.android.material.textfield.TextInputLayout>
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="@font/roboto_bold"
+                                    android:text="@string/camp_devices_title"
+                                    android:textColor="?attr/colorOnSurface"
+                                    android:textSize="16sp" />
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/til_village_dropdown"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:endIconDrawable="@drawable/ic_arrow_drop_down"
-                    app:endIconMode="custom"
-                    asteriskRequired="@{false}"
-                    hintText="@{@string/service_type_dd_village_text}"
-                    android:labelFor="@id/actv_village_dropdown">
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:fontFamily="@font/roboto_regular"
+                                    android:text="@string/camp_devices_subtitle"
+                                    android:textColor="@color/dark_grey"
+                                    android:textSize="13sp" />
+                            </LinearLayout>
 
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/actv_village_dropdown"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:clickable="true"
-                        android:cursorVisible="false"
-                        android:ellipsize="end"
-                        android:focusable="false"
-                        android:focusableInTouchMode="false"
-                        android:inputType="none"
-                        android:maxLines="1"
-                        tools:ignore="SpeakableTextPresentCheck" />
-                </com.google.android.material.textfield.TextInputLayout>
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/tv_camp_chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="top"
+                                android:layout_marginStart="8dp"
+                                android:background="@drawable/bg_camp_chip"
+                                android:drawablePadding="4dp"
+                                android:fontFamily="@font/roboto_medium"
+                                android:gravity="center_vertical"
+                                android:maxWidth="170dp"
+                                android:minHeight="28dp"
+                                android:paddingStart="10dp"
+                                android:paddingTop="4dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="4dp"
+                                android:textColor="?attr/colorPrimary"
+                                android:textSize="12sp"
+                                tools:text="Default for Karnataka" />
+                        </LinearLayout>
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/til_pincode"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/padding_normal"
-                    asteriskRequired="@{true}"
-                    hintText="@{@string/str_pincode}"
-                    android:labelFor="@id/et_pincode">
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/tv_camp_state_default"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="52dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_camp_note"
+                            android:backgroundTint="@color/camp_default_line_bg"
+                            android:fontFamily="@font/roboto_regular"
+                            android:paddingStart="10dp"
+                            android:paddingTop="6dp"
+                            android:paddingEnd="10dp"
+                            android:paddingBottom="6dp"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="13sp"
+                            android:visibility="gone"
+                            tools:text="Karnataka default: X-ray Integrated · TrueNat Government"
+                            tools:visibility="visible" />
 
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/et_pincode"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="number"
-                        android:maxLength="6"
-                        android:maxLines="1" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        <!-- X-ray device -->
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/row_camp_xray"
+                            style="@style/Widget.StopTb.FieldRow">
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/til_residential_area_dropdown"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/padding_normal"
-                    asteriskRequired="@{true}"
-                    hintText="@{@string/nhhr_type_residential_area}"
-                    android:labelFor="@id/actv_residential_area_dropdown">
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal">
 
-                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                        android:id="@+id/actv_residential_area_dropdown"
-                        listItems="@{@stringArray/nbr_residential_area_array}"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="none" />
-                </com.google.android.material.textfield.TextInputLayout>
+                                <ImageView
+                                    style="@style/Widget.StopTb.FieldRowIcon"
+                                    android:background="@drawable/bg_field_icon_xray"
+                                    android:padding="6dp"
+                                    android:src="@drawable/ic_health_xray"
+                                    app:tint="@color/camp_xray_icon" />
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/til_camp_xray_device"
+                                    style="@style/Widget.StopTb.FieldRowInput.Dropdown"
+                                    android:hint="@string/camp_device_xray"
+                                    android:labelFor="@id/actv_camp_xray_device">
+
+                                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                        android:id="@+id/actv_camp_xray_device"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:saveEnabled="false"
+                                        android:inputType="none" />
+                                </com.google.android.material.textfield.TextInputLayout>
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:id="@+id/tv_camp_xray_changed"
+                                    style="@style/Widget.StopTb.CampChangedTag" />
+                            </LinearLayout>
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <!-- TrueNat device -->
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/row_camp_truenat"
+                            style="@style/Widget.StopTb.FieldRow"
+                            android:layout_marginTop="8dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal">
+
+                                <ImageView
+                                    style="@style/Widget.StopTb.FieldRowIcon"
+                                    android:background="@drawable/bg_field_icon_truenat"
+                                    android:padding="7dp"
+                                    android:src="@drawable/ic_truenat_device"
+                                    app:tint="@color/camp_truenat_icon" />
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/til_camp_truenat_device"
+                                    style="@style/Widget.StopTb.FieldRowInput.Dropdown"
+                                    android:hint="@string/camp_device_truenat"
+                                    android:labelFor="@id/actv_camp_truenat_device">
+
+                                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                        android:id="@+id/actv_camp_truenat_device"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:saveEnabled="false"
+                                        android:inputType="none" />
+                                </com.google.android.material.textfield.TextInputLayout>
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:id="@+id/tv_camp_truenat_changed"
+                                    style="@style/Widget.StopTb.CampChangedTag" />
+                            </LinearLayout>
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/tv_camp_offline_note"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_camp_note"
+                            android:backgroundTint="@color/camp_note_bg"
+                            android:fontFamily="@font/roboto_regular"
+                            android:paddingStart="10dp"
+                            android:paddingTop="8dp"
+                            android:paddingEnd="10dp"
+                            android:paddingBottom="8dp"
+                            android:textColor="@color/camp_note_text"
+                            android:textSize="13sp"
+                            android:visibility="gone"
+                            tools:text="Last seen at 14:05. The device setup can't be changed until the camp hub is reachable."
+                            tools:visibility="visible" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_continue"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_margin="@dimen/padding_normal"
-                    android:padding="@dimen/padding_normal"
+                    android:layout_height="56dp"
+                    android:layout_marginTop="24dp"
+                    android:fontFamily="@font/roboto_bold"
                     android:text="@string/btn_submit_text"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
-                    android:textColor="?attr/colorOnPrimary" />
+                    android:textColor="?attr/colorOnPrimary"
+                    android:textSize="18sp"
+                    app:cornerRadius="28dp"
+                    app:icon="@drawable/ic_arrow_next"
+                    app:iconGravity="end"
+                    app:iconSize="24dp"
+                    app:iconTint="?attr/colorOnPrimary" />
             </LinearLayout>
 
         </androidx.cardview.widget.CardView>
 
-        </FrameLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
 
         </ScrollView>
 

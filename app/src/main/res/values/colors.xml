@@ -136,4 +136,20 @@
     <color name="tb_status_pending_bg">#E7EEEC</color>
     <color name="tb_status_pending_text">#5B7073</color>
 
+    <!-- Location / camp setup screen -->
+    <color name="field_row_stroke">#DCE6E4</color>
+    <color name="camp_panel_stroke">#A9D6CF</color>
+    <color name="camp_xray_icon_bg">#E3EFFC</color>
+    <color name="camp_xray_icon">#1E6FD9</color>
+    <color name="camp_truenat_icon_bg">#F1E8FB</color>
+    <color name="camp_truenat_icon">#8E44D6</color>
+    <color name="camp_panel_off_bg">#F1F3F3</color>
+    <color name="camp_panel_off_stroke">#CFD6D5</color>
+    <color name="camp_row_off_bg">#F7F8F8</color>
+    <color name="camp_chip_offline_text">#8A5A00</color>
+    <color name="camp_chip_offline_stroke">#E6C47A</color>
+    <color name="camp_note_bg">#FFF6E0</color>
+    <color name="camp_note_text">#6B4B00</color>
+    <color name="camp_default_line_bg">#B3FFFFFF</color>
+
 </resources>

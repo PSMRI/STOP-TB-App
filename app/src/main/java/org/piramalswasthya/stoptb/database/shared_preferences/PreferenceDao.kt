@@ -33,6 +33,10 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         const val VILLAGE_MASTER_DEFAULTS_KEY = "village_master_defaults_by_village_id"
         const val HUB_CREATES_REFERRAL_ORDERS = "hub_creates_referral_orders"
         const val FEED_SKIPPED_ORDERS = "feed_skipped_orders"
+        const val CAMP_DEVICE_CONFIG = "camp_device_config"
+        const val CAMP_DEVICE_CONFIG_SEEN_AT = "camp_device_config_seen_at"
+        const val CAMP_DEVICE_CONFIG_HUB = "camp_device_config_hub"
+        const val CAMP_SETUP_CONFIRMED = "camp_setup_confirmed"
     }
 
     fun deleteAmritToken() {
@@ -540,6 +544,26 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         get() = pref.getLong("last quick refresh timestamp", 0L)
         set(value) {
             pref.edit().putLong("last quick refresh timestamp", value).apply()
+        }
+
+    /** Last camp device setup read from the hub (raw JSON), when, and from which hub. */
+    fun saveCampDeviceConfig(json: String, seenAtMs: Long, hubUrl: String?) {
+        pref.edit()
+            .putString(CAMP_DEVICE_CONFIG, json)
+            .putLong(CAMP_DEVICE_CONFIG_SEEN_AT, seenAtMs)
+            .putString(CAMP_DEVICE_CONFIG_HUB, hubUrl)
+            .apply()
+    }
+
+    fun getCampDeviceConfigJson(): String? = pref.getString(CAMP_DEVICE_CONFIG, null)
+    fun getCampDeviceConfigSeenAt(): Long = pref.getLong(CAMP_DEVICE_CONFIG_SEEN_AT, 0L)
+    fun getCampDeviceConfigHub(): String? = pref.getString(CAMP_DEVICE_CONFIG_HUB, null)
+
+    /** "yyyy-MM-dd|userId" of the last camp setup confirmed on this tablet. */
+    var campSetupConfirmed: String?
+        get() = pref.getString(CAMP_SETUP_CONFIRMED, null)
+        set(value) {
+            pref.edit().putString(CAMP_SETUP_CONFIRMED, value).apply()
         }
 
     fun setXrayIntegrated(integrated: Boolean) {
