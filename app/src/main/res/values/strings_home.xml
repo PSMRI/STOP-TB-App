@@ -168,7 +168,9 @@
         <item quantity="other">%d TrueNat orders on this tablet are still waiting for results from the integrated machine.</item>
     </plurals>
     <string name="camp_switch_body_results">Results from that machine may stop coming after the switch. If a result does not arrive, enter it manually from the beneficiary\'s card.</string>
-    <string name="camp_switch_body_new_orders">New orders on every tablet in this camp will need manual results.</string>
+    <string name="camp_switch_body_new_orders_xray">New X-ray orders on every tablet in this camp will need manual results.</string>
+    <string name="camp_switch_body_new_orders_truenat">New TrueNat orders on every tablet in this camp will need manual results.</string>
+    <string name="camp_switch_body_new_orders_both">New X-ray and TrueNat orders on every tablet in this camp will need manual results.</string>
     <string name="camp_switch_anyway">Switch anyway</string>
     <string name="camp_save_conflict_title">Camp setup changed</string>
     <string name="camp_save_conflict_message">Another tablet changed the camp device setup just now. Check the values shown and submit again.</string>

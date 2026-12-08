@@ -261,16 +261,17 @@ class ServiceLocationActivity : AppCompatActivity() {
     }
 
     private fun showSwitchWarning(warning: SwitchWarning, selected: CampDeviceModes) {
-        val title = when {
-            warning.xrayCount > 0 && warning.truenatCount > 0 -> R.string.camp_switch_title_both
-            warning.xrayCount > 0 -> R.string.camp_switch_title_xray
-            else -> R.string.camp_switch_title_truenat
+        val (title, newOrders) = when {
+            warning.xraySwitched && warning.truenatSwitched ->
+                R.string.camp_switch_title_both to R.string.camp_switch_body_new_orders_both
+            warning.xraySwitched -> R.string.camp_switch_title_xray to R.string.camp_switch_body_new_orders_xray
+            else -> R.string.camp_switch_title_truenat to R.string.camp_switch_body_new_orders_truenat
         }
         val message = buildList {
             if (warning.xrayCount > 0) add(resources.getQuantityString(R.plurals.camp_switch_pending_xray, warning.xrayCount, warning.xrayCount))
             if (warning.truenatCount > 0) add(resources.getQuantityString(R.plurals.camp_switch_pending_truenat, warning.truenatCount, warning.truenatCount))
             add(getString(R.string.camp_switch_body_results))
-            add(getString(R.string.camp_switch_body_new_orders))
+            add(getString(newOrders))
         }.joinToString("\n\n")
         MaterialAlertDialogBuilder(this)
             .setTitle(title)

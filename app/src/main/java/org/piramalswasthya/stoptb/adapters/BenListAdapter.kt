@@ -15,6 +15,7 @@ import org.piramalswasthya.stoptb.adapters.bencard.DiagnosticOrderBinder
 import org.piramalswasthya.stoptb.adapters.bencard.OrderButtonResolver
 import org.piramalswasthya.stoptb.adapters.bencard.OrderCardInput
 import org.piramalswasthya.stoptb.adapters.bencard.OrderCardPrefs
+import org.piramalswasthya.stoptb.adapters.bencard.RecentScreeningUploads
 import org.piramalswasthya.stoptb.adapters.bencard.isMissingOrderId
 import org.piramalswasthya.stoptb.configuration.TBScreeningDataset
 import org.piramalswasthya.stoptb.database.room.SyncState
@@ -171,6 +172,7 @@ class BenListAdapter(
                     canActOnReferral = roleManager?.privilegesUnion()?.canActOnReferral == true,
                     retryInFlight = retryingBenIds.contains(item.benId),
                     showOrderIds = BuildConfig.FLAVOR.contains("uat", ignoreCase = true),
+                    screeningUploadedAt = RecentScreeningUploads.uploadedAt(item.benId),
                 )
             )
             orderBinder.bind(item, state, clickListener)

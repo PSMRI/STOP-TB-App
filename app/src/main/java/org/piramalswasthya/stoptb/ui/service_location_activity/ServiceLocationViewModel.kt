@@ -161,7 +161,8 @@ class ServiceTypeViewModel @Inject constructor(
                 selectedCampModes = null
                 if (campHubState == CampHubState.LOADING) campHubState = CampHubState.OFFLINE
             }
-            is CampConfigResult.Unavailable -> campHubState = CampHubState.OFFLINE
+            // A failed save keeps the pick editable so the next Submit tries the hub again.
+            is CampConfigResult.Unavailable -> if (campHubState == CampHubState.LOADING) campHubState = CampHubState.OFFLINE
         }
         publishCampPanel()
     }

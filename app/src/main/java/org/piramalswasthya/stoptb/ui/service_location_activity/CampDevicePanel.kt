@@ -33,7 +33,13 @@ data class CampPanelUi(
 )
 
 /** Orders that keep waiting for the integrated machine when a test is switched to Government machines. */
-data class SwitchWarning(val xrayCount: Int, val truenatCount: Int)
+/** Pending orders per switched test, and which tests the save moves to Government machines. */
+data class SwitchWarning(
+    val xrayCount: Int,
+    val truenatCount: Int,
+    val xraySwitched: Boolean = xrayCount > 0,
+    val truenatSwitched: Boolean = truenatCount > 0,
+)
 
 object CampDevicePanel {
 
@@ -85,7 +91,9 @@ object CampDevicePanel {
     fun switchWarning(config: CampDeviceModes, selected: CampDeviceModes, pending: PendingDeviceOrderCounts): SwitchWarning? {
         val xray = if (config.xrayIntegrated && !selected.xrayIntegrated) pending.xray else 0
         val truenat = if (config.truenatIntegrated && !selected.truenatIntegrated) pending.truenat else 0
-        return if (xray > 0 || truenat > 0) SwitchWarning(xray, truenat) else null
+        if (xray == 0 && truenat == 0) return null
+        val (xraySwitched, truenatSwitched) = switchedToManual(config, selected)
+        return SwitchWarning(xray, truenat, xraySwitched, truenatSwitched)
     }
 
     /** Tests that a save switches to Government machines (drives the dialog title). */

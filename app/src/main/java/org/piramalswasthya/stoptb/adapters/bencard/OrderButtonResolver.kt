@@ -28,19 +28,23 @@ internal fun String?.withoutHubPlaceholder(orderId: String?): String? =
 /**
  * Milliseconds left in which the camp hub is still expected to create a referral order for the
  * latest screening, or 0 when the tablet should offer Retry Referral instead. The window starts at
- * the screening, or at the hub's reconnect when the screening was saved during the outage or is
- * still not uploaded: the hub can only create the order once the screening reaches it. Never
+ * the screening, or at the hub's reconnect when the screening was saved during the outage, is
+ * still not uploaded, or was uploaded after the reconnect: the hub can only create the order once
+ * the screening reaches it. Never
  * longer than [HUB_ORDER_CREATION_WINDOW_MS], so Retry Referral always comes back.
  */
 internal fun hubOrderWindowRemaining(
     tbDiag: TbDiagnosticsCardFields?,
     prefs: OrderCardPrefs,
     nowMs: Long = System.currentTimeMillis(),
+    screeningUploadedAt: Long? = null,
 ): Long {
     val screenedAt = tbDiag?.latestScreeningAt ?: return 0L
     val reconnectedAt = prefs.hubReconnectedAt
     val savedDuringOutage = prefs.hubDisconnectedAt in 1L..screenedAt
-    val waitedForHub = (savedDuringOutage || tbDiag.screeningNotUploaded == true) && reconnectedAt > screenedAt
+    val uploadedAfterReconnect = screeningUploadedAt != null && screeningUploadedAt >= reconnectedAt
+    val waitedForHub = (savedDuringOutage || tbDiag.screeningNotUploaded == true || uploadedAfterReconnect) &&
+        reconnectedAt > screenedAt
     val windowStart = if (waitedForHub) reconnectedAt else screenedAt
     return (windowStart + HUB_ORDER_CREATION_WINDOW_MS - nowMs).coerceIn(0L, HUB_ORDER_CREATION_WINDOW_MS)
 }
@@ -56,6 +60,8 @@ data class OrderCardInput(
     val retryInFlight: Boolean,
     val showOrderIds: Boolean,
     val nowMs: Long = System.currentTimeMillis(),
+    /** When this tablet uploaded the screening, if it did so recently (see [RecentScreeningUploads]). */
+    val screeningUploadedAt: Long? = null,
 )
 
 /** Computes what the diagnostic order block of a card shows. No Android views or Context. */
@@ -96,7 +102,7 @@ object OrderButtonResolver {
         val prefs = input.prefs
         val tbDiag = input.diagnostics
         val status = slot.rawStatus.withoutHubPlaceholder(slot.orderId)
-        val hubOrderWait = hubOrderWindowRemaining(tbDiag, prefs, input.nowMs)
+        val hubOrderWait = hubOrderWindowRemaining(tbDiag, prefs, input.nowMs, input.screeningUploadedAt)
         val isMissingId = status.isNullOrBlank() && slot.orderId.isMissingOrderId()
 
         var errorMessage: String? = null

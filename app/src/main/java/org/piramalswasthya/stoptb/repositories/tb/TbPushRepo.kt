@@ -2,6 +2,7 @@ package org.piramalswasthya.stoptb.repositories.tb
 
 import android.content.Context
 import androidx.room.withTransaction
+import org.piramalswasthya.stoptb.adapters.bencard.RecentScreeningUploads
 import com.google.gson.Gson
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -793,6 +794,7 @@ class TbPushRepo @Inject constructor(
             }
         }
         SyncDailyStore.record("TB_SCREENING", markedIds, "PUSH", "SUCCESS")
+        RecentScreeningUploads.record(tbsnList.filter { pushed -> pushed.id in markedIds }.map { pushed -> pushed.benId })
         return markedIds.size
     }
 

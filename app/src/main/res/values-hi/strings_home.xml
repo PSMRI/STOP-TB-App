@@ -189,7 +189,9 @@
         <item quantity="other">इस टैबलेट पर %d ट्रूनैट ऑर्डर अभी भी इंटीग्रेटेड मशीन के परिणाम की प्रतीक्षा में हैं।</item>
     </plurals>
     <string name="camp_switch_body_results">बदलाव के बाद उस मशीन से परिणाम आना बंद हो सकते हैं। यदि परिणाम न आए, तो लाभार्थी के कार्ड से उसे मैन्युअल रूप से दर्ज करें।</string>
-    <string name="camp_switch_body_new_orders">इस कैंप के हर टैबलेट पर नए ऑर्डर के परिणाम मैन्युअल रूप से दर्ज करने होंगे।</string>
+    <string name="camp_switch_body_new_orders_xray">इस कैंप के हर टैबलेट पर नए एक्स-रे ऑर्डर के परिणाम मैन्युअल रूप से दर्ज करने होंगे।</string>
+    <string name="camp_switch_body_new_orders_truenat">इस कैंप के हर टैबलेट पर नए ट्रूनैट ऑर्डर के परिणाम मैन्युअल रूप से दर्ज करने होंगे।</string>
+    <string name="camp_switch_body_new_orders_both">इस कैंप के हर टैबलेट पर नए एक्स-रे और ट्रूनैट ऑर्डर के परिणाम मैन्युअल रूप से दर्ज करने होंगे।</string>
     <string name="camp_switch_anyway">फिर भी बदलें</string>
     <string name="camp_save_conflict_title">कैंप सेटअप बदल गया</string>
     <string name="camp_save_conflict_message">किसी दूसरे टैबलेट ने अभी कैंप उपकरण सेटअप बदला है। दिखाए गए मान जाँचें और फिर से सबमिट करें।</string>

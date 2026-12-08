@@ -93,4 +93,22 @@ class HubOrderWindowTest {
         val prefs = hubTimes(disconnectedAt = now - 20 * minute, reconnectedAt = now - 10 * minute)
         assertThat(hubOrderWindowRemaining(diag(screenedAt, notUploaded = true), prefs, now)).isEqualTo(0L)
     }
+
+    @Test
+    fun screeningUploadedAfterTheReconnectKeepsWaitingFromTheReconnect() {
+        val now = 1_000_000_000L
+        val screenedAt = now - 60 * minute
+        val prefs = hubTimes(disconnectedAt = now - 30 * minute, reconnectedAt = now - 2 * minute)
+        val uploadedAt = now - minute
+        assertThat(hubOrderWindowRemaining(diag(screenedAt), prefs, now, uploadedAt)).isEqualTo(window - 2 * minute)
+    }
+
+    @Test
+    fun screeningUploadedBeforeTheOutageIsNotRestarted() {
+        val now = 1_000_000_000L
+        val screenedAt = now - 60 * minute
+        val prefs = hubTimes(disconnectedAt = now - 30 * minute, reconnectedAt = now - 2 * minute)
+        val uploadedAt = now - 50 * minute
+        assertThat(hubOrderWindowRemaining(diag(screenedAt), prefs, now, uploadedAt)).isEqualTo(0L)
+    }
 }

@@ -107,4 +107,11 @@ class CampDevicePanelTest {
         assertEquals(SwitchWarning(4, 2), CampDevicePanel.switchWarning(bothIntegrated, allManual, pending))
         assertEquals(true to true, CampDevicePanel.switchedToManual(bothIntegrated, allManual))
     }
+
+    @Test
+    fun `warning names every switched test, also one with nothing pending`() {
+        val bothIntegrated = CampDeviceModes(true, true)
+        val warning = CampDevicePanel.switchWarning(bothIntegrated, allManual, PendingDeviceOrderCounts(xray = 0, truenat = 3))
+        assertEquals(SwitchWarning(0, 3, xraySwitched = true, truenatSwitched = true), warning)
+    }
 }

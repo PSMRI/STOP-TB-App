@@ -188,7 +188,9 @@
         <item quantity="other">এই টেবলেটত %dটা ট্ৰুনেট অৰ্ডাৰে এতিয়াও ইণ্টিগ্ৰেটেড মেচিনৰ ফলাফলৰ বাবে অপেক্ষা কৰি আছে।</item>
     </plurals>
     <string name="camp_switch_body_results">সলনি কৰাৰ পিছত সেই মেচিনৰ ফলাফল অহা বন্ধ হ\'ব পাৰে। ফলাফল নাহিলে, হিতাধিকাৰীৰ কাৰ্ডৰ পৰা হাতেৰে দিয়ক।</string>
-    <string name="camp_switch_body_new_orders">এই কেম্পৰ প্ৰতিটো টেবলেটত নতুন অৰ্ডাৰৰ ফলাফল হাতেৰে দিব লাগিব।</string>
+    <string name="camp_switch_body_new_orders_xray">এই কেম্পৰ প্ৰতিটো টেবলেটত নতুন এক্স-ৰে অৰ্ডাৰৰ ফলাফল হাতেৰে দিব লাগিব।</string>
+    <string name="camp_switch_body_new_orders_truenat">এই কেম্পৰ প্ৰতিটো টেবলেটত নতুন ট্ৰুনেট অৰ্ডাৰৰ ফলাফল হাতেৰে দিব লাগিব।</string>
+    <string name="camp_switch_body_new_orders_both">এই কেম্পৰ প্ৰতিটো টেবলেটত নতুন এক্স-ৰে আৰু ট্ৰুনেট অৰ্ডাৰৰ ফলাফল হাতেৰে দিব লাগিব।</string>
     <string name="camp_switch_anyway">তথাপি সলনি কৰক</string>
     <string name="camp_save_conflict_title">কেম্প ছেটআপ সলনি হৈছে</string>
     <string name="camp_save_conflict_message">আন এটা টেবলেটে এইমাত্ৰ কেম্পৰ সঁজুলিৰ ছেটআপ সলনি কৰিছে। দেখুওৱা মানবোৰ পৰীক্ষা কৰি পুনৰ জমা দিয়ক।</string>
