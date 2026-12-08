@@ -175,17 +175,18 @@ class ServiceTypeViewModel @Inject constructor(
         return if (CampDevicePanel.needsSave(config, selected)) config.modes to selected else null
     }
 
-    suspend fun switchWarning(): SwitchWarning? {
-        val (current, selected) = pendingCampChange() ?: return null
+    /** [change] is the pair from [pendingCampChange] taken at Submit, so later picks can't slip in. */
+    suspend fun switchWarning(change: Pair<CampDeviceModes, CampDeviceModes>): SwitchWarning? {
+        val (current, selected) = change
         if (CampDevicePanel.switchedToManual(current, selected) == (false to false)) return null
         return CampDevicePanel.switchWarning(current, selected, campConfigRepo.countPendingDeviceOrders())
     }
 
     /** Saves the picked devices on the hub. */
-    suspend fun saveCampDevices(): CampConfigResult {
-        val (_, selected) = pendingCampChange() ?: return CampConfigResult.Unavailable(null)
-        val result = campConfigRepo.saveConfig(campConfig!!, selected)
-        if (result is CampConfigResult.Loaded) selectedCampModes = null
+    suspend fun saveCampDevices(selected: CampDeviceModes): CampConfigResult {
+        val base = campConfig ?: return CampConfigResult.Unavailable(null)
+        val result = campConfigRepo.saveConfig(base, selected)
+        if (result is CampConfigResult.Loaded && selectedCampModes == selected) selectedCampModes = null
         applyCampResult(result)
         return result
     }

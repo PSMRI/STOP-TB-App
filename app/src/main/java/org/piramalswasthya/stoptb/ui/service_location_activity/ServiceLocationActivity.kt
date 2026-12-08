@@ -25,6 +25,7 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.repositories.tb.CampConfigResult
+import org.piramalswasthya.stoptb.repositories.tb.CampDeviceModes
 import org.piramalswasthya.stoptb.R
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
@@ -144,13 +145,15 @@ class ServiceLocationActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             if (!villageDefaultsValid()) return@setOnClickListener
-            if (viewModel.pendingCampChange() == null) {
+            val campChange = viewModel.pendingCampChange()
+            if (campChange == null) {
                 saveVillageAndContinue()
                 return@setOnClickListener
             }
             lifecycleScope.launch {
-                val warning = viewModel.switchWarning()
-                if (warning == null) saveCampDevicesThenVillage() else showSwitchWarning(warning)
+                val warning = viewModel.switchWarning(campChange)
+                if (warning == null) saveCampDevicesThenVillage(campChange.second)
+                else showSwitchWarning(warning, campChange.second)
             }
         }
         binding.etPincode.doAfterTextChanged { binding.tilPincode.error = null }
@@ -243,6 +246,12 @@ class ServiceLocationActivity : AppCompatActivity() {
     }
 
     private fun saveVillageAndContinue() {
+        // The village may have changed while the hub call was running.
+        if (!dataValid()) {
+            incompleteLocationAlert.show()
+            return
+        }
+        if (!villageDefaultsValid()) return
         viewModel.saveCurrentLocation(
             pinCode = binding.etPincode.text.toString().trim(),
             residentialAreaId = getSelectedResidentialAreaId()
@@ -251,7 +260,7 @@ class ServiceLocationActivity : AppCompatActivity() {
         startActivity(Intent(this@ServiceLocationActivity, VolunteerActivity::class.java))
     }
 
-    private fun showSwitchWarning(warning: SwitchWarning) {
+    private fun showSwitchWarning(warning: SwitchWarning, selected: CampDeviceModes) {
         val title = when {
             warning.xrayCount > 0 && warning.truenatCount > 0 -> R.string.camp_switch_title_both
             warning.xrayCount > 0 -> R.string.camp_switch_title_xray
@@ -268,15 +277,15 @@ class ServiceLocationActivity : AppCompatActivity() {
             .setMessage(message)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.camp_switch_anyway) { _, _ ->
-                lifecycleScope.launch { saveCampDevicesThenVillage() }
+                lifecycleScope.launch { saveCampDevicesThenVillage(selected) }
             }
             .show()
     }
 
-    private suspend fun saveCampDevicesThenVillage() {
+    private suspend fun saveCampDevicesThenVillage(selected: CampDeviceModes) {
         binding.btnContinue.isEnabled = false
         val result = try {
-            viewModel.saveCampDevices()
+            viewModel.saveCampDevices(selected)
         } finally {
             binding.btnContinue.isEnabled = true
         }
