@@ -106,6 +106,30 @@ class OrderButtonResolverTest {
     }
 
     @Test
+    fun `Retry Referral notes a screening not uploaded yet`() {
+        for (source in BOTH) {
+            val stuck = diag(source) { copy(latestScreeningAt = now - HUB_ORDER_CREATION_WINDOW_MS - 60_000L, screeningNotUploaded = true) }
+            val state = resolve(source, stuck, prefs = hubPrefs)
+            assertThat(state.primary.action).isEqualTo(OrderAction.RETRY_PUSH)
+            assertThat(state.showScreeningNotUploaded).isTrue()
+
+            // Uploaded: Retry Referral as before, no note.
+            val uploaded = resolve(source, diag(source) { copy(latestScreeningAt = now - HUB_ORDER_CREATION_WINDOW_MS - 60_000L, screeningNotUploaded = false) }, prefs = hubPrefs)
+            assertThat(uploaded.primary.action).isEqualTo(OrderAction.RETRY_PUSH)
+            assertThat(uploaded.showScreeningNotUploaded).isFalse()
+
+            // Still waiting for the hub: no note beside "Order being created".
+            val waiting = resolve(source, diag(source) { copy(latestScreeningAt = now - 60_000L, screeningNotUploaded = true) }, prefs = hubPrefs)
+            assertThat(waiting.primary.labelRes).isEqualTo(R.string.order_status_being_created)
+            assertThat(waiting.showScreeningNotUploaded).isFalse()
+
+            // A declined referral's Retry re-sends the decline: no note.
+            val declined = resolve(source, diag(source, status = "FAILED", referred = false) { copy(screeningNotUploaded = true) }, prefs = hubPrefs)
+            assertThat(declined.showScreeningNotUploaded).isFalse()
+        }
+    }
+
+    @Test
     fun `pending order offers Enter Result and Not Conducted with a waiting pill`() {
         for (source in BOTH) {
             val state = resolve(source, diag(source, status = "PENDING", orderId = "ord-1"))

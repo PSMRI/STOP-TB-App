@@ -1238,6 +1238,7 @@
     <string name="order_action_connect_network">रेफरल का पुनः प्रयास करने के लिए कृपया नेटवर्क कनेक्शन जांचें।</string>
     <string name="csv_no_data_to_export">निर्यात करने के लिए कोई डेटा नहीं</string>
     <string name="csv_downloaded">CSV डाउनलोड हो गया: %1$s</string>
+    <string name="order_screening_not_uploaded">स्क्रीनिंग अभी अपलोड नहीं हुई है। स्क्रीनिंग अपलोड होने के बाद कैंप हब ऑर्डर बनाएगा।</string>
 </resources>
 
 

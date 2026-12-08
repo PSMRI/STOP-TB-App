@@ -36,6 +36,8 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         const val CAMP_DEVICE_CONFIG_SEEN_AT = "camp_device_config_seen_at"
         const val CAMP_DEVICE_CONFIG_HUB = "camp_device_config_hub"
         const val CAMP_SETUP_CONFIRMED = "camp_setup_confirmed"
+        const val CAMP_HUB_RECONNECTED_AT = "camp_hub_reconnected_at"
+        const val CAMP_HUB_DISCONNECTED_AT = "camp_hub_disconnected_at"
     }
 
     fun deleteAmritToken() {
@@ -434,9 +436,17 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
 
     fun setCampHubConnected(connected: Boolean) {
         val key = context.getString(R.string.PREF_camp_hub_connected)
+        val wasConnected = pref.getBoolean(key, false)
         val editor = pref.edit().putBoolean(key, connected)
+        // When the hub last dropped and came back, so the cards can give the hub its full
+        // order-creation window after an outage.
+        if (connected && !wasConnected) editor.putLong(CAMP_HUB_RECONNECTED_AT, System.currentTimeMillis())
+        if (!connected && wasConnected) editor.putLong(CAMP_HUB_DISCONNECTED_AT, System.currentTimeMillis())
         editor.commit()
     }
+
+    fun getCampHubReconnectedAt(): Long = pref.getLong(CAMP_HUB_RECONNECTED_AT, 0L)
+    fun getCampHubDisconnectedAt(): Long = pref.getLong(CAMP_HUB_DISCONNECTED_AT, 0L)
 
     fun isCampHubConnected(): Boolean {
         val key = context.getString(R.string.PREF_camp_hub_connected)

@@ -75,12 +75,17 @@ data class OrderCardState(
     val mainPill: PillState? = null,
     val mtbStrip: ResultStrip? = null,
     val rif: RifBlockState? = null,
+    /** "Screening not uploaded yet" note beside Retry Referral. */
+    val showScreeningNotUploaded: Boolean = false,
 )
 
 /** The preference values the order block reads. */
 data class OrderCardPrefs(
     val campModeEnabled: Boolean = false,
     val campHubConnected: Boolean = false,
+    /** Wall-clock times the hub last came back / last dropped (0 = never). */
+    val hubReconnectedAt: Long = 0L,
+    val hubDisconnectedAt: Long = 0L,
     val changesFeedActive: Boolean = false,
     val lastCheckedAt: Long = 0L,
     val manualXrayResult: String? = null,
@@ -106,6 +111,8 @@ data class OrderCardPrefs(
             return OrderCardPrefs(
                 campModeEnabled = pref.isCampModeEnabled(),
                 campHubConnected = pref.isCampHubConnected(),
+                hubReconnectedAt = pref.getCampHubReconnectedAt(),
+                hubDisconnectedAt = pref.getCampHubDisconnectedAt(),
                 changesFeedActive = pref.isChangesFeedActive(),
                 lastCheckedAt = pref.getLastCheckedTime(0L, ""),
             ).also { fresh ->

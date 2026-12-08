@@ -796,6 +796,7 @@
     <string name="csv_no_data_to_export">ৰপ্তানি কৰিবলৈ কোনো ডেটা নাই</string>
     <string name="csv_downloaded">CSV ডাউনলোড হ\'ল: %1$s</string>
     <string name="error_xray_not_for_pregnant">গৰ্ভৱতী মহিলাৰ বাবে বুকুৰ এক্স-ৰে অৰ্ডাৰ কৰা নহয়</string>
+    <string name="order_screening_not_uploaded">স্ক্ৰীনিং এতিয়াও আপলোড হোৱা নাই। স্ক্ৰীনিং আপলোড হোৱাৰ পিছত কেম্প হাবে অৰ্ডাৰ তৈয়াৰ কৰিব।</string>
 </resources>
 
 

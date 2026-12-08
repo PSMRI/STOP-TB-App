@@ -12,8 +12,8 @@ import org.piramalswasthya.stoptb.repositories.tb.isRealOrderId
 
 internal fun String?.isMissingOrderId(): Boolean = !isRealOrderId()
 
-// How long after a screening is saved the camp hub may still be creating its referral orders:
-// it creates them as soon as the screening reaches it and re-checks every 2 minutes.
+// How long the camp hub may still be creating a screening's referral orders: it creates them as
+// soon as the screening reaches it and re-checks every 2 minutes.
 internal const val HUB_ORDER_CREATION_WINDOW_MS = 5 * 60_000L
 
 /**
@@ -27,14 +27,22 @@ internal fun String?.withoutHubPlaceholder(orderId: String?): String? =
 
 /**
  * Milliseconds left in which the camp hub is still expected to create a referral order for the
- * latest screening, or 0 when the tablet should offer Retry Referral instead.
+ * latest screening, or 0 when the tablet should offer Retry Referral instead. The window starts at
+ * the screening, or at the hub's reconnect when the screening was saved during the outage or is
+ * still not uploaded: the hub can only create the order once the screening reaches it. Never
+ * longer than [HUB_ORDER_CREATION_WINDOW_MS], so Retry Referral always comes back.
  */
 internal fun hubOrderWindowRemaining(
     tbDiag: TbDiagnosticsCardFields?,
+    prefs: OrderCardPrefs,
     nowMs: Long = System.currentTimeMillis(),
 ): Long {
     val screenedAt = tbDiag?.latestScreeningAt ?: return 0L
-    return (screenedAt + HUB_ORDER_CREATION_WINDOW_MS - nowMs).coerceIn(0L, HUB_ORDER_CREATION_WINDOW_MS)
+    val reconnectedAt = prefs.hubReconnectedAt
+    val savedDuringOutage = prefs.hubDisconnectedAt in 1L..screenedAt
+    val waitedForHub = (savedDuringOutage || tbDiag.screeningNotUploaded == true) && reconnectedAt > screenedAt
+    val windowStart = if (waitedForHub) reconnectedAt else screenedAt
+    return (windowStart + HUB_ORDER_CREATION_WINDOW_MS - nowMs).coerceIn(0L, HUB_ORDER_CREATION_WINDOW_MS)
 }
 
 /** Inputs of the order block of one card. */
@@ -88,7 +96,7 @@ object OrderButtonResolver {
         val prefs = input.prefs
         val tbDiag = input.diagnostics
         val status = slot.rawStatus.withoutHubPlaceholder(slot.orderId)
-        val hubOrderWait = hubOrderWindowRemaining(tbDiag, input.nowMs)
+        val hubOrderWait = hubOrderWindowRemaining(tbDiag, prefs, input.nowMs)
         val isMissingId = status.isNullOrBlank() && slot.orderId.isMissingOrderId()
 
         var errorMessage: String? = null
@@ -154,6 +162,9 @@ object OrderButtonResolver {
             mainPill = mainPill(slot, status, tbDiag, prefs),
             mtbStrip = mtbStrip(slot, tbDiag, prefs),
             rif = rifBlock(slot, tbDiag, input),
+            // Retry Referral for a missing or failed order while the screening is still on the tablet.
+            showScreeningNotUploaded = base.action == OrderAction.RETRY_PUSH && slot.referred != false &&
+                    tbDiag?.screeningNotUploaded == true,
         )
     }
 

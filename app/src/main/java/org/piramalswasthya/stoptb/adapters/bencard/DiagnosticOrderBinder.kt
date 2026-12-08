@@ -97,6 +97,7 @@ class DiagnosticOrderBinder(
         vital.tvOrderID.setTextOrHide(state.orderIdText)
 
         vital.hideExtras()
+        if (state.showScreeningNotUploaded) vital.tvScreeningNotUploaded.visibility = View.VISIBLE
         state.mainPill?.let { pill -> renderPill(pill, vital.mainPillViews()) }
         state.mtbStrip?.let { strip ->
             vital.llMtbSummaryStrip.visibility = View.VISIBLE
@@ -124,6 +125,7 @@ class DiagnosticOrderBinder(
         llMtbSummaryStrip.visibility = View.GONE
         viewRifDivider.visibility = View.GONE
         llRifBlock.visibility = View.GONE
+        tvScreeningNotUploaded.visibility = View.GONE
     }
 
     private fun renderRif(
