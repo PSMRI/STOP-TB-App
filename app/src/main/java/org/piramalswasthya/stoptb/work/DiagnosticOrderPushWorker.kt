@@ -33,6 +33,7 @@ class DiagnosticOrderPushWorker @AssistedInject constructor(
         const val KEY_TEST_TYPE = "test_type"
         const val KEY_REORDER = "reorder"
         const val KEY_REPLACING_ORDER_ID = "replacing_order_id"
+        const val KEY_KEEP_ORDER_ON_FAILURE = "keep_order_on_failure"
         private const val DEVICE_CONFIG_MAX_AGE_MS = 10 * 60_000L
     }
 
@@ -48,7 +49,10 @@ class DiagnosticOrderPushWorker @AssistedInject constructor(
                 // The order first: the integration flags only decide whether to start the result
                 // poll afterwards, so the user doesn't wait on two vendor/health calls.
                 val reorder = if (inputData.getBoolean(KEY_REORDER, false)) {
-                    Reorder(inputData.getString(KEY_REPLACING_ORDER_ID))
+                    Reorder(
+                        replacingOrderId = inputData.getString(KEY_REPLACING_ORDER_ID),
+                        keepOrderOnFailure = inputData.getBoolean(KEY_KEEP_ORDER_ON_FAILURE, false)
+                    )
                 } else null
                 val response = tbRepo.createOrder(benId, testType, reorder = reorder)
                 tbRepo.refreshDeviceIntegrationConfig(maxAgeMs = DEVICE_CONFIG_MAX_AGE_MS)

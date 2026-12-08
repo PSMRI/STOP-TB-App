@@ -14,6 +14,8 @@ import okhttp3.logging.HttpLoggingInterceptor
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.dao.ABHAGenratedDao
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
+import org.piramalswasthya.stoptb.database.room.dao.ClinicalAssessmentDao
+import org.piramalswasthya.stoptb.database.room.dao.CxrRetestDao
 import org.piramalswasthya.stoptb.database.room.dao.BeneficiaryIdsAvailDao
 import org.piramalswasthya.stoptb.database.room.dao.DataMissingBenInfoDao
 import org.piramalswasthya.stoptb.database.room.dao.HouseholdDao
@@ -260,6 +262,14 @@ object AppModule {
     @Singleton
     @Provides
     fun provideDataMissingBenInfoDao(database: InAppDb): DataMissingBenInfoDao = database.dataMissingBenInfoDao
+
+    @Singleton
+    @Provides
+    fun provideCxrRetestDao(database: InAppDb): CxrRetestDao = database.cxrRetestDao
+
+    @Singleton
+    @Provides
+    fun provideClinicalAssessmentDao(database: InAppDb): ClinicalAssessmentDao = database.clinicalAssessmentDao
 
     @Singleton
     @Provides

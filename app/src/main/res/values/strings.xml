@@ -338,6 +338,9 @@
     <string name="referral_hwc">Health and Wellness Centre</string>
     <string name="referral_liquid_culture">Liquid Culture</string>
     <string name="referral_clinical_assessment">Clinical Assessment &amp; Diagnosis</string>
+    <string name="referral_cxr_assessment">CXR Assessment</string>
+    <string name="cxr_recommended_xray">Recommended for X-ray</string>
+    <string name="cxr_recommended_truenat">Recommended for True-NAAT</string>
     <string name="dashboard_tb_screening_subtitle">Track outreach and screening volume</string>
     <string name="dashboard_tb_suspected_subtitle">Follow up high-risk suspected cases</string>
     <string name="dashboard_tb_confirmed_subtitle">Monitor confirmed patients and support</string>
@@ -834,6 +837,8 @@
     <string name="tb_presumptive_alert_refer_pregnant">Collect sputum for Truenat test</string>
     <string name="tb_presumptive_alert_liquid_culture">Refer for Liquid Culture test</string>
     <string name="tb_presumptive_alert_family">Advise screening of all family members</string>
+    <string name="tb_token_number"><b>Token No: %1$s</b></string>
+    <string name="tb_token_fetching">Fetching your token number…</string>
     <string name="referred_for_digital_chest_xray">Referred for digital chest x-ray</string>
     <string name="referred_for_sputum_collection">Referred for Sputum Collection</string>
     <string name="recommended_for_truenat_test">Recommended for Truenat test</string>
@@ -1190,6 +1195,7 @@
     <string name="order_action_decline_sent">Refusal sent to the camp hub.</string>
     <string name="order_action_push_in_progress">An order push is already in progress for this beneficiary. Please wait a moment and try again.</string>
     <string name="order_action_create_failed">Failed to create new order</string>
+    <string name="order_action_cxr_order_not_created">Order could not be created. Please tap Create New Order to try again.</string>
     <string name="order_action_order_failed">Order could not be created. See the error on the card and try again.</string>
     <string name="order_action_order_failed_reason">Order could not be created: %1$s</string>
     <string name="order_action_connect_camp_hub">Please connect to the camp hub to retry the referral.</string>

@@ -18,6 +18,8 @@ import org.piramalswasthya.stoptb.database.room.dao.ABHAGenratedDao
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.BeneficiaryIdsAvailDao
 import org.piramalswasthya.stoptb.database.room.dao.ChiefComplaintMasterDao
+import org.piramalswasthya.stoptb.database.room.dao.ClinicalAssessmentDao
+import org.piramalswasthya.stoptb.database.room.dao.CxrRetestDao
 import org.piramalswasthya.stoptb.database.room.dao.DataMissingBenInfoDao
 import org.piramalswasthya.stoptb.database.room.dao.DrugMasterDao
 import org.piramalswasthya.stoptb.database.room.dao.HouseholdDao
@@ -56,6 +58,8 @@ import org.piramalswasthya.stoptb.model.dynamicEntity.SectionResponseEntity
 import org.piramalswasthya.stoptb.model.dynamicEntity.QuestionResponseEntity
 import org.piramalswasthya.stoptb.database.room.dao.dynamicSchemaDao.DynamicFormMetadataDao
 import org.piramalswasthya.stoptb.database.room.dao.dynamicSchemaDao.CounsellingFormResponseDao
+import org.piramalswasthya.stoptb.model.ClinicalAssessmentBen
+import org.piramalswasthya.stoptb.model.CxrRetestRequest
 import org.piramalswasthya.stoptb.model.DataMissingBenInfo
 import org.piramalswasthya.stoptb.model.TbBenSummary
 import org.piramalswasthya.stoptb.model.BenSearchFts
@@ -93,7 +97,9 @@ import org.piramalswasthya.stoptb.model.MissingDataInfoStatusConverter
         QuestionResponseEntity::class,
         DataMissingBenInfo::class,
         TbBenSummary::class,
-        BenSearchFts::class
+        BenSearchFts::class,
+        CxrRetestRequest::class,
+        ClinicalAssessmentBen::class
     ],
     views = [BenBasicCache::class, CounsellingFormResponseView::class],
     version = InAppDb.DB_VERSION, exportSchema = true
@@ -121,6 +127,8 @@ abstract class InAppDb : RoomDatabase() {
     abstract fun counsellingFormResponseDao(): CounsellingFormResponseDao
     abstract val syncDao: SyncDao
     abstract val vitalDao: VitalDao
+    abstract val cxrRetestDao: CxrRetestDao
+    abstract val clinicalAssessmentDao: ClinicalAssessmentDao
 
     companion object {
         @Volatile
@@ -1799,11 +1807,72 @@ abstract class InAppDb : RoomDatabase() {
                 TB_BEN_SUMMARY_INDEXES_V75.forEach { database.execSQL(it) }
                 database.execSQL("DROP TABLE IF EXISTS `BEN_SEARCH_FTS`")
                 database.execSQL(BEN_SEARCH_FTS_CREATE)
-                TbBenSummarySql.createTriggers(database)
-                database.execSQL(TbBenSummarySql.FILL)
+                BenSearchSql.createTriggers(database)
                 database.execSQL(BenSearchSql.FILL)
             }
         }
+
+        /** v78: CXR_RETEST_REQUEST holds the CXR Assessment list (CxrRetestRequest). */
+        val MIGRATION_77_78 = object : Migration(77, 78) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `CXR_RETEST_REQUEST` (`retestRequestId` INTEGER NOT NULL," +
+                        " `retestBenId` INTEGER NOT NULL, `retestTestType` TEXT NOT NULL, `retestOrderType` TEXT NOT NULL," +
+                        " `retestRequestedAt` TEXT, PRIMARY KEY(`retestRequestId`))"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_CXR_RETEST_REQUEST_retestBenId` ON `CXR_RETEST_REQUEST` (`retestBenId`)"
+                )
+            }
+        }
+
+        /**
+         * v79: the Clinical Assessment list comes from the server (CLINICAL_ASSESSMENT_BEN, filled
+         * by the changes feed), so TB_BEN_SUMMARY loses caFixed / caD0 / caSym / caElig / caCand and
+         * ind_tbsum_ca. The summary is derived data, so it is rebuilt; triggers are dropped first
+         * because their UPDATE OF column lists come from TbBenSummarySql.COLUMNS.
+         */
+        val MIGRATION_78_79 = object : Migration(78, 79) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `CLINICAL_ASSESSMENT_BEN` (`caBenId` INTEGER NOT NULL, PRIMARY KEY(`caBenId`))"
+                )
+                TbBenSummarySql.dropTriggers(database)
+                database.execSQL("DROP TABLE IF EXISTS `TB_BEN_SUMMARY`")
+                database.execSQL(TB_BEN_SUMMARY_CREATE_V79)
+                TB_BEN_SUMMARY_INDEXES_V79.forEach { database.execSQL(it) }
+                TbBenSummarySql.createTriggers(database)
+                database.execSQL(TbBenSummarySql.FILL)
+            }
+        }
+
+        /** v80: BENEFICIARY.tokenId, the server-issued token number shown after a TB screening. */
+        val MIGRATION_79_80 = object : Migration(79, 80) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                if (!columnExists(database, "BENEFICIARY", "tokenId")) {
+                    database.execSQL("ALTER TABLE BENEFICIARY ADD COLUMN tokenId INTEGER")
+                }
+            }
+        }
+
+        // Same SQL Room generates for TbBenSummary (schemas/78.json).
+        private const val TB_BEN_SUMMARY_CREATE_V79 = "CREATE TABLE IF NOT EXISTS `TB_BEN_SUMMARY` (`beneficiaryId` INTEGER NOT NULL," +
+            " `hasScreening` INTEGER NOT NULL, `pregVitals` INTEGER NOT NULL, `xrayList` INTEGER NOT NULL," +
+            " `xrayTier` INTEGER NOT NULL, `xrayKey` INTEGER NOT NULL, `tnOther` INTEGER NOT NULL," +
+            " `tnTier` INTEGER NOT NULL, `tnKey` INTEGER NOT NULL, `hwc` INTEGER NOT NULL," +
+            " `lc` INTEGER NOT NULL, `presumptive` INTEGER NOT NULL," +
+            " `tptIndex` INTEGER NOT NULL, `knownTbCase` INTEGER NOT NULL, `lastVisit` INTEGER NOT NULL," +
+            " `genKey` INTEGER NOT NULL, PRIMARY KEY(`beneficiaryId`))"
+
+        private val TB_BEN_SUMMARY_INDEXES_V79 = listOf(
+            "CREATE INDEX IF NOT EXISTS `ind_tbsum_xray` ON `TB_BEN_SUMMARY` (`xrayTier` ASC, `xrayKey` DESC, `beneficiaryId` DESC)",
+            "CREATE INDEX IF NOT EXISTS `ind_tbsum_tn` ON `TB_BEN_SUMMARY` (`tnTier` ASC, `tnKey` DESC, `beneficiaryId` DESC)",
+            "CREATE INDEX IF NOT EXISTS `ind_tbsum_hwc` ON `TB_BEN_SUMMARY` (`hwc` ASC, `genKey` DESC, `beneficiaryId` DESC)",
+            "CREATE INDEX IF NOT EXISTS `ind_tbsum_lc` ON `TB_BEN_SUMMARY` (`lc` ASC, `genKey` DESC, `beneficiaryId` DESC)",
+            "CREATE INDEX IF NOT EXISTS `ind_tbsum_presumptive` ON `TB_BEN_SUMMARY` (`presumptive`)",
+            "CREATE INDEX IF NOT EXISTS `ind_tbsum_tpt` ON `TB_BEN_SUMMARY` (`tptIndex`)",
+            "CREATE INDEX IF NOT EXISTS `ind_tbsum_known_tb` ON `TB_BEN_SUMMARY` (`knownTbCase`)",
+        )
 
         /**
          * v76: the server's row id of the stored X-ray and TrueNat orders, so a changes-feed row for
@@ -2399,7 +2468,7 @@ abstract class InAppDb : RoomDatabase() {
 
 
         // Bump together with a new MIGRATION_x_y added to MIGRATIONS below.
-        const val DB_VERSION = 77
+        const val DB_VERSION = 80
 
         // Oldest schema version that can be migrated in place.
         const val OLDEST_MIGRATABLE_VERSION = 2
@@ -2481,7 +2550,10 @@ abstract class InAppDb : RoomDatabase() {
             MIGRATION_73_74,
             MIGRATION_74_75,
             MIGRATION_75_76,
-            MIGRATION_76_77
+            MIGRATION_76_77,
+            MIGRATION_77_78,
+            MIGRATION_78_79,
+            MIGRATION_79_80
         )
 
         fun getInstance(appContext: Context): InAppDb {

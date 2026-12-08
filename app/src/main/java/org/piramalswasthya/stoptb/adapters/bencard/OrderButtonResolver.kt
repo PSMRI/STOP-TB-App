@@ -3,6 +3,7 @@ package org.piramalswasthya.stoptb.adapters.bencard
 import androidx.annotation.StringRes
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.helpers.DiagnosticResultLabels
+import org.piramalswasthya.stoptb.model.CxrRetest
 import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 import org.piramalswasthya.stoptb.model.MtbResult
 import org.piramalswasthya.stoptb.model.OrderAction
@@ -50,6 +51,8 @@ data class OrderCardInput(
     val retryInFlight: Boolean,
     val showOrderIds: Boolean,
     val nowMs: Long = System.currentTimeMillis(),
+    /** CXR Assessment card ([CxrRetest.CXR_LIST_SOURCE]) only: the order its request asks for. */
+    val cxrOrderType: DiagnosticOrderType? = null,
 )
 
 /** Computes what the diagnostic order block of a card shows. No Android views or Context. */
@@ -161,6 +164,7 @@ object OrderButtonResolver {
 
     /** Liquid culture (and any other list showing the result button). */
     private fun resolveOther(input: OrderCardInput): OrderCardState {
+        if (input.source == CxrRetest.CXR_LIST_SOURCE) return resolveCxrNewOrder(input)
         val base = if (input.source == SOURCE_LIQUID_CULTURE) {
             // View-only once submitted: results take 40-45 days and are not re-edited from here.
             if (input.diagnostics == null && !input.diagnosticsLoaded) {
@@ -175,6 +179,26 @@ object OrderButtonResolver {
             button(R.string.order_card_result, android.R.color.holo_green_dark, OrderAction.VIEW, null)
         }
         return OrderCardState(primary = finishPrimary(base, input), managesSecondary = false)
+    }
+
+    /**
+     * CXR Assessment card before its new order is under way (STOP-891): the same Create New Order
+     * as the X-ray / TrueNat lists, for the card's order type. Once the order is under way the
+     * caller resolves the card as the X-ray (6) / TrueNat (7) list ([CxrRetest.orderCardSource]).
+     */
+    private fun resolveCxrNewOrder(input: OrderCardInput): OrderCardState {
+        val type = input.cxrOrderType
+        val base = if (type == null) {
+            // A request the app can't order (unknown order type): no button.
+            button(null, android.R.color.darker_gray, OrderAction.NONE, null).copy(visible = false)
+        } else if (input.diagnostics == null && !input.diagnosticsLoaded) {
+            // Not loaded yet: an order may already be under way, so Create New Order would mislead.
+            button(R.string.order_status_checking, android.R.color.darker_gray, OrderAction.NONE, type)
+        } else {
+            button(R.string.order_status_create_new_order, android.R.color.holo_blue_dark, OrderAction.REORDER, type)
+        }
+        // managesSecondary with no secondary: a recycled X-ray / TrueNat card's Not Conducted is hidden.
+        return OrderCardState(primary = finishPrimary(base, input), managesSecondary = true)
     }
 
     private fun slotFor(source: Int, tbDiag: TbDiagnosticsCardFields?): OrderSlot? = when (source) {

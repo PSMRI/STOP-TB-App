@@ -11,8 +11,9 @@ import androidx.room.PrimaryKey
  * TB_CONFIRMED_TREATMENT. Written only by the triggers in [org.piramalswasthya.stoptb.database.room.TbBenSummarySql];
  * the app never writes it directly.
  *
- * The lists used to work this out per beneficiary on every open (1M device DB: X-ray 52 s,
- * Clinical Assessment 63 s). With this table they read an index.
+ * The lists used to work this out per beneficiary on every open (1M device DB: X-ray 52 s).
+ * With this table they read an index. Clinical Assessment comes from the server
+ * (CLINICAL_ASSESSMENT_BEN), not from here.
  */
 @Entity(
     tableName = "TB_BEN_SUMMARY",
@@ -27,7 +28,7 @@ import androidx.room.PrimaryKey
             value = ["tnTier", "tnKey", "beneficiaryId"],
             orders = [Index.Order.ASC, Index.Order.DESC, Index.Order.DESC]
         ),
-        // HWC / Liquid Culture / Clinical Assessment pages read these in list order
+        // HWC / Liquid Culture pages read these in list order
         // (registration date, newest first) and stop after a page.
         Index(
             name = "ind_tbsum_hwc",
@@ -37,11 +38,6 @@ import androidx.room.PrimaryKey
         Index(
             name = "ind_tbsum_lc",
             value = ["lc", "genKey", "beneficiaryId"],
-            orders = [Index.Order.ASC, Index.Order.DESC, Index.Order.DESC]
-        ),
-        Index(
-            name = "ind_tbsum_ca",
-            value = ["caCand", "genKey", "beneficiaryId"],
             orders = [Index.Order.ASC, Index.Order.DESC, Index.Order.DESC]
         ),
         Index(name = "ind_tbsum_presumptive", value = ["presumptive"]),
@@ -69,12 +65,6 @@ data class TbBenSummary(
     val hwc: Int,
     /** Liquid Culture referral rule (source 8). */
     val lc: Int,
-    /** Clinical Assessment branches that use TB rows only. */
-    val caFixed: Int,
-    /** Clinical Assessment "no chest X-ray" branch, TB-row part; ben columns are checked in the query. */
-    val caD0: Int,
-    val caSym: Int,
-    val caElig: Int,
     /** Presumptive TB (TbCaseSql.PRESUMPTIVE, any visit date). */
     val presumptive: Int,
     /** Confirmed case that makes household members TPT-eligible (source 9). */
@@ -85,6 +75,4 @@ data class TbBenSummary(
     val lastVisit: Long,
     /** COALESCE(createdDate, regDate, 0) of the beneficiary: the default list order. */
     val genKey: Long,
-    /** caFixed or caD0: may be on the Clinical Assessment list (the rest is checked per row). */
-    val caCand: Int,
 )

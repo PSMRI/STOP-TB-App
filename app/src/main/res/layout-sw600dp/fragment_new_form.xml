@@ -129,6 +129,63 @@
                             android:textColor="@android:color/white" />
                     </RelativeLayout>
 
+                    <!-- TB screening only (gone in the other fragments sharing this layout): the
+                         token number from the X-ray order, in the patient card so it stays on
+                         screen while the form scrolls. Same views as layout/fragment_new_form.xml. -->
+                    <LinearLayout
+                        android:id="@+id/ll_token_info"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="@dimen/padding_normal"
+                        app:layout_constraintTop_toBottomOf="@+id/child_count_ll">
+
+                        <TextView
+                            android:id="@+id/tv_token_number"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingBottom="@dimen/padding_normal"
+                            android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                            android:textColor="@android:color/white"
+                            android:textStyle="bold"
+                            android:accessibilityLiveRegion="polite"
+                            android:visibility="gone"
+                            tools:text="Token No: 1967"
+                            tools:visibility="visible" />
+
+                        <!-- Waiting for the token: same status pill as the X-ray card's
+                             "Fetching result from device…" (bg_status_bar_outline + spinner). -->
+                        <LinearLayout
+                            android:id="@+id/ll_token_fetching"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="@dimen/padding_normal"
+                            android:background="@drawable/bg_status_bar_outline"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="6dp"
+                            android:accessibilityLiveRegion="polite"
+                            android:visibility="gone">
+
+                            <ImageView
+                                android:id="@+id/iv_token_fetching"
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:layout_marginEnd="4dp"
+                                android:importantForAccessibility="no" />
+
+                            <TextView
+                                android:id="@+id/tv_token_fetching"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/tb_token_fetching"
+                                android:textColor="@android:color/holo_orange_dark"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+
                 </androidx.constraintlayout.widget.ConstraintLayout>
             </androidx.cardview.widget.CardView>
 

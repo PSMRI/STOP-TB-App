@@ -93,6 +93,7 @@ class BenPagingAdapter(
 
     private var tbScreeningMap: Map<Long, TbScreeningSymptoms> = emptyMap()
     private var retryingBenIds: Set<Long> = emptySet()
+    private var creatingOrderKeys: Set<String> = emptySet()
     private var tbSuspectedRecords: List<TBSuspectedCache> = emptyList()
 
     private companion object {
@@ -118,7 +119,8 @@ class BenPagingAdapter(
                 diagnosticsChanged = PAYLOAD_DIAGNOSTICS in payloads,
                 showScreeningStatus = showScreeningStatus,
                 showResultButton = showResultButton,
-                pref = pref, roleManager = roleManager, retryingBenIds = retryingBenIds, clickListener = clickListener
+                pref = pref, roleManager = roleManager, retryingBenIds = retryingBenIds, clickListener = clickListener,
+                creatingOrderKeys = creatingOrderKeys
             )
         ) return
         onBindViewHolder(holder, position)
@@ -167,6 +169,7 @@ class BenPagingAdapter(
             householdHeadNameMap = householdHeadNameMap,
             source = source,
             retryingBenIds = retryingBenIds,
+            creatingOrderKeys = creatingOrderKeys,
             showContactTracingForms = showContactTracingForms,
             roleManager = roleManager,
             showAddMemberButton = showAddMemberButton,
@@ -244,6 +247,22 @@ class BenPagingAdapter(
         retryingBenIds = updated
         snapshot().forEachIndexed { index, item ->
             if (item != null && (item.benId in old) != (item.benId in updated)) notifyItemChanged(index, PAYLOAD_RETRYING)
+        }
+    }
+
+    /**
+     * CXR Assessment "Create New Order" taps in flight ([CxrRetest.newOrderKey], "benId:orderType").
+     * Rebinds only the order block of the beneficiaries whose keys changed.
+     */
+    fun submitCreatingOrderKeys(keys: Set<String>) {
+        val old = creatingOrderKeys
+        creatingOrderKeys = keys
+        val changedKeys = (old - keys) + (keys - old)
+        if (changedKeys.isEmpty()) return
+        snapshot().forEachIndexed { index, item ->
+            if (item != null && changedKeys.any { it.startsWith("${item.benId}:") }) {
+                notifyItemChanged(index, PAYLOAD_RETRYING)
+            }
         }
     }
     fun submitDiagnosisBenIds(list: List<Long>) { diagnosisIds = swapIds(diagnosisIds, list) }

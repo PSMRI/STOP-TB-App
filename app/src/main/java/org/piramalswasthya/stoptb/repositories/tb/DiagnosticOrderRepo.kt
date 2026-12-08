@@ -43,8 +43,12 @@ private fun String?.isFinalStatus() =
 private fun TBDiagnosticsCache.hasResultFor(testType: String): Boolean =
     if (DiagnosticOrderTypes.isXray(testType)) !chestXRayResult.isNullOrBlank() else !naatResult.isNullOrBlank()
 
-/** Create New Order: the order id stored for the test when it was tapped (null if none). */
-data class Reorder(val replacingOrderId: String?)
+/**
+ * Create New Order: the order id stored for the test when it was tapped (null if none).
+ * [keepOrderOnFailure] (CXR Assessment card only): a failed push leaves the earlier order and its
+ * result as they were instead of marking it FAILED, so the card offers Create New Order again.
+ */
+data class Reorder(val replacingOrderId: String?, val keepOrderOnFailure: Boolean = false)
 
 @Singleton
 class DiagnosticOrderRepo @Inject constructor(
@@ -90,8 +94,23 @@ class DiagnosticOrderRepo @Inject constructor(
                     (reorder == null || stored.orderIdFor(testType) != reorder.replacingOrderId)
                 if (skip) return@withLock NetworkResponse.Success(LIVE_ORDER_KEPT)
             }
-            pushOrder(benId, testType, reasonForRefusal)
+            pushOrder(benId, testType, reasonForRefusal, keepOrderOnFailure = reorder?.keepOrderOnFailure == true)
         }
+    }
+
+    /** A failed push: marked FAILED (Retry Referral), unless [keepOrder] (see [Reorder.keepOrderOnFailure]). */
+    private suspend fun saveFailedPush(
+        keepOrder: Boolean,
+        benId: Long,
+        testType: String,
+        errorMessage: String?,
+        reasonForRefusal: String?
+    ) {
+        if (keepOrder) {
+            Timber.w("CXR re-order failed for benId=$benId testType=$testType; earlier order kept: $errorMessage")
+            return
+        }
+        saveFailedOrderStatus(benId, testType, errorMessage, reasonForRefusal)
     }
 
     private fun hasLiveOrder(stored: TBDiagnosticsCache, testType: String): Boolean {
@@ -106,7 +125,8 @@ class DiagnosticOrderRepo @Inject constructor(
     private suspend fun pushOrder(
         benId: Long,
         testType: String,
-        reasonForRefusal: String?
+        reasonForRefusal: String?,
+        keepOrderOnFailure: Boolean = false
     ): NetworkResponse<String> {
             // RIF is a test on the MTB order; the server has no MDR_RIF order to create.
             if (testType.equals("MDR_RIF", ignoreCase = true)) {
@@ -130,7 +150,7 @@ class DiagnosticOrderRepo @Inject constructor(
                 return NetworkResponse.Error(context.getString(R.string.error_xray_not_for_pregnant))
             }
             if (preferenceDao.isCampModeEnabled() && !preferenceDao.isCampHubConnected()) {
-                saveFailedOrderStatus(benId, testType, context.getString(R.string.error_camp_hub_not_connected), reasonForRefusal)
+                saveFailedPush(keepOrderOnFailure, benId, testType, context.getString(R.string.error_camp_hub_not_connected), reasonForRefusal)
                 return NetworkResponse.Error(context.getString(R.string.error_camp_hub_not_connected))
             }
             try {
@@ -277,17 +297,17 @@ class DiagnosticOrderRepo @Inject constructor(
                         return NetworkResponse.Success(orderId ?: "")
                     } else {
                         val errorMsg = responseBody.errorMessage ?: context.getString(R.string.error_push_order_failed)
-                        saveFailedOrderStatus(benId, testType, errorMsg, reasonForRefusal)
+                        saveFailedPush(keepOrderOnFailure, benId, testType, errorMsg, reasonForRefusal)
                         return NetworkResponse.Error(errorMsg)
                     }
                 }
-                saveFailedOrderStatus(benId, testType, context.getString(R.string.error_http_code, statusCode), reasonForRefusal)
+                saveFailedPush(keepOrderOnFailure, benId, testType, context.getString(R.string.error_http_code, statusCode), reasonForRefusal)
                 return NetworkResponse.Error(context.getString(R.string.error_http_code, statusCode))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "createOrder failed")
-                saveFailedOrderStatus(benId, testType, reasonForRefusal = reasonForRefusal)
+                saveFailedPush(keepOrderOnFailure, benId, testType, errorMessage = null, reasonForRefusal = reasonForRefusal)
                 return NetworkResponse.Error(e.message ?: "Unknown error")
             }
     }

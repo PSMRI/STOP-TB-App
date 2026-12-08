@@ -6,7 +6,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /**
  * SQL that keeps TB_BEN_SUMMARY ([org.piramalswasthya.stoptb.model.TbBenSummary]) in step with
  * the TB tables. Each column repeats the rule of the list it serves (BenSearchQueries source
- * branches, ClinicalAssessmentSql, TbCaseSql); TbBenSummaryEquivalenceTest checks that the lists
+ * branches, TbCaseSql); TbBenSummaryEquivalenceTest checks that the lists
  * built on this table return the same rows, in the same order, as those rules.
  *
  * Triggers recompute one beneficiary's row whenever one of their source rows is inserted,
@@ -20,11 +20,6 @@ object TbBenSummarySql {
     private const val PRESUMPTIVE_XRAY = "('POSITIVE', 'TB PRESUMPTIVE', 'ABNORMAL BUT NOT TB PRESUMPTIVE')"
     private const val POSITIVE_NAAT = "('POSITIVE', 'MTB DETECTED', 'TB POSITIVE')"
     private const val NEGATIVE_NAAT = "('NEGATIVE', 'MTB NOT DETECTED', 'TB NEGATIVE')"
-    private const val CA_XRAY_A = "('TB PRESUMPTIVE','ABNORMAL BUT NOT TB PRESUMPTIVE')"
-    private const val CA_XRAY_C = "('TB PRESUMPTIVE','ABNORMAL BUT NOT TB PRESUMPTIVE','ABNORMAL (NON-TB PRESUMPTIVE)','ABNORMAL','POSITIVE')"
-    private const val CA_NAAT_NEG = "('TB NEGATIVE','MTB NOT DETECTED')"
-    private const val CA_NAAT_POS2 = "('TB POSITIVE','MTB DETECTED','MTB POSITIVE','POSITIVE','DETECTED')"
-    private const val CA_NAAT_NEG2 = "('TB NEGATIVE','MTB NOT DETECTED','MTB NEGATIVE','NEGATIVE','NOT DETECTED')"
 
     /** Table each alias used below refers to. */
     private val ALIASES = mapOf(
@@ -43,11 +38,6 @@ object TbBenSummarySql {
 
     private fun any(table: String, alias: String) =
         "EXISTS (SELECT 1 FROM $table $alias WHERE $alias.benId = x.benId)"
-
-    private fun u(expr: String) = "UPPER(TRIM(IFNULL($expr, '')))"
-
-    private fun risk(a: String) =
-        "(TRIM(IFNULL($a.keyPopulationRiskFactors,'')) != '' AND REPLACE(REPLACE(UPPER($a.keyPopulationRiskFactors), 'NOT_APPLICABLE', ''), '|', '') != '')"
 
     /** Order tier of the latest diagnostics row `d`: same CASE as the X-ray / TrueNat list order. */
     private fun tier(status: String, orderId: String) =
@@ -118,48 +108,6 @@ object TbBenSummarySql {
                 "TB_SCREENING", "tbs",
                 "(tbs.recommendedForLiquidCultureTest = 1 OR tbs.historyOfTb = 1 OR tbs.takingAntiTBDrugs = 1 OR tbs.familySufferingFromTB = 1)"
             ) + ")",
-        // ClinicalAssessmentSql.MATCHING_BEN_IDS: first three branches
-        "caFixed" to "(" +
-            ex("TB_SUSPECTED", "su", "${u("su.chestXRayResult")} IN $CA_XRAY_A AND ${u("su.naatResult")} IN $CA_NAAT_NEG") +
-            " OR " + ex(
-                "TB_DIAGNOSTICS", "d2",
-                "((${u("d2.chestXRayResult")} IN $CA_XRAY_A AND ${u("d2.naatResult")} IN $CA_NAAT_NEG) OR ${u("d2.trueNatRifResult")} = 'INDETERMINATE')"
-            ) +
-            " OR ((" + ex("TB_DIAGNOSTICS", "d2", "${u("d2.chestXRayResult")} IN $CA_XRAY_C") +
-            " OR " + ex("TB_SUSPECTED", "su", "${u("su.chestXRayResult")} IN $CA_XRAY_C") + ")" +
-            " AND NOT (" + ex("TB_DIAGNOSTICS", "d2", "${u("d2.naatResult")} IN $CA_NAAT_POS2") +
-            " OR " + ex("TB_SUSPECTED", "su", "${u("su.naatResult")} IN $CA_NAAT_POS2") + ")" +
-            " AND (" + ex("TB_DIAGNOSTICS", "d2", "${u("d2.naatResult")} IN $CA_NAAT_NEG2") +
-            " OR " + ex("TB_SUSPECTED", "su", "${u("su.naatResult")} IN $CA_NAAT_NEG2") +
-            " OR " + ex(
-                "TB_DIAGNOSTICS", "d2",
-                "(TRIM(IFNULL(d2.reasonNotConductedNaat,'')) != '' OR (d2.isNaatConducted = 0 AND UPPER(TRIM(IFNULL(d2.trueNatOrderStatus,''))) = 'CLOSED'))"
-            ) +
-            " OR " + ex("TB_SUSPECTED", "su", "TRIM(IFNULL(su.reasonForRefusalMTB,'')) != ''") + ")))",
-        // ClinicalAssessmentSql.MATCHING_BEN_IDS: "no chest X-ray" branch, split around the ben columns
-        "caD0" to "((" + any("TB_SCREENING", "s") + " OR " + any("TB_SUSPECTED", "su") + " OR " + any("TB_DIAGNOSTICS", "d2") + ")" +
-            " AND NOT " + ex("TB_DIAGNOSTICS", "d2", "(TRIM(IFNULL(d2.chestXRayResult,'')) != '' OR d2.isChestXRayDone = 1)") +
-            " AND NOT " + ex("TB_SUSPECTED", "su", "(TRIM(IFNULL(su.chestXRayResult,'')) != '' OR su.isChestXRayDone = 1)") + ")",
-        "caSym" to "(" + ex(
-            "TB_SCREENING", "s",
-            "(s.coughMoreThan2Weeks = 1 OR s.bloodInSputum = 1 OR s.feverMoreThan2Weeks = 1 OR s.riseOfFever = 1" +
-                " OR s.lossOfAppetite = 1 OR s.lossOfWeight = 1 OR s.nightSweats = 1 OR s.historyOfTb = 1" +
-                " OR s.takingAntiTBDrugs = 1 OR s.familySufferingFromTB = 1 OR s.chestPain = 1 OR s.shortnessOfBreath = 1" +
-                " OR s.fatigue = 1 OR s.failureToGainWeightInChildren = 1 OR s.decreasedActivityOrPlayfulnessInChildren = 1" +
-                " OR s.otherSymptoms = 1 OR UPPER(TRIM(IFNULL(s.asymptomatic,''))) = 'NO')"
-        ) +
-            " OR " + ex("TB_SUSPECTED", "su", "su.hasSymptoms = 1") +
-            " OR " + ex("TB_SCREENING", "s", risk("s")) +
-            " OR " + ex("BEN_VITALS", "v", risk("v")) + ")",
-        "caElig" to "(" + ex("TB_SCREENING", "s", "UPPER(IFNULL(s.keyPopulationRiskFactors,'')) LIKE '%PREGNANCY%'") +
-            " OR " + ex("BEN_VITALS", "v", "UPPER(IFNULL(v.keyPopulationRiskFactors,'')) LIKE '%PREGNANCY%'") +
-            " OR " + ex(
-                "TB_DIAGNOSTICS", "d2",
-                "(d2.isChestXRayDone = 0 OR TRIM(IFNULL(d2.reasonNotConductedChestXray,'')) != ''" +
-                    " OR TRIM(IFNULL(d2.reasonNotConductedChestXrayOther,'')) != '' OR TRIM(IFNULL(d2.reasonForDenialChestXray,'')) != ''" +
-                    " OR TRIM(IFNULL(d2.reasonForDenialChestXrayOther,'')) != '')"
-            ) +
-            " OR " + ex("TB_SUSPECTED", "su", "(su.isChestXRayDone = 0 OR TRIM(IFNULL(su.reasonForRefusalXray,'')) != '')") + ")",
         // TbCaseSql.PRESUMPTIVE, ignoring visit dates
         "presumptive" to "(" + any("TB_SCREENING", "scr") +
             " AND (" + ex("TB_SCREENING", "scr", SYMPTOMATIC) +
@@ -195,14 +143,9 @@ object TbBenSummarySql {
         "genKey" to "COALESCE((SELECT COALESCE(bt.createdDate, bt.regDate, 0) FROM BENEFICIARY bt WHERE bt.beneficiaryId = x.benId), 0)",
     )
 
-    /** Columns computed from [COLUMNS] in an outer select. */
-    internal val DERIVED: LinkedHashMap<String, String> = linkedMapOf(
-        "caCand" to "(caFixed = 1 OR caD0 = 1)",
-    )
-
     /** Summary rows for the beneficiary ids returned by [idsSql] (one column named benId). */
     private fun selectFor(idsSql: String) =
-        "SELECT benId, " + COLUMNS.keys.joinToString(", ") + ", " + DERIVED.values.joinToString(", ") +
+        "SELECT benId, " + COLUMNS.keys.joinToString(", ") +
             " FROM (SELECT x.benId AS benId, " + COLUMNS.entries.joinToString(", ") { (name, expr) -> "$expr AS $name" } +
             " FROM (SELECT i.benId, (SELECT MAX(m) FROM (" +
             "SELECT MAX(visitDate) m FROM TB_SCREENING WHERE benId = i.benId" +
@@ -211,7 +154,7 @@ object TbBenSummarySql {
             " FROM ($idsSql) i) x" +
             " LEFT JOIN TB_DIAGNOSTICS d ON d.id = (SELECT id FROM TB_DIAGNOSTICS WHERE benId = x.benId ORDER BY id DESC LIMIT 1))"
 
-    private val INSERT_COLUMNS = "$TABLE (beneficiaryId, ${(COLUMNS.keys + DERIVED.keys).joinToString(", ")}) "
+    private val INSERT_COLUMNS = "$TABLE (beneficiaryId, ${COLUMNS.keys.joinToString(", ")}) "
 
     private val INSERT_HEAD = "INSERT OR REPLACE INTO $INSERT_COLUMNS"
 

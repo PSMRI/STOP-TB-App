@@ -16,11 +16,23 @@ class DiagnosticOrderActions(
     private val prefDao: PreferenceDao,
 ) {
 
-    fun onOrderAction(benId: Long, action: OrderAction, orderType: DiagnosticOrderType?) {
+    /**
+     * [cxrRetestRequestId] is set only on the CXR Assessment list (-1 elsewhere): the quick form
+     * removes that request's card once a result is saved (TBSuspectedQuickViewModel).
+     */
+    fun onOrderAction(
+        benId: Long,
+        action: OrderAction,
+        orderType: DiagnosticOrderType?,
+        cxrRetestRequestId: Long = -1L
+    ) {
         val listSource = orderType?.let { type -> DiagnosticOrderTypes.listSourceFor(type) } ?: 7
         when (action) {
             OrderAction.COMPLETE, OrderAction.NOT_CONDUCTED ->
-                navigateToQuickForm(benId, viewOnly = false, referralType = listSource, manualEntryAction = action.name)
+                navigateToQuickForm(
+                    benId, viewOnly = false, referralType = listSource, manualEntryAction = action.name,
+                    cxrRetestRequestId = cxrRetestRequestId
+                )
             // Enter RIF Result opens the TrueNat form with MTB locked; RIF Not Conducted goes through NOT_CONDUCTED.
             OrderAction.COMPLETE_RIF ->
                 navigateToQuickForm(benId, viewOnly = false, referralType = 7, manualEntryAction = OrderAction.COMPLETE.name)
@@ -60,7 +72,8 @@ class DiagnosticOrderActions(
         benId: Long,
         viewOnly: Boolean,
         referralType: Int,
-        manualEntryAction: String? = null
+        manualEntryAction: String? = null,
+        cxrRetestRequestId: Long = -1L
     ) {
         val navController = fragment.findNavController()
         if (navController.currentDestination?.id != R.id.allBenFragment) return
@@ -69,7 +82,8 @@ class DiagnosticOrderActions(
                 benId = benId,
                 viewOnly = viewOnly,
                 referralType = referralType,
-                manualEntryAction = manualEntryAction
+                manualEntryAction = manualEntryAction,
+                cxrRetestRequestId = cxrRetestRequestId
             )
         )
     }

@@ -531,6 +531,7 @@ object WorkerUtils {
                     .putString(DiagnosticOrderPushWorker.KEY_TEST_TYPE, testType)
                     .putBoolean(DiagnosticOrderPushWorker.KEY_REORDER, reorder != null)
                     .putString(DiagnosticOrderPushWorker.KEY_REPLACING_ORDER_ID, reorder?.replacingOrderId)
+                    .putBoolean(DiagnosticOrderPushWorker.KEY_KEEP_ORDER_ON_FAILURE, reorder?.keepOrderOnFailure == true)
                     .build()
             ).build()
 

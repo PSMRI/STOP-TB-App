@@ -35,6 +35,7 @@ import org.piramalswasthya.stoptb.repositories.tb.DeviceIntegrationRepo
 import org.piramalswasthya.stoptb.repositories.tb.DiagnosticOrderRepo
 import org.piramalswasthya.stoptb.repositories.tb.ManualResultRepo
 import org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo
+import org.piramalswasthya.stoptb.repositories.tb.CxrRetestRepo
 import org.piramalswasthya.stoptb.utils.suspendRunCatching
 import org.piramalswasthya.stoptb.work.WorkerUtils
 import timber.log.Timber
@@ -50,7 +51,8 @@ class TBSuspectedQuickViewModel @Inject constructor(
     private val manualResultRepo: ManualResultRepo,
     private val deviceIntegrationRepo: DeviceIntegrationRepo,
     private val benRepo: BenRepo,
-    private val vitalRepo: VitalRepo
+    private val vitalRepo: VitalRepo,
+    private val cxrRetestRepo: CxrRetestRepo
 ) : ViewModel() {
 
     enum class State {
@@ -64,6 +66,8 @@ class TBSuspectedQuickViewModel @Inject constructor(
     val generalOpdFlow = args.generalOpdFlow
     val referralType = args.referralType
     val manualEntryAction = args.manualEntryAction
+    /** The CXR Assessment request this screen was opened from (-1 from every other list). */
+    private val cxrRetestRequestId = args.cxrRetestRequestId
 
     private val dataset = TBSuspectedQuickDataset(context, preferenceDao.getCurrentLanguage())
     val formList = dataset.listFlow
@@ -399,6 +403,8 @@ class TBSuspectedQuickViewModel @Inject constructor(
                     // Deferred — enqueued only after the final save below, so the worker's own
                     // status write can't be clobbered by this save's stale snapshot.
                     val ordersToPushAfterSave = mutableListOf<String>()
+                    // An X-ray or MTB result was entered and saved (not a Not Conducted reason).
+                    var resultSaved = false
 
                     if (referralType == 6) {
                         // Chest X-Ray order lifecycle redesign — 3 mutually exclusive cases,
@@ -458,6 +464,7 @@ class TBSuspectedQuickViewModel @Inject constructor(
                                 // an identical result the backend already accepted.
                                 val res = manualResultRepo.submitManualResult(benId, "XRAY_CHEST", resultSummary = enteredXrayResult.displayValue)
                                 if (res is NetworkResponse.Success) {
+                                    resultSaved = true
                                     if (res.data == PENDING_SYNC) anyPendingManualResultSync = true
                                     // Status and result are the server's answer, already in Room
                                     // (ManualResultRepo.submitManualResult); taken over below.
@@ -564,6 +571,7 @@ class TBSuspectedQuickViewModel @Inject constructor(
                                 // save before the RIF section ever runs.
                                 val res = manualResultRepo.submitManualResult(benId, "SPUTUM_TRUENAT", resultSummary = enteredMtbResult.displayValue)
                                 if (res is NetworkResponse.Success) {
+                                    resultSaved = true
                                     if (res.data == PENDING_SYNC) anyPendingManualResultSync = true
                                     // The server decides the status (MTB Detected keeps the order open for RIF); it is
                                     // already in Room and taken over below.
@@ -620,6 +628,19 @@ class TBSuspectedQuickViewModel @Inject constructor(
                             tbDiagnostics = tbLocalRepo.saveTBDiagnosticsFromForm(tbDiagnostics)
                         }
                         diagnosticOrderRepo.syncTBSuspectedFromDiagnostics(benId, tbDiagnostics)
+
+                        // Opened from a CXR Assessment card and the re-test result is saved: the
+                        // beneficiary now shows in the X-ray / TrueNat card, so the CXR card goes.
+                        // A failure here doesn't undo the saved result; the server's delete removes it.
+                        if (resultSaved && cxrRetestRequestId > 0) {
+                            try {
+                                cxrRetestRepo.removeAfterResult(cxrRetestRequestId)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Timber.w(e, "CXR: could not remove request $cxrRetestRequestId")
+                            }
+                        }
 
                         // Enqueued only now that the save has landed — see ordersToPushAfterSave above.
                         if (ordersToPushAfterSave.isNotEmpty()) {

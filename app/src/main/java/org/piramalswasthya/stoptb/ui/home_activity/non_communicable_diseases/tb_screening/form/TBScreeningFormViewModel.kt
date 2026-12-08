@@ -5,16 +5,24 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.asLiveData
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.piramalswasthya.stoptb.configuration.KeyPopulationRiskFactorAutoSelect
 import org.piramalswasthya.stoptb.configuration.TBScreeningDataset
 import org.piramalswasthya.stoptb.configuration.tb.TbReferralRules
+import org.piramalswasthya.stoptb.configuration.tb.TbTokenRules
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.model.BenRegCache
@@ -78,6 +86,23 @@ class TBScreeningFormViewModel @Inject constructor(
     val recordExists: LiveData<Boolean>
         get() = _recordExists
 
+    /** Which beneficiary's token the header follows; null until the screening is saved. */
+    private data class TokenWatch(val benId: Long, val referredForXray: Boolean?)
+
+    private val tokenWatch = MutableStateFlow<TokenWatch?>(null)
+
+    /** Token row of the patient header: hidden, "Fetching your token number…", or the token. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val tokenState: LiveData<TbTokenRules.TokenState> = tokenWatch
+        .flatMapLatest { watch ->
+            if (watch == null) flowOf(TbTokenRules.TokenState.Hidden)
+            else benRepo.getTokenIdFlow(watch.benId).map { tokenId ->
+                TbTokenRules.tokenState(screeningSaved = true, watch.referredForXray, tokenId)
+            }
+        }
+        .distinctUntilChanged()
+        .asLiveData()
+
     //    private lateinit var user: UserDomain
     private val dataset =
         TBScreeningDataset(context, preferenceDao.getCurrentLanguage())
@@ -110,6 +135,7 @@ class TBScreeningFormViewModel @Inject constructor(
             tbLocalRepo.getTBScreening(benId)?.let {
                 tbScreeningCache = it
                 _recordExists.value = true
+                tokenWatch.value = TokenWatch(benId, referredForXray(ben, it))
             } ?: run {
                 _recordExists.value = false
             }
@@ -184,6 +210,27 @@ class TBScreeningFormViewModel @Inject constructor(
 
     fun getSubmitAlertMessage(): String? = dataset.getPresumptiveTbAlert()
 
+    /**
+     * After a successful save the form stays open, read-only, so the header can show the token
+     * once the X-ray order brings it. IDLE so a re-created view does not handle the save again.
+     */
+    fun onSaveSuccessHandled() {
+        _state.value = State.IDLE
+        _recordExists.value = true
+    }
+
+    /**
+     * Whether the saved screening referred for X-ray, whose order brings the token. Screenings
+     * pulled from the server may lack the flag; then the referral rule decides (X-ray unless
+     * pregnant), as at save time.
+     */
+    private suspend fun referredForXray(ben: BenRegCache?, screening: TBScreeningCache): Boolean =
+        screening.referredForDigitalChestXray ?: !TbReferralRules.isPregnant(
+            ben,
+            vitalRepo.getVitals(benId)?.keyPopulationRiskFactors,
+            screening.keyPopulationRiskFactors
+        )
+
     fun saveForm() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
@@ -210,6 +257,8 @@ class TBScreeningFormViewModel @Inject constructor(
                         suspendRunCatching { tbPushRepo.pushUnSyncedTBScreeningRecords() }
                             .onFailure { failure -> Timber.e(failure, "Immediate sync failed, will sync in background") }
                     }
+                    // Set by initializeDiagnosticsAndPush() above.
+                    tokenWatch.value = TokenWatch(benId, tbScreeningCache.referredForDigitalChestXray)
                     _state.postValue(State.SAVE_SUCCESS)
                 } catch (e: CancellationException) {
                     // Leaving the form mid-save must not be reported as either success or
