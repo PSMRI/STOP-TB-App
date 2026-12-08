@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.Filterable
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -229,6 +230,16 @@ class ServiceLocationActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+        super.onRestoreInstanceState(savedInstanceState)
+        // Restoring the text filters the lists down to that one value; show every option again.
+        listOf(
+            binding.actvResidentialAreaDropdown,
+            binding.actvCampXrayDevice,
+            binding.actvCampTruenatDevice,
+        ).forEach { dropdown -> (dropdown.adapter as? Filterable)?.filter?.filter(null) }
     }
 
     private fun saveVillageAndContinue() {
