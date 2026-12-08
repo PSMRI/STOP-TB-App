@@ -26,7 +26,6 @@ import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.BeneficiaryIdsAvailDao
 import org.piramalswasthya.stoptb.database.room.dao.HouseholdDao
-import org.piramalswasthya.stoptb.database.room.dao.dynamicSchemaDao.FormResponseJsonDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.database.shared_preferences.SyncRetryStore
 import org.piramalswasthya.stoptb.helpers.ImageUtils
@@ -62,7 +61,6 @@ class BenRepo @Inject constructor(
     private val userRepo: UserRepo,
     private val amritApiCaller: AmritApiCaller,
     private val tmcNetworkApiService: AmritApiService,
-    private val formResponseJsonDao: FormResponseJsonDao,
     private val db: InAppDb,
     private val syncRetryStore: SyncRetryStore
 ) {
@@ -686,10 +684,6 @@ class BenRepo @Inject constructor(
                             newBenRegId = newBenRegId,
                             newId = newBenId,
                             imageUri = photoUri
-                        )
-                        formResponseJsonDao.updateVisitBenId(
-                            oldBenId = ben.beneficiaryId,
-                            newBenId = newBenId
                         )
                         db.counsellingFormResponseDao().updateBeneficiaryId(
                             oldBenId = ben.beneficiaryId,

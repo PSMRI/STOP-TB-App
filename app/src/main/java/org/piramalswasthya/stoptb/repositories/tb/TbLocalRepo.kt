@@ -32,6 +32,7 @@ import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.TBDao
+import org.piramalswasthya.stoptb.database.room.dao.TbCaseSql
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.database.shared_preferences.SyncRetryStore
 import org.piramalswasthya.stoptb.helpers.Konstants
@@ -109,17 +110,10 @@ class TbLocalRepo @Inject constructor(
     }
 
     /** Whether any order of an integrated device still waits for an automated result. */
-    suspend fun hasPollableOrder(xray: Boolean, truenat: Boolean): Boolean = withContext(Dispatchers.IO) {
-        tbDao.hasPollableOrder(xray, truenat)
-    }
-
-    val allTbSuspected: Flow<List<TBSuspectedCache>> = tbDao.getAllTbSuspected()
+    suspend fun hasPollableOrder(xray: Boolean, truenat: Boolean, invalidTrueNat: Boolean = false): Boolean =
+        withContext(Dispatchers.IO) { tbDao.hasPollableOrder(xray, truenat, invalidTrueNat) }
 
     fun tbSuspectedFor(benIds: Collection<Long>): Flow<List<TBSuspectedCache>> = tbDao.getTbSuspectedFor(benIds.toList())
-
-    suspend fun getDiagnosticsList(): List<TBDiagnosticsCache> = withContext(Dispatchers.IO) {
-        tbDao.getDiagnosticsList()
-    }
 
     suspend fun getTBScreening(benId: Long): TBScreeningCache? {
         return withContext(Dispatchers.IO) {
@@ -136,13 +130,6 @@ class TbLocalRepo @Inject constructor(
             val savedId = tbDao.saveTbScreening(tbScreeningCache)
             benDao.updateScreeningStatus(tbScreeningCache.benId,"SCREENED")   // NEW
             SyncDailyStore.record("TB_SCREENING", listOf(savedId), "SAVE", "SUCCESS")
-        }
-    }
-
-    suspend fun saveGeneralOpd(generalOpdCache: GeneralOpdCache) {
-        withContext(Dispatchers.IO) {
-            val savedId = tbDao.saveGeneralOpd(generalOpdCache)
-            SyncDailyStore.record("GENERAL_OPD", listOf(savedId), "SAVE", "SUCCESS")
         }
     }
 
@@ -188,7 +175,10 @@ class TbLocalRepo @Inject constructor(
         return form.copy(
             id = stored.id,
             xrayOrderId = stored.xrayOrderId ?: form.xrayOrderId,
+            // Each row id comes from the same side as its order id.
+            xrayOrderServerId = if (stored.xrayOrderId != null) stored.xrayOrderServerId else form.xrayOrderServerId,
             trueNatOrderId = stored.trueNatOrderId ?: form.trueNatOrderId,
+            trueNatOrderServerId = if (stored.trueNatOrderId != null) stored.trueNatOrderServerId else form.trueNatOrderServerId,
             rifOrderId = stored.rifOrderId,
             // Owned by submitManualResult's offline path; a stale copy would stop the replay.
             xrayManualResultPendingSync = stored.xrayManualResultPendingSync,
@@ -252,13 +242,18 @@ class TbLocalRepo @Inject constructor(
                     if (fresh.trueNatOrderId != cache.trueNatOrderId) {
                         cache.naatResult = fresh.naatResult
                         cache.trueNatOrderId = fresh.trueNatOrderId
+                        cache.trueNatOrderServerId = fresh.trueNatOrderServerId
                         cache.trueNatOrderStatus = fresh.trueNatOrderStatus
                     }
                     if (fresh.xrayOrderId != cache.xrayOrderId) {
                         cache.chestXRayResult = fresh.chestXRayResult
                         cache.xrayOrderId = fresh.xrayOrderId
+                        cache.xrayOrderServerId = fresh.xrayOrderServerId
                         cache.xrayOrderStatus = fresh.xrayOrderStatus
                     }
+                    // A snapshot taken before the row id arrived keeps the stored one for the same order.
+                    if (cache.trueNatOrderServerId == null) cache.trueNatOrderServerId = fresh.trueNatOrderServerId
+                    if (cache.xrayOrderServerId == null) cache.xrayOrderServerId = fresh.xrayOrderServerId
                     if (fresh.rifOrderId != cache.rifOrderId) {
                         cache.trueNatRifResult = fresh.trueNatRifResult
                         cache.rifOrderId = fresh.rifOrderId
@@ -439,8 +434,7 @@ class TbLocalRepo @Inject constructor(
 
     private fun TBDiagnosticsCache.isKnownTbCase(): Boolean {
         if (isTBConfirmed == true || isConfirmed) return true
-        val naat = naatResult?.trim()?.uppercase().orEmpty()
-        if (naat == "POSITIVE" || naat == "MTB DETECTED" || naat == "TB POSITIVE") return true
+        if (naatResult?.trim()?.uppercase().orEmpty() in TbCaseSql.POSITIVE_NAAT_RESULTS) return true
         return liquidCultureResult?.trim()?.equals("POSITIVE", ignoreCase = true) == true
     }
 

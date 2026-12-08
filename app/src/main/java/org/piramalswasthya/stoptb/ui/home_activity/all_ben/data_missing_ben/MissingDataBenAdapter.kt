@@ -22,7 +22,7 @@ import com.google.android.material.color.MaterialColors
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.adapters.BenListAdapter
 import org.piramalswasthya.stoptb.adapters.BenListAdapter.Companion.formatScreeningResult
-import org.piramalswasthya.stoptb.adapters.isMissingOrderId
+import org.piramalswasthya.stoptb.adapters.bencard.isMissingOrderId
 import org.piramalswasthya.stoptb.configuration.TBScreeningDataset
 import org.piramalswasthya.stoptb.databinding.ItemMissingDataBenBinding
 import org.piramalswasthya.stoptb.helpers.getDateFromLong

@@ -3,7 +3,7 @@ package org.piramalswasthya.stoptb.model
 // Confirmed real backend contract for `order/result`'s `status` field: exactly PENDING,
 // IN_PROGRESS, COMPLETED, FAILED, CLOSED, MANUAL_ENTRY — used identically for Chest X-Ray,
 // TrueNat/MTB, and RIF. IN_PROGRESS has no distinct UI treatment from PENDING, so it's not
-// given its own stored value — `TBRepo.reducedOrderStatus()` collapses it into PENDING at the
+// given its own stored value — `OrderResultMerger.reducedOrderStatus()` collapses it into PENDING at the
 // repository boundary, meaning nothing outside that one function needs to know IN_PROGRESS
 // exists at all. A beneficiary declining a referral before any order exists is also stored as
 // CLOSED (with the decline reason in reasonForDenialX) rather than a separate status — CLOSED

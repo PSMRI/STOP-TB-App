@@ -2,7 +2,6 @@ package org.piramalswasthya.stoptb.database.room.dao
 
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
-import org.piramalswasthya.stoptb.helpers.Konstants
 import org.piramalswasthya.stoptb.model.*
 
 /**
@@ -26,29 +25,6 @@ interface BenCountQueries {
         WHERE b.villageId = :selectedVillage AND b.isDeactivate = 0 AND b.isDeath = 0
     """)
     fun getTbScreenedBenCount(selectedVillage: Int): Flow<Int>
-
-    @Query("""
-    SELECT COUNT(*) 
-    FROM BEN_BASIC_CACHE b 
-    INNER JOIN LEPROSY_SCREENING l ON b.benId = l.benId 
-    WHERE b.villageId = :selectedVillage 
-    AND b.isDeactivate=0
-    AND l.leprosySymptomsPosition = :symptomsPosition
-    AND l.isConfirmed = 0
-""")
-    fun getLeprosyScreeningBenCountBySymptoms(selectedVillage: Int, symptomsPosition: Int): Flow<Int>
-
-    @Query("""
-    SELECT COUNT(*)
-    FROM BEN_BASIC_CACHE b
-    INNER JOIN LEPROSY_SCREENING l ON b.benId = l.benId
-    WHERE b.villageId = :selectedVillage
-    AND  isDeactivate=0
-    AND l.isConfirmed = 1
-""")
-    fun getConfirmedLeprosyCaseCount(
-        selectedVillage: Int
-    ): Flow<Int>
 
     /**
      * TEMPORARY PERFORMANCE INSTRUMENTATION - remove with the rest of the trace scaffolding.
@@ -299,44 +275,6 @@ interface BenCountQueries {
     """)
     fun getDashboardAbhaBreakdown(assignedVillageIds: List<Int>, startTime: Long, endTime: Long): Flow<DashboardBreakdownCounts>
 
-
-    @Query("""
-      SELECT COUNT(b.benId)
-        FROM BEN_BASIC_CACHE b
-        INNER JOIN NCD_REFER r ON b.benId = r.benId
-          AND b.villageId = :selectedVillage
-          AND b.isDeactivate=0
-          AND (
-            r.type = "TB"
-            OR (
-              CAST((strftime('%s','now') - b.dob/1000)/60/60/24/365 AS INTEGER) >= :min
-              AND b.reproductiveStatusId != 2
-            )
-          )
-    """)
-    fun getReferredBenCount(
-        selectedVillage: Int,
-        min: Int = Konstants.minAgeForNcd
-    ): Flow<Int>
-
-    @Query("""
-  SELECT COUNT(b.benId)
-    FROM BEN_BASIC_CACHE b
-    INNER JOIN NCD_REFER r ON b.benId = r.benId
-      AND b.villageId = :selectedVillage
-      AND r.type = "MATERNAL"
-       AND b.villageId = :selectedVillage
-       AND isDeactivate=0
-""")
-    fun getReferredHWCBenCount(
-        selectedVillage: Int,
-    ): Flow<Int>
-
-
-    @Query("SELECT COUNT(*) FROM BEN_BASIC_CACHE b where CAST((strftime('%s','now') - b.dob/1000)/60/60/24/365 AS INTEGER)  >= :min and b.reproductiveStatusId!=2 and isDeactivate=0 and b.villageId=:selectedVillage")
-    fun getBenWithCbacCount(
-        selectedVillage: Int, min: Int = Konstants.minAgeForNcd
-    ): Flow<Int>
 
     // Drafts are never pushed, so they don't count as pending local work.
     @Query("SELECT COUNT(*) FROM BENEFICIARY WHERE householdId = :hhId AND syncState != 2 AND isDraft = 0")

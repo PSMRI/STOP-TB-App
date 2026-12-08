@@ -14,7 +14,6 @@ import android.view.animation.RotateAnimation
 import android.widget.*
 import android.widget.RadioGroup.LayoutParams
 import androidx.annotation.RequiresApi
-import androidx.annotation.StringRes
 import androidx.cardview.widget.CardView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.databinding.BindingAdapter
@@ -29,41 +28,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.R
-import org.piramalswasthya.stoptb.configuration.IconDataset
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.helpers.Konstants
 import org.piramalswasthya.stoptb.model.BenBasicDomain
 import org.piramalswasthya.stoptb.model.FormInputOld
 import org.piramalswasthya.stoptb.model.Gender
 import timber.log.Timber
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-
-
-fun IconDataset.Disease.getTitle(context: Context): String {
-    return context.getString(getTitleRes())
-}
-@StringRes
-fun IconDataset.Disease.getTitleRes(): Int {
-    return when (this) {
-        IconDataset.Disease.MALARIA   -> R.string.icon_title_maleria
-        IconDataset.Disease.KALA_AZAR -> R.string.icon_title_ka
-        IconDataset.Disease.AES_JE    -> R.string.icon_title_aes
-        IconDataset.Disease.FILARIA  -> R.string.icon_title_filaria
-        IconDataset.Disease.LEPROSY  -> R.string.icon_title_leprosy
-        IconDataset.Disease.DEWARMING -> R.string.deworming_title
-    }
-}
-
-
-@BindingAdapter("formattedDate")
-fun setFormattedDate(view: TextView, timestamp: Long?) {
-    timestamp?.let {
-        val sdf = SimpleDateFormat("dd-MM-yyyy", Locale.ENGLISH)
-        view.text = sdf.format(Date(it))
-    }
-}
 
 
 @BindingAdapter("scope", "recordCount")
@@ -359,39 +329,6 @@ fun ImageView.setBenImage(uriString: String?) {
     }
 }
 
-
-@BindingAdapter("list_avail")
-fun Button.setCbacListAvail(list: List<Any>?) {
-    list?.let {
-        if (list.isEmpty())
-            visibility = View.INVISIBLE
-        else
-            visibility = View.VISIBLE
-    }
-}
-
-
-@BindingAdapter("cbac_name", "asteriskColor")
-fun TextView.setAsteriskText(fieldName: String?, numAsterisk: Int?) {
-
-    fieldName?.let {
-        numAsterisk?.let {
-            text = if (numAsterisk == 1) {
-                Html.fromHtml(
-                    resources.getString(R.string.radio_title_cbac, fieldName),
-                    Html.FROM_HTML_MODE_LEGACY
-                )
-            } else if (numAsterisk == 2) {
-                Html.fromHtml(
-                    resources.getString(R.string.radio_title_cbac_ds, fieldName),
-                    Html.FROM_HTML_MODE_LEGACY
-                )
-            } else {
-                fieldName
-            }
-        }
-    }
-}
 
 @RequiresApi(Build.VERSION_CODES.N)
 @BindingAdapter("asteriskRequired", "hintText")

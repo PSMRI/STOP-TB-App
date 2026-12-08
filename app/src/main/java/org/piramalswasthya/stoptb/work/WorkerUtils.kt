@@ -21,12 +21,16 @@ import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceManager
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.piramalswasthya.stoptb.helpers.SyncDiagnostics
 import org.piramalswasthya.stoptb.helpers.SyncHttpOrigins
+import org.piramalswasthya.stoptb.repositories.tb.Reorder
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
 
@@ -453,19 +457,6 @@ object WorkerUtils {
         manualCampRefreshInProgress = false
     }
 
-    fun isManualCampRefreshInProgress(): Boolean = manualCampRefreshInProgress
-
-    fun cancelCampPullWorker(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(pullWorkerUniqueName)
-    }
-
-    fun triggerGenBenIdWorker(context: Context) {
-        val workRequest = OneTimeWorkRequestBuilder<GenerateBenIdsWorker>()
-            .setConstraints(GenerateBenIdsWorker.constraint).build()
-        WorkManager.getInstance(context)
-            .enqueueUniqueWork(GenerateBenIdsWorker.name, ExistingWorkPolicy.KEEP, workRequest)
-    }
-
     fun triggerDownloadCardWorker(
         context: Context, fileName: String, otpTxnID: MutableLiveData<String?>
     ): LiveData<Operation.State> {
@@ -509,22 +500,37 @@ object WorkerUtils {
         }
     }
 
-    fun triggerTrueNatDiagnosticResultPollWorker(context: Context) {
-        triggerDiagnosticResultPollWorker(context)
-    }
-
-    fun triggerRifDiagnosticResultPollWorker(context: Context) {
-        triggerDiagnosticResultPollWorker(context)
-    }
-
     private fun diagnosticOrderPushWorkName(benId: Long) = "DIAGNOSTIC-ORDER-PUSH-$benId"
 
-    private fun buildOrderPushRequest(benId: Long, testType: String) =
+    private const val DIAGNOSTIC_ORDER_PUSH_TAG = "DIAGNOSTIC-ORDER-PUSH"
+    private const val DIAGNOSTIC_ORDER_PUSH_BEN_TAG_PREFIX = "DIAGNOSTIC-ORDER-PUSH-BEN-"
+
+    /**
+     * Beneficiaries with an order push queued or running. One WorkManager observer for the whole
+     * list, instead of a WorkManager query per card.
+     */
+    fun diagnosticOrderPushBenIds(context: Context): Flow<Set<Long>> =
+        WorkManager.getInstance(context.applicationContext)
+            .getWorkInfosByTagFlow(DIAGNOSTIC_ORDER_PUSH_TAG)
+            .map { infos ->
+                infos.asSequence()
+                    .filter { info -> !info.state.isFinished }
+                    .flatMap { info -> info.tags.asSequence() }
+                    .mapNotNull { tag -> tag.removePrefix(DIAGNOSTIC_ORDER_PUSH_BEN_TAG_PREFIX).takeIf { it != tag }?.toLongOrNull() }
+                    .toSet()
+            }
+            .distinctUntilChanged()
+
+    private fun buildOrderPushRequest(benId: Long, testType: String, reorder: Reorder?) =
         OneTimeWorkRequestBuilder<DiagnosticOrderPushWorker>()
+            .addTag(DIAGNOSTIC_ORDER_PUSH_TAG)
+            .addTag("$DIAGNOSTIC_ORDER_PUSH_BEN_TAG_PREFIX$benId")
             .setInputData(
                 Data.Builder()
                     .putLong(DiagnosticOrderPushWorker.KEY_BEN_ID, benId)
                     .putString(DiagnosticOrderPushWorker.KEY_TEST_TYPE, testType)
+                    .putBoolean(DiagnosticOrderPushWorker.KEY_REORDER, reorder != null)
+                    .putString(DiagnosticOrderPushWorker.KEY_REPLACING_ORDER_ID, reorder?.replacingOrderId)
                     .build()
             ).build()
 
@@ -532,7 +538,7 @@ object WorkerUtils {
      * Pushes order creation (order/push) for one or more test types for the same beneficiary as
      * background work instead of awaited inline network calls — see [DiagnosticOrderPushWorker]
      * for why. Multiple call sites can push orders for the same beneficiary (the TB Screening
-     * Form's initial referral, the X-ray-positive auto-TrueNat cascade in TBRepo.fetchOrderResult,
+     * Form's initial referral, the X-ray-positive auto-TrueNat cascade in DiagnosticOrderRepo.fetchOrderResult,
      * a manual retry) — createOrder()'s read-then-write plus syncTBSuspectedFromDiagnostics'
      * get-or-create have no transaction/lock, so two concurrent pushes for the same benId can
      * race and create duplicate orders/tb_suspected rows. Requests are always chained under one
@@ -540,9 +546,14 @@ object WorkerUtils {
      * starts fresh otherwise), so every push for a beneficiary is fully serialized and, when more
      * than one testType is passed, runs in the given order (e.g. X-ray before TrueNat).
      */
-    fun triggerDiagnosticOrderPushWorkers(context: Context, benId: Long, testTypes: List<String>) {
+    fun triggerDiagnosticOrderPushWorkers(
+        context: Context,
+        benId: Long,
+        testTypes: List<String>,
+        reorder: Reorder? = null
+    ) {
         if (testTypes.isEmpty()) return
-        val requests = testTypes.map { testType -> buildOrderPushRequest(benId, testType) }
+        val requests = testTypes.map { testType -> buildOrderPushRequest(benId, testType, reorder) }
         val workManager = WorkManager.getInstance(context)
         var continuation = workManager.beginUniqueWork(
             diagnosticOrderPushWorkName(benId), ExistingWorkPolicy.APPEND_OR_REPLACE, requests.first()

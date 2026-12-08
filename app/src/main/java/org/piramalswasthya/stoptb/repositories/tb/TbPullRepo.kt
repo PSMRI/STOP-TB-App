@@ -70,7 +70,6 @@ import org.piramalswasthya.stoptb.network.StopTbVillageRequest
 import org.piramalswasthya.stoptb.network.TBConfirmedRequestDTO
 import org.piramalswasthya.stoptb.network.TBDiagnosticsRequestDTO
 import org.piramalswasthya.stoptb.network.TBDiagnosticsSaveRequest
-import org.piramalswasthya.stoptb.network.TBScreeningRequestDTO
 import org.piramalswasthya.stoptb.network.TBScreeningSaveRequest
 import org.piramalswasthya.stoptb.network.TBSuspectedRequestDTO
 import org.piramalswasthya.stoptb.repositories.*
@@ -200,35 +199,6 @@ class TbPullRepo @Inject constructor(
         }
     }
 
-    private suspend fun saveTBScreeningCacheFromResponse(dataObj: String): MutableList<TBScreeningCache> {
-        val tbScreeningList = mutableListOf<TBScreeningCache>()
-        var requestDTO = Gson().fromJson(dataObj, TBScreeningRequestDTO::class.java)
-        database.withTransaction {
-            requestDTO?.tbScreeningList?.forEach { tbScreeningDTO ->
-                tbScreeningDTO.visitDate?.let {
-                    var tbScreeningCache: TBScreeningCache? =
-                        tbDao.getTbScreening(
-                            tbScreeningDTO.benId,
-                            getLongFromDate(tbScreeningDTO.visitDate),
-                            getLongFromDate(tbScreeningDTO.visitDate) - 19_800_000
-                        )
-                    val cache = tbScreeningDTO.toCache()
-                    if (shouldApplyServerRecord(
-                            tbScreeningCache?.syncState,
-                            tbScreeningCache?.serverUpdatedDate,
-                            cache.serverUpdatedDate ?: 0L
-                        )
-                    ) {
-                        benDao.getBen(tbScreeningDTO.benId)?.let {
-                            tbDao.saveTbScreening(cache)
-                        }
-                    }
-                }
-            }
-        }
-        return tbScreeningList
-    }
-
     suspend fun getGeneralOpdDetailsFromServer(): Int {
         return withContext(Dispatchers.IO) {
             val user =
@@ -351,20 +321,16 @@ class TbPullRepo @Inject constructor(
 
         // Sorted TrueNat -> RIF -> X-ray and resolved to the local beneficiary; an older row than
         // an order this tablet just created is dropped.
-        data class FeedOrder(val ben: BenRegCache, val localType: String, val data: OrderResultData)
+        data class FeedOrder(val ben: BenRegCache, val localType: String, val serverRowId: Long, val data: OrderResultData)
         val bulk = ArrayList<FeedOrder>()
-        // benRegId has no index: resolve the page's keys in one query (was a full-table scan per
-        // order), then load each beneficiary by its primary key. A key that is not a benRegId
-        // falls back to a beneficiaryId lookup, as before.
-        val benIdByRegId = latest.keys.map { (benKey, _) -> benKey }.distinct().chunked(500)
-            .flatMap { regIds -> benDao.getBenIdsByRegIds(regIds) }
-            .associate { mapping -> mapping.benRegId to mapping.beneficiaryId }
+        // The feed's beneficiaryId is the beneficiary's beneficiaryId (the id order/push sends),
+        // so it is looked up by primary key only; reading it as a benRegId could pick another patient.
         for ((key, value) in latest.entries.sortedBy { typeOrder.indexOf(it.key.second) }) {
             val (benKey, localType) = key
-            val ben = benDao.getBen(benIdByRegId[benKey] ?: benKey) ?: continue
+            val ben = benDao.getBen(benKey) ?: continue
             // Nothing to fetch later: the tablet's newer order reaches the feed on its own.
-            if (isOlderThanLocalOrder(ben.beneficiaryId, localType, value.second, now)) continue
-            bulk += FeedOrder(ben, localType, value.second)
+            if (isOlderThanLocalOrder(ben.beneficiaryId, localType, value.first, value.second, now)) continue
+            bulk += FeedOrder(ben, localType, value.first, value.second)
         }
 
         // One set of locks and one write transaction for the page. Applying each order on its own
@@ -390,11 +356,19 @@ class TbPullRepo @Inject constructor(
                         // Checked again under the lock: diagnosticOrderRepo.createOrder() saves a new order and records
                         // its time under this same lock, so one placed after the page was sorted
                         // above shows here, and the older feed row must not overwrite it.
-                        if (isOlderThanLocalOrder(benId, order.localType, order.data, System.currentTimeMillis())) continue
+                        if (isOlderThanLocalOrder(benId, order.localType, order.serverRowId, order.data, System.currentTimeMillis())) continue
                         val rawStatus = order.data.status
                         val status = if (rawStatus.isNullOrBlank()) "IN_PROGRESS" else rawStatus
                         val existing = tbDao.getTbDiagnosticsByBenId(benId)
-                        val merged = diagnosticOrderRepo.mergeOrderResult(existing, benId, order.localType, order.data, status, truenatIntegrated, hubCreates)
+                        // A late change to an order the row has already moved past.
+                        if (OrderResultMerger.isOlderThanStoredOrder(existing, order.localType, order.serverRowId.takeIf { it > 0 })) {
+                            if (skipKey in skippedBefore) appliedSkipKeys += skipKey
+                            continue
+                        }
+                        val merged = OrderResultMerger.mergeOrderResult(
+                            existing, benId, order.localType, order.data, status, truenatIntegrated, hubCreates,
+                            serverRowId = order.serverRowId.takeIf { it > 0 }
+                        )
                         // Enqueued before the row is saved, as before: WorkManager keeps the work
                         // across a restart, so the referral is not lost if the process dies after
                         // the completed X-ray is stored.
@@ -404,7 +378,7 @@ class TbPullRepo @Inject constructor(
                         val synced = merged.cache.copy(syncState = SyncState.SYNCED)
                         if (synced != existing) tbDao.saveTbDiagnostics(synced)
                         val existingSuspected = tbDao.getTbSuspected(benId)
-                        val suspected = diagnosticOrderRepo.suspectedFromDiagnostics(existingSuspected, benId, synced)
+                        val suspected = suspectedFromDiagnostics(existingSuspected, benId, synced)
                         if (suspected != null) {
                             order.ben.gpsLatitude?.let { suspected.latitude = it }
                             order.ben.gpsLongitude?.let { suspected.longitude = it }
@@ -446,31 +420,6 @@ class TbPullRepo @Inject constructor(
             }
         }
         applied
-    }
-
-    /**
-     * The orders the feed skipped inside the grace period whose grace period has now ended, as
-     * (benId, order type) pairs ready for [fetchOrderResult]. They stay recorded until
-     * [ackFeedSkippedOrder] (after a successful fetch) or a later feed row for the same order, so
-     * a failed or interrupted fetch is tried again on the next run. After a restart the creation
-     * time is gone, so the pair is due straight away.
-     */
-    fun feedSkippedOrdersPastGrace(): List<Pair<Long, String>> {
-        val now = System.currentTimeMillis()
-        return preferenceDao.getFeedSkippedOrders().mapNotNull { entry ->
-            val benId = entry.substringBefore('|').toLongOrNull()
-            val type = entry.substringAfter('|', "")
-            if (benId == null || type.isEmpty()) {
-                preferenceDao.removeFeedSkippedOrder(entry)
-                return@mapNotNull null
-            }
-            val createdAt = diagnosticOrderRepo.orderCreatedTimestamps["${benId}_$type"]
-            if (createdAt == null || now - createdAt >= diagnosticOrderRepo.ORDER_STATUS_GRACE_PERIOD_MS) benId to type else null
-        }
-    }
-
-    fun ackFeedSkippedOrder(benId: Long, type: String) {
-        preferenceDao.removeFeedSkippedOrder(diagnosticOrderRepo.feedSkippedKey(benId, type))
     }
 
     private val nikshayBackfillDone = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -533,22 +482,19 @@ class TbPullRepo @Inject constructor(
         )
     }
 
-    private suspend fun isOlderThanLocalOrder(benId: Long, localType: String, data: OrderResultData, now: Long): Boolean {
+    private suspend fun isOlderThanLocalOrder(
+        benId: Long, localType: String, serverRowId: Long, data: OrderResultData, now: Long
+    ): Boolean {
         val createdAt = diagnosticOrderRepo.orderCreatedTimestamps["${benId}_$localType"] ?: return false
         if (now - createdAt >= diagnosticOrderRepo.ORDER_STATUS_GRACE_PERIOD_MS) return false
+        val stored = tbDao.getTbDiagnosticsByBenId(benId)
+        // A newer order than the one just created (e.g. a server reorder) is never dropped: the feed
+        // won't send its row again.
+        if (OrderResultMerger.isNewerThanStoredOrder(stored, localType, serverRowId.takeIf { it > 0 })) return false
         val feedOrderId = data.externalOrderId.asValidOrderId() ?: return true
-        val localOrderId = localOrderIdFor(benId, localType) ?: return true
+        val localOrderId = stored?.orderIdFor(localType).asValidOrderId() ?: return true
         return feedOrderId != localOrderId
     }
-
-    private suspend fun localOrderIdFor(benId: Long, localType: String): String? =
-        tbDao.getTbDiagnosticsByBenId(benId)?.let { diag ->
-            when {
-                localType.equals("XRAY_CHEST", ignoreCase = true) -> diag.xrayOrderId
-                localType.equals("MDR_RIF", ignoreCase = true) -> diag.rifOrderId
-                else -> diag.trueNatOrderId
-            }
-        }.asValidOrderId()
 
     private fun feedResponse(records: JSONArray): JSONObject =
         JSONObject().put("statusCode", 200).put("data", JSONObject().put("data", records))
@@ -667,29 +613,6 @@ class TbPullRepo @Inject constructor(
             }
         }
         return tbScreeningList
-    }
-
-    private suspend fun saveGeneralOpdCacheFromResponse(dataObj: String): MutableList<GeneralOpdCache> {
-        val generalOpdList = mutableListOf<GeneralOpdCache>()
-        val requestDTO = Gson().fromJson(dataObj, GeneralOpdRequestDTO::class.java)
-        database.withTransaction {
-            requestDTO?.generalOpdList?.forEach { generalOpdDTO ->
-                val existing = tbDao.getGeneralOpd(generalOpdDTO.benId)
-                val cache = generalOpdDTO.toCache()
-                if (shouldApplyServerRecord(
-                        existing?.syncState,
-                        existing?.serverUpdatedDate,
-                        cache.serverUpdatedDate ?: 0L
-                    )
-                ) {
-                    benDao.getBen(generalOpdDTO.benId)?.let {
-                        tbDao.saveGeneralOpd(cache)
-                        generalOpdList.add(cache)
-                    }
-                }
-            }
-        }
-        return generalOpdList
     }
 
     private suspend fun saveGeneralOpdCacheFromNewResponse(jsonObj: JSONObject): Boolean {
@@ -877,37 +800,6 @@ class TbPullRepo @Inject constructor(
         }
     }
 
-    private suspend fun saveTBDiagnosticsCacheFromResponse(dataObj: String): MutableList<TBDiagnosticsCache> {
-        val tbDiagnosticsList = mutableListOf<TBDiagnosticsCache>()
-        val requestDTO = Gson().fromJson(dataObj, TBDiagnosticsRequestDTO::class.java)
-        database.withTransaction {
-            requestDTO?.tbDiagnosticsList?.forEach { tbDiagnosticsDTO ->
-                tbDiagnosticsDTO.visitDate?.let {
-                    val tbDiagnosticsCache: TBDiagnosticsCache? =
-                        tbDao.getTbDiagnostics(
-                            tbDiagnosticsDTO.benId,
-                            getLongFromDate(tbDiagnosticsDTO.visitDate),
-                            getLongFromDate(tbDiagnosticsDTO.visitDate) - 19_800_000
-                        )
-                    val cache = tbDiagnosticsDTO.toCache()
-                    if (shouldApplyServerRecord(
-                            tbDiagnosticsCache?.syncState,
-                            tbDiagnosticsCache?.serverUpdatedDate,
-                            cache.serverUpdatedDate ?: 0L
-                        )
-                    ) {
-                        benDao.getBen(tbDiagnosticsDTO.benId)?.let {
-                            tbDao.saveTbDiagnostics(cache)
-                            benDao.linkNikshayId(cache.benId, cache.nikshayId)
-                            tbDiagnosticsList.add(cache)
-                        }
-                    }
-                }
-            }
-        }
-        return tbDiagnosticsList
-    }
-
     private suspend fun saveTBDiagnosticsCacheFromNewResponse(jsonObj: JSONObject): MutableList<TBDiagnosticsCache> {
         val tbDiagnosticsList = mutableListOf<TBDiagnosticsCache>()
         val records = getStopTbDataArray(jsonObj)
@@ -968,6 +860,8 @@ class TbPullRepo @Inject constructor(
                                 existing?.serverUpdatedDate, serverUpdatedDate)
                             continue
                         }
+                        val pulledXrayOrderId = item.optStringOrNull("xrayOrderId") ?: existing?.xrayOrderId
+                        val pulledTrueNatOrderId = item.optStringOrNull("trueNatOrderId") ?: existing?.trueNatOrderId
                         val cache = (existing ?: TBDiagnosticsCache(benId = benId)).copy(
                             visitDate = visitDate,
                             nikshayId = item.optStringOrNull("nikshayId") ?: existing?.nikshayId,
@@ -977,9 +871,12 @@ class TbPullRepo @Inject constructor(
                             naatResult = item.optStringOrNull("truenatResult") ?: existing?.naatResult,
                             recommendedForLiquidCultureTest = item.optNullableBoolean("recommendedForLiquidCulture") ?: existing?.recommendedForLiquidCultureTest,
                             liquidCultureResult = item.optStringOrNull("liquidCultureResult") ?: existing?.liquidCultureResult,
-                            xrayOrderId = item.optStringOrNull("xrayOrderId") ?: existing?.xrayOrderId,
+                            xrayOrderId = pulledXrayOrderId,
+                            // The row id belongs to the old order once the order id changes.
+                            xrayOrderServerId = existing?.xrayOrderServerId?.takeIf { pulledXrayOrderId == existing.xrayOrderId },
                             xrayOrderStatus = item.optStringOrNull("xrayOrderStatus") ?: existing?.xrayOrderStatus,
-                            trueNatOrderId = item.optStringOrNull("trueNatOrderId") ?: existing?.trueNatOrderId,
+                            trueNatOrderId = pulledTrueNatOrderId,
+                            trueNatOrderServerId = existing?.trueNatOrderServerId?.takeIf { pulledTrueNatOrderId == existing.trueNatOrderId },
                             trueNatOrderStatus = item.optStringOrNull("trueNatOrderStatus") ?: existing?.trueNatOrderStatus,
                             trueNatRifResult = item.optStringOrNull("trueNatRifResult") ?: existing?.trueNatRifResult,
                             rifOrderId = item.optStringOrNull("rifOrderId") ?: existing?.rifOrderId,

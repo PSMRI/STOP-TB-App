@@ -4,6 +4,7 @@ import android.content.Context
 import android.widget.LinearLayout
 import java.util.Calendar
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.configuration.tb.TbReferralRules
 import org.piramalswasthya.stoptb.helpers.Languages
 import org.piramalswasthya.stoptb.model.AgeUnit
 import org.piramalswasthya.stoptb.model.BenRegCache
@@ -44,6 +45,7 @@ class TBSuspectedQuickDataset(
     private var lockTrueNat = false
     private var lockRif = false
     private var lockLiquidCulture = false
+    private var hasStoredXrayResult = false
     private val nikshayIdUnavailable = "N/A"
 
     // ── Always visible ────────────────────────────────────────────────────────
@@ -290,7 +292,9 @@ class TBSuspectedQuickDataset(
         title = resources.getString(R.string.tb_liquid_culture_result),
         arrayId = R.array.tb_test_result,
         entries = resources.getStringArray(R.array.tb_test_result),
-        required = false
+        required = false,
+        // Reports changes so Submit can appear once a result is chosen.
+        hasDependants = true
     )
 
     // ── Setup ─────────────────────────────────────────────────────────────────
@@ -341,7 +345,8 @@ class TBSuspectedQuickDataset(
         )
         reasonNotConductedChestXrayOther.value = saved?.reasonNotConductedChestXrayOther
         
-        if (!saved?.chestXRayResult.isNullOrBlank()) {
+        hasStoredXrayResult = !saved?.chestXRayResult.isNullOrBlank()
+        if (hasStoredXrayResult) {
             digitalChestXrayResult.inputType = InputType.TEXT_VIEW
             digitalChestXrayResult.value = getLocalValueInArray(R.array.tb_digital_xray_result, saved?.chestXRayResult) ?: saved?.chestXRayResult
         } else if (isXrayDeviceIntegrated && referralType == 6 && isYes(digitalChestXrayConducted) && manualEntryAction != OrderAction.COMPLETE.name) {
@@ -903,6 +908,9 @@ class TBSuspectedQuickDataset(
                 }
             }
 
+            // No dependants: the adapter already set the value; only Submit visibility changes.
+            liquidCultureResult.id -> -1
+
             else -> 0
         }
     }
@@ -1028,6 +1036,8 @@ class TBSuspectedQuickDataset(
     // ── Submit visibility ─────────────────────────────────────────────────────
 
     fun shouldShowSubmit(): Boolean {
+        // Liquid Culture Enter Result: the result is the only input, so nothing to submit until it is chosen.
+        if (referralType == 8 && isYes(liquidCultureConducted) && !lockLiquidCulture && liquidCultureResult.value.isNullOrBlank()) return false
         if (!referralMode) return true
         return listOf(
             shouldShowDigitalChestXray() && !lockDigitalChestXray,
@@ -1045,8 +1055,10 @@ class TBSuspectedQuickDataset(
         add(nikshayId)
 
         if (referralType == 0 || referralType == 6) {
-            // Digital Chest X-Ray section — hidden entirely for pregnant women
-            if (!isPregnant()) {
+            // Digital Chest X-Ray section: hidden for pregnant women, except a result already recorded.
+            if (isPregnant()) {
+                if (hasStoredXrayResult) add(digitalChestXrayResult)
+            } else {
                 add(referredForDigitalChestXray)
                 if (isYes(referredForDigitalChestXray)) {
                     if (referralMode || referralType == 0 || referralType == 6) {
@@ -1230,7 +1242,8 @@ class TBSuspectedQuickDataset(
             digitalChestXrayResult.inputType = InputType.TEXT_VIEW
             digitalChestXrayResult.isEnabled = false
             digitalChestXrayResult.required = false
-            if (isYes(digitalChestXrayConducted)) {
+            // Pregnant: Conducted is hidden and cleared, but a recorded result is still shown.
+            if (isYes(digitalChestXrayConducted) || (isPregnant() && hasStoredXrayResult)) {
                 if (isXrayCompleted) {
                     digitalChestXrayResult.value = if (diagnosticsCache?.chestXRayResult.isNullOrBlank()) "Waiting for Result" else (getLocalValueInArray(R.array.tb_digital_xray_result, diagnosticsCache?.chestXRayResult) ?: diagnosticsCache?.chestXRayResult)
                 } else if (isXrayFailed) {
@@ -1475,6 +1488,7 @@ class TBSuspectedQuickDataset(
 
         liquidCultureResult.isEnabled =
             shouldShowLiquidCultureConducted() && isYes(liquidCultureConducted) && !lockLiquidCulture
+        liquidCultureResult.required = referralType == 8 && liquidCultureResult.isEnabled
         if (!shouldShowLiquidCultureConducted() || !isYes(liquidCultureConducted)) {
             resetField(liquidCultureResult)
         }
@@ -1699,18 +1713,10 @@ class TBSuspectedQuickDataset(
         }
     }
 
-    private fun isPregnant(): Boolean {
-        // Source 1: Ben registration reproductive status
-        val reproductiveStatus = benCache?.genDetails?.reproductiveStatus
-        val pregnantFromBen = benCache?.genDetails?.reproductiveStatusId == 1 ||
-            reproductiveStatus.equals("Yes", ignoreCase = true)
-
-        // Source 2: Vital Screen → Key Population / Risk Factors = "PREGNANCY" (stored as code, language-independent)
-        val pregnantFromVital = vitalCache?.keyPopulationRiskFactors
-            ?.any { it.equals("PREGNANCY", ignoreCase = true) } == true
-
-        return pregnantFromBen || pregnantFromVital
-    }
+    /** Registration, vitals or screening key population; see TbReferralRules. */
+    private fun isPregnant(): Boolean = TbReferralRules.isPregnant(
+        benCache, vitalCache?.keyPopulationRiskFactors, screeningCache?.keyPopulationRiskFactors
+    )
 
     private fun mapMtbResultForUi(value: String?): String? {
         if (value == null) return null

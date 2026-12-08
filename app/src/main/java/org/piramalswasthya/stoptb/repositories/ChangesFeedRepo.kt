@@ -50,7 +50,26 @@ private class FeedPage(val atElapsed: Long, val hubUrl: String?)
 
 @Volatile private var lastFeedPage: FeedPage? = null
 
+/** elapsedRealtime of the last failed pull in this process; null while none has failed. */
+@Volatile private var lastFeedFailureAt: Long? = null
+
 /** True when the feed is active and applied a page from [hubUrl] within [maxAgeMs]. */
+/**
+ * The feed is on but this process's first pull is still running: no page applied, no pull failed,
+ * and the process started less than [graceMs] ago. That pull can take ~30 s on a busy hub, and
+ * polling every order meanwhile cost one order/result call per pending order on every app start.
+ */
+fun isChangesFeedStarting(feedActive: Boolean, graceMs: Long = 2 * 60_000L): Boolean = feedStarting(
+    feedActive = feedActive,
+    hasPage = lastFeedPage != null,
+    hasFailed = lastFeedFailureAt != null,
+    processAgeMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime(),
+    graceMs = graceMs
+)
+
+internal fun feedStarting(feedActive: Boolean, hasPage: Boolean, hasFailed: Boolean, processAgeMs: Long, graceMs: Long): Boolean =
+    feedActive && !hasPage && !hasFailed && processAgeMs < graceMs
+
 fun isChangesFeedHealthy(feedActive: Boolean, hubUrl: String?, maxAgeMs: Long = 2 * 60_000L): Boolean {
     val last = lastFeedPage ?: return false
     return feedActive && last.hubUrl == hubUrl &&
@@ -102,6 +121,7 @@ class ChangesFeedRepo @Inject constructor(
         } catch (e: Exception) {
             // A failed pull or page save: screens fall back to their own status refresh.
             lastFeedPage = null
+            lastFeedFailureAt = android.os.SystemClock.elapsedRealtime()
             throw e
         }
     }

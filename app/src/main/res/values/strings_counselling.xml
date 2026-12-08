@@ -39,8 +39,6 @@
     <string name="age_gender_label">Age / Gender</string>
     <string name="diagnosis_label">Diagnosis</string>
 
-    <string name="counselling_notes_label">Additional Notes (Optional)</string>
-    <string name="counselling_notes_hint">Enter notes here</string>
     <string name="counselling_nikshay_id_format">Nikshay ID: %1$s</string>
     <string name="counselling_load_error">Could not load patient data.\nPlease try again.</string>
     <string name="counselling_retry">Retry</string>

@@ -14,10 +14,15 @@ import org.piramalswasthya.stoptb.database.room.BenSearchSql
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.paging.NoCountPagingSource
+import org.piramalswasthya.stoptb.database.room.paging.RankedSearchPages
 import org.piramalswasthya.stoptb.database.room.dao.DataMissingBenInfoDao
 import org.piramalswasthya.stoptb.database.room.dao.HouseholdDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.model.BenBasicDomain
+import org.piramalswasthya.stoptb.model.BenWithTbScreeningCache
+import org.piramalswasthya.stoptb.model.BenWithTbSuspectedCache
+import org.piramalswasthya.stoptb.model.HouseholdBasicCache
+import org.piramalswasthya.stoptb.helpers.searchRank
 import org.piramalswasthya.stoptb.utils.HelperUtil
 import kotlinx.coroutines.flow.distinctUntilChanged
 import timber.log.Timber
@@ -57,18 +62,21 @@ class RecordsRepo @Inject constructor(
 
     // PR 6: All Household paged, searched and sorted in SQL. doorLocked: the door-locked list.
     fun householdsPaged(query: String, doorLocked: Boolean = false) =
-        Pager(tbListPagingConfig) { noCountSource("HOUSEHOLD", "BENEFICIARY") { limit, offset -> householdDao.getHouseholdsWithNumMembersPage(selectedVillage, doorLocked, query, limit, offset) } }
-            .flow.map { page -> page.map { row -> row.asBasicDomainModel() } }
-
-    // PR 6: All Household paged, searched and sorted in SQL.
-    fun householdsPaged(query: String) =
-        Pager(tbListPagingConfig) { noCountSource("HOUSEHOLD", "BENEFICIARY") { limit, offset -> householdDao.getHouseholdsWithNumMembersPage(selectedVillage, false, query, limit, offset) } }
+        Pager(tbListPagingConfig) {
+            rankedSearchSource(query, "HOUSEHOLD", "BENEFICIARY", rankOf = { row: HouseholdBasicCache ->
+                val family = row.household.family
+                searchRank(query, family?.familyHeadName, family?.familyName, row.household.householdId, family?.familyHeadPhoneNo?.toString())
+            },
+                idOf = { row -> row.household.householdId },
+                exactFirst = RankedSearchPages.ExactFirst(
+                    matches = { householdDao.getHouseholdExactMatches(selectedVillage, doorLocked, query.trim(), EXACT_MATCH_CAP) },
+                    rest = { shown, limit, offset -> householdDao.getHouseholdsWithNumMembersPage(selectedVillage, doorLocked, query, limit, offset, shown) },
+                ),
+            ) { limit, offset -> householdDao.getHouseholdsWithNumMembersPage(selectedVillage, doorLocked, query, limit, offset) }
+        }
             .flow.map { page -> page.map { row -> row.asBasicDomainModel() } }
 
     val hhListforAsha get() = householdDao.getAllHouseholdForAshaFamilyMembers(selectedVillage)
-        .map { list -> list.map { it.asBasicDomainModel() } }
-
-    val allBenList get() = benDao.getAllBen(selectedVillage)
         .map { list -> list.map { it.asBasicDomainModel() } }
 
     val childCountsByBen: Flow<Map<Long, Int>> get() =
@@ -109,25 +117,61 @@ class RecordsRepo @Inject constructor(
      * or a risk-factor code. A search that has no words to look for lists everyone.
      */
     private suspend fun benListPage(
-        source: Int, villageIds: List<Int>, filterType: Int, query: String, vulnerabilityCode: String, limit: Int, offset: Int
+        source: Int, villageIds: List<Int>, filterType: Int, query: String, vulnerabilityCode: String, limit: Int, offset: Int,
+        excludeIds: List<Long> = emptyList(),
     ): List<BenBasicCache> {
         val fts = BenSearchSql.toFtsQuery(query)
         val q = if (fts.isEmpty()) "" else query
         return when (source) {
-            1 -> benDao.abhaBenPage(villageIds, filterType, q, fts, limit, offset)
-            2 -> benDao.rchBenPage(villageIds, filterType, q, fts, limit, offset)
-            3 -> benDao.age30PlusPage(villageIds, filterType, q, fts, limit, offset)
-            4 -> benDao.eligibleCouplePage(villageIds, filterType, q, fts, limit, offset)
-            5 -> benDao.hwcReferralPage(villageIds, filterType, q, fts, limit, offset)
-            6 -> benDao.xrayReferralPage(villageIds, filterType, q, fts, limit, offset)
-            7 -> benDao.trueNatReferralPage(villageIds, filterType, q, fts, limit, offset)
-            8 -> benDao.liquidCultureReferralPage(villageIds, filterType, q, fts, limit, offset)
-            9 -> benDao.tptPage(villageIds, filterType, q, fts, limit, offset)
-            10 -> benDao.clinicalAssessmentPage(villageIds, filterType, q, fts, limit, offset)
-            11 -> benDao.vulnerablePopulationPage(villageIds, filterType, q, fts, vulnerabilityCode, limit, offset)
-            else -> benDao.allBenPage(villageIds, filterType, q, fts, limit, offset)
+            1 -> benDao.abhaBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            2 -> benDao.rchBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            3 -> benDao.age30PlusPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            4 -> benDao.eligibleCouplePage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            5 -> benDao.hwcReferralPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            6 -> benDao.xrayReferralPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            7 -> benDao.trueNatReferralPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            8 -> benDao.liquidCultureReferralPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            9 -> benDao.tptPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            10 -> benDao.clinicalAssessmentPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            11 -> benDao.vulnerablePopulationPage(villageIds, filterType, q, fts, vulnerabilityCode, limit, offset, excludeIds)
+            else -> benDao.allBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
         }
     }
+
+    /**
+     * The exact matches (whole word of the name, or the full ID or mobile) of a broad search on
+     * list [source], in the list's own rules and order. Read from the search index, so the cost
+     * follows the matches, not the list; at most [EXACT_MATCH_CAP], the rest stay in the list. Null when
+     * the query has no words.
+     */
+    private suspend fun benListExactMatches(
+        source: Int, villageIds: List<Int>, filterType: Int, query: String, vulnerabilityCode: String
+    ): List<BenBasicCache>? {
+        val exact = exactSearchFts(query) ?: return null
+        val limit = EXACT_MATCH_CAP
+        return when (source) {
+            1 -> benDao.abhaBenPage(villageIds, filterType, query, exact, limit, 0)
+            2 -> benDao.rchBenPage(villageIds, filterType, query, exact, limit, 0)
+            3 -> benDao.age30PlusPage(villageIds, filterType, query, exact, limit, 0)
+            4 -> benDao.eligibleCouplePage(villageIds, filterType, query, exact, limit, 0)
+            5 -> benDao.hwcReferralMatchesPage(villageIds, filterType, query, exact, limit, 0)
+            6 -> benDao.xrayReferralMatchesPage(villageIds, filterType, query, exact, limit, 0)
+            7 -> benDao.trueNatReferralMatchesPage(villageIds, filterType, query, exact, limit, 0)
+            8 -> benDao.liquidCultureReferralMatchesPage(villageIds, filterType, query, exact, limit, 0)
+            9 -> benDao.tptPage(villageIds, filterType, query, exact, limit, 0)
+            10 -> benDao.clinicalAssessmentMatchesPage(villageIds, filterType, query, exact, limit, 0)
+            11 -> benDao.vulnerablePopulationPage(villageIds, filterType, query, exact, vulnerabilityCode, limit, 0)
+            else -> benDao.allBenPage(villageIds, filterType, query, exact, limit, 0)
+        }
+    }
+
+    /**
+     * [BenSearchSql.toExactFtsQuery] of [query], or null when it has no words. Not capped on the
+     * whole index: a common name has many matches across villages but few in one list, and each
+     * list query reads at most [EXACT_MATCH_CAP] of them (1M: under 15 ms).
+     */
+    private fun exactSearchFts(query: String): String? =
+        BenSearchSql.toExactFtsQuery(query).ifEmpty { null }
 
     fun searchBenPagedSource(
         query: String,
@@ -143,8 +187,39 @@ class RecordsRepo @Inject constructor(
         } else {
             arrayOf(BEN_VIEW, BenSearchSql.TABLE, "BENEFICIARY", "BEN_VITALS", "TB_SUSPECTED", "TB_DIAGNOSTICS", "TB_SCREENING", "TB_BEN_SUMMARY")
         }
-        return noCountSource(*tables) { limit, offset ->
+        val narrowMatches: (suspend () -> List<BenBasicCache>?)? =
+            if (source in 5..8) ({ referralSearchMatches(source, villageIds, filterType, query) }) else null
+        return rankedSearchSource(
+            query, *tables,
+            rankOf = { row: BenBasicCache -> benRank(query, row) },
+            smallMatchSet = narrowMatches,
+            idOf = { row -> row.benId },
+            exactFirst = RankedSearchPages.ExactFirst(
+                matches = { benListExactMatches(source, villageIds, filterType, query, vulnerabilityCode) },
+                rest = { shown, limit, offset -> benListPage(source, villageIds, filterType, query, vulnerabilityCode, limit, offset, shown) },
+            ),
+        ) { limit, offset ->
             benListPage(source, villageIds, filterType, query, vulnerabilityCode, limit, offset)
+        }
+    }
+
+    /**
+     * Every match of a narrow search on referral list [source] (5-8), read from the search
+     * matches instead of the list's index walk, which reads the whole list to find a few rows
+     * (6 s on the tablet at 1M). Null when the search index has more than
+     * [REFERRAL_SEARCH_MATCH_CAP] matches: the list then pages in its own order as before.
+     */
+    private suspend fun referralSearchMatches(
+        source: Int, villageIds: List<Int>, filterType: Int, query: String
+    ): List<BenBasicCache>? {
+        val fts = BenSearchSql.toFtsQuery(query)
+        if (fts.isEmpty() || benDao.countSearchMatches(fts, REFERRAL_SEARCH_MATCH_CAP + 1) > REFERRAL_SEARCH_MATCH_CAP) return null
+        val limit = REFERRAL_SEARCH_MATCH_CAP
+        return when (source) {
+            5 -> benDao.hwcReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
+            6 -> benDao.xrayReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
+            7 -> benDao.trueNatReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
+            else -> benDao.liquidCultureReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
         }
     }
 
@@ -179,7 +254,21 @@ class RecordsRepo @Inject constructor(
     val unscreenedListCount get() = benDao.getUnscreenedCount(selectedVillage)
     // PR 6: paged, searched in SQL, TB-screened beneficiaries excluded in SQL.
     fun unscreenedPaged(query: String) =
-        Pager(tbListPagingConfig) { noCountSource(BEN_VIEW, "TB_SCREENING") { limit, offset -> benDao.getUnscreenedPage(selectedVillage, query, limit, offset) } }
+        Pager(tbListPagingConfig) {
+            rankedSearchSource(
+                query, BEN_VIEW, "TB_SCREENING",
+                rankOf = { row: BenBasicCache -> benRank(query, row) },
+                smallMatchSet = { textSearchIndexMatches(query) { fts, limit -> benDao.getUnscreenedIndexMatches(selectedVillage, fts, query, limit) } },
+                rest = { shown, limit, offset -> benDao.getUnscreenedPageExcept(selectedVillage, query, shown, limit, offset) },
+                idOf = { row -> row.benId },
+                exactFirst = RankedSearchPages.ExactFirst(
+                    matches = { exactSearchFts(query)?.let { exact -> benDao.getUnscreenedIndexMatches(selectedVillage, exact, query, EXACT_MATCH_CAP) } },
+                    rest = { shown, limit, offset -> benDao.getUnscreenedPageExcept(selectedVillage, query, shown, limit, offset) },
+                ),
+            ) { limit, offset ->
+                benDao.getUnscreenedPage(selectedVillage, query, limit, offset)
+            }
+        }
             .flow.map { page -> page.map { row -> row.asBasicDomainModel() } }
     val unscreenedNotTbScreenedCount get() = benDao.getUnscreenedNotTbScreenedCount(selectedVillage)
 
@@ -189,7 +278,17 @@ class RecordsRepo @Inject constructor(
         .map { list -> list.map { it.asBasicDomainModel() } }
 
     fun searchNonHHPagedSource(query: String): PagingSource<Int, BenBasicCache> =
-        noCountSource(BEN_VIEW) { limit, offset -> benDao.searchNonHHBeneficiariesPage(selectedVillage, query, limit, offset) }
+        rankedSearchSource(
+            query, BEN_VIEW, BenSearchSql.TABLE,
+            rankOf = { row: BenBasicCache -> benRank(query, row) },
+            idOf = { row -> row.benId },
+            exactFirst = RankedSearchPages.ExactFirst(
+                matches = { exactSearchFts(query)?.let { exact -> benDao.nonHHExactMatches(selectedVillage, exact, query, EXACT_MATCH_CAP) } },
+                rest = { shown, limit, offset -> benDao.searchNonHHBeneficiariesPage(selectedVillage, query, limit, offset, shown) },
+            ),
+        ) { limit, offset ->
+            benDao.searchNonHHBeneficiariesPage(selectedVillage, query, limit, offset)
+        }
 
     val allBenWithoutAbhaList get() = benDao.getAllBenWithoutAbha(selectedVillage)
         .map { list -> list.map { it.asBasicDomainModel() } }
@@ -217,76 +316,62 @@ class RecordsRepo @Inject constructor(
 
     fun getBenListCount() = benDao.getAllBenGenderCount(selectedVillage, "FEMALE")
 
-    val ncdList get() = allBenList
-    val ncdListCount get() = allBenListCount
-
-    val getNcdEligibleList get() = benDao.getBenWithCbac(selectedVillage)
-    val getNcdrefferedList get() = benDao.getBenWithReferredCbac(selectedVillage)
-    val getHwcRefferedList get() = benDao.getReferredHWCBenList(selectedVillage)
-
-    val getNcdEligibleListCount get() = benDao.getBenWithCbacCount(selectedVillage)
-    val getNcdrefferedListCount get() = benDao.getReferredBenCount(selectedVillage)
-    val getHwcReferedListCount get() = benDao.getReferredHWCBenCount(selectedVillage)
     val digitalChestXrayReferralCount get() = referralCard { it.xray }
     val trueNatReferralCount get() = referralCard { it.trueNat }
     val liquidCultureReferralCount get() = referralCard { it.liquidCulture }
     val hwcReferralCount get() = referralCard { it.hwc }
     val clinicalAssessmentReferralCount get() = referralCard { it.clinical }
 
-    val getNcdPriorityList get() = getNcdEligibleList.map {
-        it.filter { it.savedCbacRecords.isNotEmpty() && it.savedCbacRecords.maxBy { it.createdDate }.total_score > 4 }
-    }
-    val getNcdPriorityListCount get() = getNcdPriorityList.map { it.count() }
-
-    val getNcdNonEligibleList get() = getNcdEligibleList.map {
-        it.filter { it.savedCbacRecords.isNotEmpty() && it.savedCbacRecords.maxBy { it.createdDate }.total_score <= 4 }
-    }
-    val getNcdNonEligibleListCount get() = getNcdNonEligibleList.map { it.count() }
-
-    fun malariaScreeningList(hhId: Long) = benDao.getAllMalariaScreeningBen(selectedVillage, hhId = hhId)
-        .map { list -> list.map { it.asMalariaScreeningDomainModel() } }
-
-    fun aesScreeningList(hhId: Long) = benDao.getAllAESScreeningBen(selectedVillage, hhId = hhId)
-        .map { list -> list.map { it.asAESScreeningDomainModel() } }
-
-
-    fun KalazarScreeningList(hhId: Long) = benDao.getAllKALAZARScreeningBen(selectedVillage, hhId = hhId)
-        .map { list -> list.map { it.asKALAZARScreeningDomainModel() } }
-
-    fun LeprosyScreeningList(hhId: Long) = benDao.getAllLeprosyScreeningBen(selectedVillage, hhId = hhId)
-        .map { list -> list.map { it.asLeprosyScreeningDomainModel() } }
-
-    fun LeprosySuspectedList() = benDao.getLeprosyScreeningBenBySymptoms(selectedVillage, 0)
-        .map { list -> list.map { it.asLeprosyScreeningDomainModel() } }
-
-    fun LeprosyConfirmedList() = benDao.getConfirmedLeprosyCases(selectedVillage = selectedVillage)
-        .map { list -> list.map { it.asLeprosyScreeningDomainModel() } }
-
-    fun filariaScreeningList(hhId: Long) = benDao.getAllFilariaScreeningBen(selectedVillage, hhId = hhId)
-        .map { list -> list.map { it.asFilariaScreeningDomainModel() } }
-
     // PR 6: the TB lists page from the database and search in SQL; they used to load (and
     // filter) the whole village with every row's @Relation children on each emission.
     fun tbScreeningPaged(query: String) =
-        Pager(tbListPagingConfig) { noCountSource(BEN_VIEW, "TB_SCREENING") { limit, offset -> benDao.getTbScreeningBenPage(selectedVillage, query, limit, offset) } }
+        Pager(tbListPagingConfig) {
+            rankedSearchSource(
+                query, BEN_VIEW, "TB_SCREENING",
+                rankOf = { row: BenWithTbScreeningCache -> benRank(query, row.ben) },
+                smallMatchSet = { textSearchIndexMatches(query) { fts, limit -> benDao.getTbScreeningIndexMatches(selectedVillage, fts, query, limit) } },
+                rest = { shown, limit, offset -> benDao.getTbScreeningBenPageExcept(selectedVillage, query, shown, limit, offset) },
+                idOf = { row -> row.ben.benId },
+                exactFirst = RankedSearchPages.ExactFirst(
+                    matches = { exactSearchFts(query)?.let { exact -> benDao.getTbScreeningIndexMatches(selectedVillage, exact, query, EXACT_MATCH_CAP) } },
+                    rest = { shown, limit, offset -> benDao.getTbScreeningBenPageExcept(selectedVillage, query, shown, limit, offset) },
+                ),
+            ) { limit, offset ->
+                benDao.getTbScreeningBenPage(selectedVillage, query, limit, offset)
+            }
+        }
             .flow.map { page -> page.map { row -> row.asTbScreeningDomainModel() } }
     val tbScreeningListCount get() = tbCard { it.screened }
 
     fun tbPresumptivePaged(query: String) =
-        Pager(tbListPagingConfig) { noCountSource(*TB_CASE_LIST_TABLES, "TB_SCREENING", "TB_BEN_SUMMARY") { limit, offset -> benDao.getTbPresumptivePage(selectedVillage, query, limit, offset) } }
+        Pager(tbListPagingConfig) {
+            rankedSearchSource(
+                query, *TB_CASE_LIST_TABLES, "TB_SCREENING", "TB_BEN_SUMMARY",
+                rankOf = { row: BenWithTbSuspectedCache -> benRank(query, row.ben) },
+                smallMatchSet = { textSearchIndexMatches(query) { fts, limit -> benDao.getTbPresumptiveIndexMatches(selectedVillage, fts, query, limit) } },
+                rest = { shown, limit, offset -> benDao.getTbPresumptivePageExcept(selectedVillage, query, shown, limit, offset) },
+                idOf = { row -> row.ben.benId },
+                exactFirst = RankedSearchPages.ExactFirst(
+                    matches = { exactSearchFts(query)?.let { exact -> benDao.getTbPresumptiveIndexMatches(selectedVillage, exact, query, EXACT_MATCH_CAP) } },
+                    rest = { shown, limit, offset -> benDao.getTbPresumptivePageExcept(selectedVillage, query, shown, limit, offset) },
+                ),
+            ) { limit, offset ->
+                benDao.getTbPresumptivePage(selectedVillage, query, limit, offset)
+            }
+        }
             .flow.map { page -> page.map { row -> row.asTbSuspectedDomainModel() } }
     // Counted in SQL: was the whole Presumptive list (with @Relation children) loaded just for .size.
     val tbSuspectedListCount get() = tbCard { it.presumptive }
 
     fun tbConfirmedPaged(query: String) =
-        Pager(tbListPagingConfig) { noCountSource(*TB_CASE_LIST_TABLES) { limit, offset -> benDao.getTbConfirmedPage(selectedVillage, query, limit, offset) } }
+        Pager(tbListPagingConfig) {
+            rankedSearchSource(query, *TB_CASE_LIST_TABLES, rankOf = { row: BenWithTbSuspectedCache -> benRank(query, row.ben) }) { limit, offset ->
+                benDao.getTbConfirmedPage(selectedVillage, query, limit, offset)
+            }
+        }
             .flow.map { page -> page.map { row -> row.asTbSuspectedDomainModel() } }
     // Counted in SQL: was the whole Confirmed list loaded just for .size.
     val tbConfirmedListCount get() = tbCard { it.confirmed }
-
-    val leprosySuspectedListCount get() = benDao.getLeprosyScreeningBenCountBySymptoms(selectedVillage, 0)
-    val leprosyConfirmedCasesListCount get() = benDao.getConfirmedLeprosyCaseCount(selectedVillage = selectedVillage)
-
 
     val benWithAbhaCount get() = benWithAbhaListCount
 
@@ -299,8 +384,45 @@ class RecordsRepo @Inject constructor(
      * [NoCountPagingSource]). [tables] are the tables/views the query reads - the ones Room listed
      * for the former @Query PagingSource - so the list still refreshes when any of them changes.
      */
-    private fun <T : Any> noCountSource(vararg tables: String, loadRange: suspend (limit: Int, offset: Int) -> List<T>) =
-        NoCountPagingSource(database, arrayOf(*tables), loadRange)
+    private fun <T : Any> noCountSource(
+        vararg tables: String,
+        isLastPage: (rows: List<T>, limit: Int, offset: Int) -> Boolean = { rows, limit, _ -> rows.size < limit },
+        loadBefore: (suspend (limit: Int, offset: Int) -> List<T>)? = null,
+        loadRange: suspend (limit: Int, offset: Int) -> List<T>,
+    ): NoCountPagingSource<T> = NoCountPagingSource(database, arrayOf(*tables), isLastPage, loadBefore, loadRange)
+
+    /** A searched list with the closest matches first; see [RankedSearchPages]. */
+    private fun <T : Any> rankedSearchSource(
+        query: String,
+        vararg tables: String,
+        rankOf: (T) -> Int,
+        smallMatchSet: (suspend () -> List<T>?)? = null,
+        rest: (suspend (shownIds: List<Long>, limit: Int, offset: Int) -> List<T>)? = null,
+        idOf: (T) -> Long = { error("idOf is needed with rest or exactFirst") },
+        exactFirst: RankedSearchPages.ExactFirst<T>? = null,
+        loadRange: suspend (limit: Int, offset: Int) -> List<T>,
+    ): NoCountPagingSource<T> {
+        if (query.isBlank()) return noCountSource(*tables, loadRange = loadRange)
+        val pages = RankedSearchPages(SEARCH_RANK_CAP, rankOf, smallMatchSet, rest, idOf, exactFirst, loadRange)
+        return noCountSource(*tables, isLastPage = pages::isLastPage, loadBefore = pages::loadBefore) { limit, offset -> pages.load(limit, offset) }
+    }
+
+    /**
+     * For the lists whose search matches text anywhere (it reads the whole list, seconds at 1M): the
+     * search-index matches of a narrow search, read via [indexMatches], so they show at once; null
+     * when the index matches nothing or more than [TEXT_SEARCH_INDEX_CAP] (the list's own search then
+     * pages as before). The text search still supplies the remaining matches after them.
+     */
+    private suspend fun <T> textSearchIndexMatches(query: String, indexMatches: suspend (ftsQuery: String, limit: Int) -> List<T>): List<T>? {
+        val fts = BenSearchSql.toFtsQuery(query)
+        if (fts.isEmpty()) return null
+        val count = benDao.countSearchMatches(fts, TEXT_SEARCH_INDEX_CAP + 1)
+        if (count == 0 || count > TEXT_SEARCH_INDEX_CAP) return null
+        return indexMatches(fts, TEXT_SEARCH_INDEX_CAP)
+    }
+
+    private fun benRank(query: String, ben: BenBasicCache) =
+        searchRank(query, ben.benName, ben.benSurname, ben.benId, ben.mobileNo.toString())
 
     companion object {
         /**
@@ -312,6 +434,23 @@ class RecordsRepo @Inject constructor(
         private const val BEN_VIEW = "BEN_BASIC_CACHE"
         /** Read by the Presumptive / Confirmed rows and their @Relation children. */
         private const val CSV_PAGE = 1_000
+        /**
+         * Largest search result ranked closest-first. Above it the search is broad and the list keeps
+         * its own order; ranking it would mean sorting up to the whole village on every page.
+         */
+        const val SEARCH_RANK_CAP = 300
+        /**
+         * Exact matches shown first in a broad search: also their NOT IN list (under SQLite's 999
+         * variables). Exact matches past this stay in the list in its own order.
+         */
+        const val EXACT_MATCH_CAP = 500
+        /**
+         * Narrow searches on the referral lists are read from the search matches and ranked up to
+         * this many matches (the read costs in proportion to the matches, not the list).
+         */
+        const val REFERRAL_SEARCH_MATCH_CAP = 2_000
+        /** Narrow-search rows shown ahead of a text search; also its NOT IN list, so under SQLite's 999 variables. */
+        const val TEXT_SEARCH_INDEX_CAP = 500
         private val TB_CASE_LIST_TABLES = arrayOf(BEN_VIEW, "TB_SUSPECTED", "TB_DIAGNOSTICS", "TB_CONFIRMED_TREATMENT", "COUNSELLING_FORM_RESPONSE")
     }
 }

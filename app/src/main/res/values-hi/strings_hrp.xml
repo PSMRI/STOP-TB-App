@@ -55,7 +55,6 @@
     <string name="assess_for_high_risk_conditions_in_the_pregnant_women">गर्भवती महिलाओं में उच्च जोखिम की स्थिति का आकलन करें</string>
     <string name="rd_pmsa">मलेरिया की जांच (Rapid Diagnostic - RD)</string>
     <string name="rd_dengue">डेंगू की जांच (Rapid Diagnostic - RD)</string>
-    <string name="rd_filaria">फाइलेरिया की जांच (Rapid Diagnostic - RD)</string>
     <string name="pregnancy_induced_hypertension">गर्भावस्था में होने वाला हाई ब्लड प्रेशर</string>
     <string name="hiv_syphilis_hep_b">एचआईवी / सिफलिस / हेपेटाइटिस-B</string>
     <string name="mal_presentation">बच्चा उल्टी पोजीशन में होना</string>
@@ -73,7 +72,6 @@
     <string name="assess">आकलन करें</string>
     <string name="high_risk_list_npw">उच्च जोखिम  गैर गर्भवती महिला सूची</string>
     <string name="high_risk_list_pw">उच्च जोखिम  गर्भवती महिला सूची</string>
-    <string name="micro_birth_plan">माइक्रो बर्थ प्लान</string>
     <string name="add_beneficiary">लाभार्थी जोड़ें</string>
     <string name="assessment_form_filled_successfully">आकलन फॉर्म सफलतापूर्वक भरा गया</string>
     <string name="visit_on">&quot;भ्रमण तिथि&quot;</string>
@@ -110,7 +108,6 @@
     <string name="issued_quantity_ifa_or_folic_acid">दी गई IFA या फॉलिक एसिड टैबलेट की संख्या</string>
     <string name="using_75gm_ogtt">75 ग्राम OGTT (शुगर टेस्ट) का उपयोग</string>
     <string name="after_2hrs">2 घंटे बाद का शुगर स्तर (mg/dL)</string>
-    <string name="pregnant_women_pw_section">गर्भवती महिला (PW) सेक्शन</string>
     <string name="micro_birth_plan_table">माइक्रो बर्थ प्लान टेबल</string>
     <string name="share">शेयर करें</string>
     <string name="pw_name">गर्भवती महिला का नाम</string>

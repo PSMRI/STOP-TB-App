@@ -41,11 +41,30 @@ interface HouseholdDao {
             OR CAST(h.householdId AS TEXT) LIKE '%' || :query || '%'
             OR (IFNULL(h.fam_familyHeadName, '') || ' ' || IFNULL(h.fam_familyName, '')) LIKE '%' || :query || '%'
             OR CAST(h.fam_familyHeadPhoneNo AS TEXT) LIKE '%' || :query || '%')
+        AND h.householdId NOT IN (:excludeIds)
         GROUP BY h.householdId
         ORDER BY h.isDeactivate ASC, h.createdTimeStamp DESC, h.householdId ASC
         LIMIT :limit OFFSET :offset
     """)
-    suspend fun getHouseholdsWithNumMembersPage(selectedVillage: Int, doorLocked: Boolean, query: String, limit: Int, offset: Int): List<HouseholdBasicCache>
+    suspend fun getHouseholdsWithNumMembersPage(selectedVillage: Int, doorLocked: Boolean, query: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<HouseholdBasicCache>
+
+    /**
+     * Exact matches of a broad household search: `query` (lowercased) is a whole word, or whole
+     * words, of the head's full name, or the full household ID or head's phone number.
+     */
+    @Query("""
+        SELECT h.*, COUNT(b.householdId) AS numMembers FROM HOUSEHOLD AS h
+        LEFT OUTER JOIN BENEFICIARY b ON b.householdId = h.householdId
+        WHERE h.isDraft = 0 AND h.loc_village_Id = :selectedVillage
+        AND (CASE WHEN :doorLocked THEN h.isDoorLocked = 1 ELSE IFNULL(h.isDoorLocked, 0) = 0 END)
+        AND ((' ' || LOWER(TRIM(IFNULL(h.fam_familyHeadName, '') || ' ' || IFNULL(h.fam_familyName, ''))) || ' ') LIKE '% ' || :query || ' %'
+            OR CAST(h.householdId AS TEXT) = :query
+            OR CAST(h.fam_familyHeadPhoneNo AS TEXT) = :query)
+        GROUP BY h.householdId
+        ORDER BY h.isDeactivate ASC, h.createdTimeStamp DESC, h.householdId ASC
+        LIMIT :limit
+    """)
+    suspend fun getHouseholdExactMatches(selectedVillage: Int, doorLocked: Boolean, query: String, limit: Int): List<HouseholdBasicCache>
 
     @Query("SELECT h.*, count(b.householdId) as numMembers FROM HOUSEHOLD as h left outer join BENEFICIARY b on b.householdId = h.householdId WHERE h.isDraft = 0 and h.loc_village_Id = :selectedVillage and h.isDoorLocked = 1 group by h.householdId")
     fun getDoorLockHouseholds(selectedVillage: Int): Flow<List<HouseholdBasicCache>>

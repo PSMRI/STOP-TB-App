@@ -29,8 +29,13 @@ import org.piramalswasthya.stoptb.model.RifResult
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.model.VitalCache
 import org.piramalswasthya.stoptb.repositories.BenRepo
-import org.piramalswasthya.stoptb.repositories.TBRepo
+import org.piramalswasthya.stoptb.repositories.TBRepo.Companion.PENDING_SYNC
 import org.piramalswasthya.stoptb.repositories.VitalRepo
+import org.piramalswasthya.stoptb.repositories.tb.DeviceIntegrationRepo
+import org.piramalswasthya.stoptb.repositories.tb.DiagnosticOrderRepo
+import org.piramalswasthya.stoptb.repositories.tb.ManualResultRepo
+import org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo
+import org.piramalswasthya.stoptb.utils.suspendRunCatching
 import org.piramalswasthya.stoptb.work.WorkerUtils
 import timber.log.Timber
 import javax.inject.Inject
@@ -40,7 +45,10 @@ class TBSuspectedQuickViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val preferenceDao: PreferenceDao,
     @ApplicationContext private val context: Context,
-    private val tbRepo: TBRepo,
+    private val tbLocalRepo: TbLocalRepo,
+    private val diagnosticOrderRepo: DiagnosticOrderRepo,
+    private val manualResultRepo: ManualResultRepo,
+    private val deviceIntegrationRepo: DeviceIntegrationRepo,
     private val benRepo: BenRepo,
     private val vitalRepo: VitalRepo
 ) : ViewModel() {
@@ -106,7 +114,7 @@ class TBSuspectedQuickViewModel @Inject constructor(
     private val _alreadyRecordedResult = MutableLiveData<String?>(null)
     val alreadyRecordedResult: LiveData<String?> = _alreadyRecordedResult
 
-    /** Set as soon as the user touches a field; see [refreshLatestOrderResult]. */
+    /** Set as soon as the user touches a field; see [observeLatestOrderResult]. */
     private var userHasEditedForm = false
 
     private lateinit var tbDiagnostics: TBDiagnosticsCache
@@ -118,9 +126,9 @@ class TBSuspectedQuickViewModel @Inject constructor(
             var vital: VitalCache? = null
 
             withContext(Dispatchers.IO) {
-                tbRepo.getTBDiagnostics(benId)?.let {
+                tbLocalRepo.getTBDiagnostics(benId)?.let {
                     tbDiagnostics = it
-                } ?: tbRepo.getTBSuspected(benId)?.let { legacySuspected ->
+                } ?: tbLocalRepo.getTBSuspected(benId)?.let { legacySuspected ->
                     tbDiagnostics = TBDiagnosticsCache(
                         benId = legacySuspected.benId,
                         visitDate = legacySuspected.visitDate,
@@ -140,13 +148,13 @@ class TBSuspectedQuickViewModel @Inject constructor(
                     tbDiagnostics = TBDiagnosticsCache(benId = benId)
                 }
 
-                tbScreening = tbRepo.getTBScreening(benId)
+                tbScreening = tbLocalRepo.getTBScreening(benId)
                 vitalRepo.getVitals(benId)?.let {
                     vital = it
                 }
                 benRepo.getBenFromId(benId)?.let {
                     ben = it
-                    _benName.postValue(it.firstName + " " + it.lastName)
+                    _benName.postValue(listOfNotNull(it.firstName, it.lastName).joinToString(" "))
                     val age = it.age
                     val ageUnit = it.ageUnit?.name
                     val gender = it.gender?.name
@@ -177,21 +185,19 @@ class TBSuspectedQuickViewModel @Inject constructor(
      * Asks the backend what it actually holds after it refused this submission, instead of
      * deciding from the rejection's wording - the message is backend- and locale-dependent, and
      * the question we care about ("is there already a result?") has a direct answer.
-     * [TBRepo.fetchOrderResult] stores the authoritative row, so the card shows it afterwards.
+     * [DiagnosticOrderRepo.fetchOrderResult] stores the authoritative row, so the card shows it afterwards.
      */
     private suspend fun resultAlreadyOnServer(orderType: String): String? {
-        return try {
+        return suspendRunCatching {
             // The order's own status decides this, not whether the local row happens to hold a
             // string. fetchOrderResult returns Success for a PENDING order too, and
             // applyOrderResult leaves the stored result untouched for a non-completed order - so
             // a stale local value would otherwise be reported back as "the server already has a
             // result", which is the opposite of true.
-            val fetched = tbRepo.fetchOrderResult(benId, orderType, pushSuspectedAfter = false)
-            serverResultOrNull(fetched, tbRepo.getTBDiagnosticsById(benId), orderType)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.e(e, "Could not read back the server's result after a rejected submission")
+            val fetched = diagnosticOrderRepo.fetchOrderResult(benId, orderType, pushSuspectedAfter = false)
+            serverResultOrNull(fetched, tbLocalRepo.getTBDiagnosticsById(benId), orderType)
+        }.getOrElse { failure ->
+            Timber.e(failure, "Could not read back the server's result after a rejected submission")
             null
         }
     }
@@ -226,7 +232,7 @@ class TBSuspectedQuickViewModel @Inject constructor(
     ) {
         if (!::tbDiagnostics.isInitialized) return
         val orderType = if (referralType == 6) "XRAY_CHEST" else "SPUTUM_TRUENAT"
-        tbRepo.observeTBDiagnostics(benId).collect { latest ->
+        tbLocalRepo.observeTBDiagnostics(benId).collect { latest ->
             if (latest == null || !orderStateDiffers(latest, tbDiagnostics)) return@collect
             // This screen's own save writes the row too; that is not a newer result.
             val state = _state.value
@@ -252,20 +258,8 @@ class TBSuspectedQuickViewModel @Inject constructor(
             a.rifManualResultPendingSync != b.rifManualResultPendingSync ||
             a.xrayManualResultPendingSync != b.xrayManualResultPendingSync
 
-    fun getChestXRayResult(): String? {
-        return if (::tbDiagnostics.isInitialized) tbDiagnostics.chestXRayResult else null
-    }
-
     fun getIsChestXRayDone(): Boolean? {
         return if (::tbDiagnostics.isInitialized) tbDiagnostics.isChestXRayDone else null
-    }
-
-    fun getNaatResult(): String? {
-        return if (::tbDiagnostics.isInitialized) tbDiagnostics.naatResult else null
-    }
-
-    fun getTrueNatRifResult(): String? {
-        return if (::tbDiagnostics.isInitialized) tbDiagnostics.trueNatRifResult else null
     }
 
     fun getIsNaatConducted(): Boolean? {
@@ -274,32 +268,6 @@ class TBSuspectedQuickViewModel @Inject constructor(
 
     /** False until the saved diagnostics row has been read; the getters above return null till then. */
     fun isDiagnosticsLoaded(): Boolean = ::tbDiagnostics.isInitialized
-
-    fun repeatTest(orderType: String) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                try {
-                    tbRepo.createOrder(benId, orderType)
-                } catch (e: Exception) {
-                    Timber.e(e, "repeatTest failed for benId=%s", benId)
-                }
-            }
-        }
-    }
-
-    private suspend fun updateDiagnosticsOrderStatus(benId: Long, orderType: String, status: String) {
-        val existing = tbRepo.getTBDiagnosticsById(benId)
-        val cache = (existing ?: TBDiagnosticsCache(benId = benId)).let {
-            if (orderType.equals("XRAY_CHEST", ignoreCase = true)) {
-                it.copy(xrayOrderStatus = status, syncState = SyncState.UNSYNCED)
-            } else if (orderType.equals("MDR_RIF", ignoreCase = true)) {
-                it.copy(rifOrderStatus = status, syncState = SyncState.UNSYNCED)
-            } else {
-                it.copy(trueNatOrderStatus = status, syncState = SyncState.UNSYNCED)
-            }
-        }
-        tbRepo.saveTBDiagnostics(cache)
-    }
 
     /** One manual result or "Not Conducted" this save sends to order/manualResult. */
     data class ManualSubmission(
@@ -311,14 +279,16 @@ class TBSuspectedQuickViewModel @Inject constructor(
         val reason: String?
     )
 
+    /** A reason as sent to the server: "Other: text" for Other with text, else the reason as picked. */
+    private fun reason(r: String?, other: String?) =
+        if (r.equals("Other", ignoreCase = true) && !other.isNullOrBlank()) "Other: $other" else r
+
     /**
      * What a save of the form would send now (one test at most). Shared by [previewSubmissions] and
      * [saveForm] so the dialog never differs from what is sent. [mapped]: the form mapped onto the
      * row; [stored]: the row in Room.
      */
     private fun planSubmissions(mapped: TBDiagnosticsCache, stored: TBDiagnosticsCache?): List<ManualSubmission> {
-        fun reason(r: String?, other: String?) =
-            if (r.equals("Other", ignoreCase = true) && !other.isNullOrBlank()) "Other: $other" else r
         return when (referralType) {
             6 -> {
                 val entered = ChestXrayResult.fromResultText(mapped.chestXRayResult)
@@ -369,7 +339,7 @@ class TBSuspectedQuickViewModel @Inject constructor(
         if (viewOnly || !::tbDiagnostics.isInitialized) return@withContext emptyList()
         val copy = tbDiagnostics.copy()
         dataset.mapValues(copy, 1)
-        planSubmissions(copy, tbRepo.getTBDiagnosticsById(benId))
+        planSubmissions(copy, tbLocalRepo.getTBDiagnosticsById(benId))
     }
 
     /**
@@ -398,7 +368,7 @@ class TBSuspectedQuickViewModel @Inject constructor(
             withContext(Dispatchers.IO) {
                 try {
                     dataset.mapValues(tbDiagnostics, 1)
-                    val storedAtStart = tbRepo.getTBDiagnosticsById(benId)
+                    val storedAtStart = tbLocalRepo.getTBDiagnosticsById(benId)
                     if (orderChangedSinceOpen(tbDiagnostics, storedAtStart)) {
                         _errorMessage.postValue(context.getString(R.string.error_order_changed_reopen))
                         _state.postValue(State.SAVE_FAILED)
@@ -413,8 +383,8 @@ class TBSuspectedQuickViewModel @Inject constructor(
                     fun planned(orderType: String, isResult: Boolean) =
                         plan.firstOrNull { it.orderType == orderType && (it.wireResult != null) == isResult }
 
-                    val isXrayDevIntegrated = tbRepo.isXrayIntegrated()
-                    val isTruenatDevIntegrated = tbRepo.isTruenatIntegrated()
+                    val isXrayDevIntegrated = deviceIntegrationRepo.isXrayIntegrated()
+                    val isTruenatDevIntegrated = deviceIntegrationRepo.isTruenatIntegrated()
 
                     var apiSuccess = true
                     var apiError: String? = null
@@ -451,12 +421,8 @@ class TBSuspectedQuickViewModel @Inject constructor(
                                 // unchanged path (order/push with reasonForRefusal). See
                                 // TBSuspectedQuickDataset's reasonForDenialChestXray gating,
                                 // left as-is by this redesign.
-                                val denialReason = {
-                                    val r = tbDiagnostics.reasonForDenialChestXray
-                                    val o = tbDiagnostics.reasonForDenialChestXrayOther
-                                    if (r.equals("Other", ignoreCase = true) && !o.isNullOrBlank()) "Other: $o" else r
-                                }()
-                                val res = tbRepo.createOrder(benId, "XRAY_CHEST", reasonForRefusal = denialReason)
+                                val denialReason = reason(tbDiagnostics.reasonForDenialChestXray, tbDiagnostics.reasonForDenialChestXrayOther)
+                                val res = diagnosticOrderRepo.createOrder(benId, "XRAY_CHEST", reasonForRefusal = denialReason)
                                 if (res is NetworkResponse.Success) {
                                     tbDiagnostics.xrayOrderStatus = "CLOSED"
                                     tbDiagnostics.isChestXRayDone = false
@@ -470,16 +436,12 @@ class TBSuspectedQuickViewModel @Inject constructor(
                                 // Order exists but the test wasn't performed — mandatory-reason
                                 // "Not Conducted" closure via order/manualResult (reused
                                 // reasonForRefusal field), not order/push.
-                                val notConductedReason = {
-                                    val r = tbDiagnostics.reasonNotConductedChestXray
-                                    val o = tbDiagnostics.reasonNotConductedChestXrayOther
-                                    if (r.equals("Other", ignoreCase = true) && !o.isNullOrBlank()) "Other: $o" else r
-                                }()
-                                val res = tbRepo.submitManualResult(
+                                val notConductedReason = reason(tbDiagnostics.reasonNotConductedChestXray, tbDiagnostics.reasonNotConductedChestXrayOther)
+                                val res = manualResultRepo.submitManualResult(
                                     benId, "XRAY_CHEST", resultSummary = null, reasonForRefusal = notConductedReason
                                 )
                                 if (res is NetworkResponse.Success) {
-                                    if (res.data == TBRepo.PENDING_SYNC) anyPendingManualResultSync = true
+                                    if (res.data == PENDING_SYNC) anyPendingManualResultSync = true
                                     tbDiagnostics.xrayOrderStatus = "CLOSED"
                                     tbDiagnostics.chestXRayResult = null
                                 } else {
@@ -494,17 +456,17 @@ class TBSuspectedQuickViewModel @Inject constructor(
                                 // fallback. Excludes an already-COMPLETED order so re-saving this
                                 // screen (e.g. only to touch an unrelated field) doesn't resubmit
                                 // an identical result the backend already accepted.
-                                val res = tbRepo.submitManualResult(benId, "XRAY_CHEST", resultSummary = enteredXrayResult.displayValue)
+                                val res = manualResultRepo.submitManualResult(benId, "XRAY_CHEST", resultSummary = enteredXrayResult.displayValue)
                                 if (res is NetworkResponse.Success) {
-                                    if (res.data == TBRepo.PENDING_SYNC) anyPendingManualResultSync = true
+                                    if (res.data == PENDING_SYNC) anyPendingManualResultSync = true
                                     // Status and result are the server's answer, already in Room
-                                    // (TBRepo.submitManualResult); taken over below.
+                                    // (ManualResultRepo.submitManualResult); taken over below.
 
                                     // Only once the backend has accepted it: an entry that is merely
                                     // stored locally may still be refused, and the orders it raises are
                                     // not undone when it is. The replay sweep cascades on acceptance.
-                                    if (res.data != TBRepo.PENDING_SYNC) {
-                                        ordersToPushAfterSave += tbRepo.cascadeOrdersForConfirmedResult(
+                                    if (res.data != PENDING_SYNC) {
+                                        ordersToPushAfterSave += manualResultRepo.cascadeOrdersForConfirmedResult(
                                             benId, "XRAY_CHEST", enteredXrayResult.displayValue
                                         )
                                     }
@@ -519,8 +481,6 @@ class TBSuspectedQuickViewModel @Inject constructor(
                                     // Conducted = Yes but no manual value chosen yet — device/AI
                                     // result is still pending automatically.
                                     tbDiagnostics.xrayOrderStatus = "PENDING"
-                                    tbRepo.preferenceDao.setTrackSubmitTime(benId, "XRAY_CHEST", System.currentTimeMillis())
-                                    tbRepo.preferenceDao.setDiagPollActualStartTime(benId, "XRAY_CHEST", 0L)
                                 }
                                 // else: already COMPLETED and nothing new entered — leave as-is.
                             }
@@ -547,12 +507,8 @@ class TBSuspectedQuickViewModel @Inject constructor(
                             !isReferredForSputum -> {
                                 // Beneficiary declines the referral before any order exists —
                                 // unchanged path (order/push with reasonForRefusal).
-                                val denialReason = {
-                                    val r = tbDiagnostics.reasonForDenialSputum
-                                    val o = tbDiagnostics.reasonForDenialSputumOther
-                                    if (r.equals("Other", ignoreCase = true) && !o.isNullOrBlank()) "Other: $o" else r
-                                }()
-                                val res = tbRepo.createOrder(benId, "SPUTUM_TRUENAT", reasonForRefusal = denialReason)
+                                val denialReason = reason(tbDiagnostics.reasonForDenialSputum, tbDiagnostics.reasonForDenialSputumOther)
+                                val res = diagnosticOrderRepo.createOrder(benId, "SPUTUM_TRUENAT", reasonForRefusal = denialReason)
                                 if (res is NetworkResponse.Success) {
                                     tbDiagnostics.trueNatOrderStatus = "CLOSED"
                                     tbDiagnostics.isNaatConducted = false
@@ -566,16 +522,12 @@ class TBSuspectedQuickViewModel @Inject constructor(
                                 // Sample never obtained — closure via order/manualResult, mirrors
                                 // the !isMtbConducted branch below exactly, just sourced from
                                 // reasonForDenialSputum instead of reasonNotConductedNaat.
-                                val sputumNotCollectedReason = {
-                                    val r = tbDiagnostics.reasonForDenialSputum
-                                    val o = tbDiagnostics.reasonForDenialSputumOther
-                                    if (r.equals("Other", ignoreCase = true) && !o.isNullOrBlank()) "Other: $o" else r
-                                }()
-                                val res = tbRepo.submitManualResult(
+                                val sputumNotCollectedReason = reason(tbDiagnostics.reasonForDenialSputum, tbDiagnostics.reasonForDenialSputumOther)
+                                val res = manualResultRepo.submitManualResult(
                                     benId, "SPUTUM_TRUENAT", resultSummary = null, reasonForRefusal = sputumNotCollectedReason
                                 )
                                 if (res is NetworkResponse.Success) {
-                                    if (res.data == TBRepo.PENDING_SYNC) anyPendingManualResultSync = true
+                                    if (res.data == PENDING_SYNC) anyPendingManualResultSync = true
                                     tbDiagnostics.trueNatOrderStatus = "CLOSED"
                                     tbDiagnostics.naatResult = null
                                 } else {
@@ -588,16 +540,12 @@ class TBSuspectedQuickViewModel @Inject constructor(
                                 // Order exists but the test wasn't performed — mandatory-reason
                                 // "Not Conducted" closure via order/manualResult (reused
                                 // reasonForRefusal field), not order/push.
-                                val notConductedReason = {
-                                    val r = tbDiagnostics.reasonNotConductedNaat
-                                    val o = tbDiagnostics.reasonNotConductedNaatOther
-                                    if (r.equals("Other", ignoreCase = true) && !o.isNullOrBlank()) "Other: $o" else r
-                                }()
-                                val res = tbRepo.submitManualResult(
+                                val notConductedReason = reason(tbDiagnostics.reasonNotConductedNaat, tbDiagnostics.reasonNotConductedNaatOther)
+                                val res = manualResultRepo.submitManualResult(
                                     benId, "SPUTUM_TRUENAT", resultSummary = null, reasonForRefusal = notConductedReason
                                 )
                                 if (res is NetworkResponse.Success) {
-                                    if (res.data == TBRepo.PENDING_SYNC) anyPendingManualResultSync = true
+                                    if (res.data == PENDING_SYNC) anyPendingManualResultSync = true
                                     tbDiagnostics.trueNatOrderStatus = "CLOSED"
                                     tbDiagnostics.naatResult = null
                                 } else {
@@ -614,17 +562,17 @@ class TBSuspectedQuickViewModel @Inject constructor(
                                 // below would resubmit this already-accepted MTB result too, and a
                                 // backend rejection of that redundant resubmit would fail the whole
                                 // save before the RIF section ever runs.
-                                val res = tbRepo.submitManualResult(benId, "SPUTUM_TRUENAT", resultSummary = enteredMtbResult.displayValue)
+                                val res = manualResultRepo.submitManualResult(benId, "SPUTUM_TRUENAT", resultSummary = enteredMtbResult.displayValue)
                                 if (res is NetworkResponse.Success) {
-                                    if (res.data == TBRepo.PENDING_SYNC) anyPendingManualResultSync = true
+                                    if (res.data == PENDING_SYNC) anyPendingManualResultSync = true
                                     // The server decides the status (MTB Detected keeps the order open for RIF); it is
                                     // already in Room and taken over below.
 
                                     // Only once the backend has accepted it: an entry that is merely
                                     // stored locally may still be refused, and the orders it raises are
                                     // not undone when it is. The replay sweep cascades on acceptance.
-                                    if (res.data != TBRepo.PENDING_SYNC) {
-                                        ordersToPushAfterSave += tbRepo.cascadeOrdersForConfirmedResult(
+                                    if (res.data != PENDING_SYNC) {
+                                        ordersToPushAfterSave += manualResultRepo.cascadeOrdersForConfirmedResult(
                                             benId, "SPUTUM_TRUENAT", enteredMtbResult.displayValue
                                         )
                                     }
@@ -648,12 +596,12 @@ class TBSuspectedQuickViewModel @Inject constructor(
                         // is on the server (planSubmissions / canEnterRif).
                         val rifPlan = plan.firstOrNull { it.orderType == "MDR_RIF" }
                         if (apiSuccess && rifPlan != null) {
-                            val rifRes = tbRepo.submitManualResult(
+                            val rifRes = manualResultRepo.submitManualResult(
                                 benId, "MDR_RIF", resultSummary = rifPlan.wireResult,
                                 reasonForRefusal = if (rifPlan.wireResult == null) rifPlan.reason else null
                             )
                             if (rifRes is NetworkResponse.Success) {
-                                if (rifRes.data == TBRepo.PENDING_SYNC) anyPendingManualResultSync = true
+                                if (rifRes.data == PENDING_SYNC) anyPendingManualResultSync = true
                             } else {
                                 apiSuccess = false
                                 apiError = (rifRes as? NetworkResponse.Error)?.message ?: "Submit RIF Manual Result Failed"
@@ -667,11 +615,11 @@ class TBSuspectedQuickViewModel @Inject constructor(
                         // The general form (referralType 0) sends no result to the server, so its
                         // row is the source; the referral screens take results from Room.
                         if (referralType == 0) {
-                            tbDiagnostics = tbRepo.saveTBDiagnosticsFromGeneralForm(tbDiagnostics, dataset.canEnterRif())
+                            tbDiagnostics = tbLocalRepo.saveTBDiagnosticsFromGeneralForm(tbDiagnostics, dataset.canEnterRif())
                         } else {
-                            tbDiagnostics = tbRepo.saveTBDiagnosticsFromForm(tbDiagnostics)
+                            tbDiagnostics = tbLocalRepo.saveTBDiagnosticsFromForm(tbDiagnostics)
                         }
-                        tbRepo.syncTBSuspectedFromDiagnostics(benId, tbDiagnostics)
+                        diagnosticOrderRepo.syncTBSuspectedFromDiagnostics(benId, tbDiagnostics)
 
                         // Enqueued only now that the save has landed — see ordersToPushAfterSave above.
                         if (ordersToPushAfterSave.isNotEmpty()) {
@@ -679,10 +627,10 @@ class TBSuspectedQuickViewModel @Inject constructor(
                             WorkerUtils.triggerDiagnosticOrderPushWorkers(context, benId, ordersToPushAfterSave)
                         }
 
-                        val updatedDiag = tbRepo.getTBDiagnosticsById(benId)
+                        val updatedDiag = tbLocalRepo.getTBDiagnosticsById(benId)
                         // Real order/result contract: all three order types represent "awaiting
                         // automated result" as PENDING (AWAITING_PROVIDER_RESULT is never
-                        // actually stored — see TBRepo.reducedOrderStatus).
+                        // actually stored — see OrderResultMerger.reducedOrderStatus).
                         val xrayAwaiting = updatedDiag?.xrayOrderStatus.equals("PENDING", ignoreCase = true)
                         val truenatAwaiting = updatedDiag?.trueNatOrderStatus.equals("PENDING", ignoreCase = true)
                         val rifAwaiting = updatedDiag?.rifOrderStatus.equals("PENDING", ignoreCase = true)
@@ -705,6 +653,8 @@ class TBSuspectedQuickViewModel @Inject constructor(
                             _state.postValue(State.SAVE_FAILED)
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Timber.e(e, "Saving diagnostics failed for benId=%s", benId)
                     _state.postValue(State.SAVE_FAILED)
