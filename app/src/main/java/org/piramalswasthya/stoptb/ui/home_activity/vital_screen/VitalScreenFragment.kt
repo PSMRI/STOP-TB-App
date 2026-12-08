@@ -22,6 +22,7 @@ import org.piramalswasthya.stoptb.databinding.FragmentVitalScreenBinding
 import org.piramalswasthya.stoptb.helpers.applyAutoFlowBackPolicyOnResume
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
 import org.piramalswasthya.stoptb.utils.scrollToFormValidationField
+import org.piramalswasthya.stoptb.configuration.OptionOrdering
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.work.WorkerUtils
 import javax.inject.Inject
@@ -683,9 +684,13 @@ class VitalScreenFragment : Fragment() {
             "OTHER",
             "NOT_APPLICABLE"
         )
-        val all = labels.mapIndexed { index, label ->
-            CodedOption(index + 1, codes.getOrElse(index) { label.uppercase().replace(" ", "_") }, label)
-        }
+        val all = OptionOrdering.sortAlphabetically(
+            items = labels.mapIndexed { index, label ->
+                CodedOption(index + 1, codes.getOrElse(index) { label.uppercase().replace(" ", "_") }, label)
+            },
+            label = { option -> option.label },
+            pinnedLastRank = { option -> OptionOrdering.RISK_FACTOR_LAST_CODES.indexOf(option.code) },
+        )
         // Hide pregnancy-specific options for male beneficiaries
         return if (viewModel.isMale) {
             all.filter { it.code != "PREGNANCY" && it.code != "LACTATING_MOTHER" }

@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.ui.loadedIds
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.configuration.HouseholdSpouseRelations
+import org.piramalswasthya.stoptb.configuration.OptionOrdering
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.repositories.BenRepo
 import org.piramalswasthya.stoptb.adapters.BenListAdapter
@@ -995,10 +996,11 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         val options: List<Pair<String, String>> = buildList {
             add("" to getString(R.string.all))
             add(BenListAdapter.VULNERABILITY_TRIBAL_CODE to getString(R.string.vulnerability_tribal))
-            CommonConstants.RISK_FACTOR_CODES.forEachIndexed { index, code ->
-                if (code == "OTHER" || code == "NOT_APPLICABLE") return@forEachIndexed
-                riskFactorLabels.getOrNull(index)?.let { add(code to it) }
+            val riskFactors = CommonConstants.RISK_FACTOR_CODES.mapIndexedNotNull { index, code ->
+                if (code == "OTHER" || code == "NOT_APPLICABLE") return@mapIndexedNotNull null
+                riskFactorLabels.getOrNull(index)?.let { label -> code to label }
             }
+            addAll(OptionOrdering.sortAlphabetically(riskFactors, label = { option -> option.second }))
         }
 
         fun renderSelected(code: String) {
