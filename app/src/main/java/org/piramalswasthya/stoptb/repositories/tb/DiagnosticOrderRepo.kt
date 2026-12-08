@@ -55,7 +55,6 @@ class DiagnosticOrderRepo @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tbLocalRepo: TbLocalRepo,
     private val tbPushRepo: TbPushRepo,
-    private val deviceIntegrationRepo: DeviceIntegrationRepo,
     private val benIdLocks: BenIdLocks,
     private val vitalDao: VitalDao
 ) {

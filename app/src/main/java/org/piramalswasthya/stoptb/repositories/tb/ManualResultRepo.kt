@@ -75,8 +75,7 @@ class ManualResultRepo @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tbLocalRepo: TbLocalRepo,
     private val diagnosticOrderRepo: DiagnosticOrderRepo,
-    private val benIdLocks: BenIdLocks,
-    private val deviceIntegrationRepo: DeviceIntegrationRepo
+    private val benIdLocks: BenIdLocks
 ) {
 
     /**

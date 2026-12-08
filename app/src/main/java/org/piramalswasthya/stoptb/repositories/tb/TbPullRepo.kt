@@ -99,7 +99,6 @@ class TbPullRepo @Inject constructor(
     private val tbLocalRepo: TbLocalRepo,
     private val generalOpdRepo: GeneralOpdRepo,
     private val diagnosticOrderRepo: DiagnosticOrderRepo,
-    private val deviceIntegrationRepo: DeviceIntegrationRepo,
     private val tbPushRepo: TbPushRepo,
     private val benIdLocks: BenIdLocks
 ) {

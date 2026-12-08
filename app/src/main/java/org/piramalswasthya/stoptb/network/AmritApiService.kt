@@ -211,8 +211,4 @@ interface AmritApiService {
         @Body request: CampDeviceConfigUpdateRequest
     ): Response<CampDeviceConfigResponse>
 
-    @GET("flw-api/diagnostic/vendor/health")
-    suspend fun getVendorHealth(
-        @Query("orderType") orderType: String
-    ): Response<ResponseBody>
 }

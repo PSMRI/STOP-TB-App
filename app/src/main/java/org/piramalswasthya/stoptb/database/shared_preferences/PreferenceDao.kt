@@ -566,22 +566,6 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
             pref.edit().putString(CAMP_SETUP_CONFIRMED, value).apply()
         }
 
-    fun setXrayIntegrated(integrated: Boolean) {
-        pref.edit().putBoolean("xray_integrated", integrated).apply()
-    }
-
-    fun getXrayIntegrated(): Boolean {
-        return pref.getBoolean("xray_integrated", true)
-    }
-
-    fun setTruenatIntegrated(integrated: Boolean) {
-        pref.edit().putBoolean("truenat_integrated", integrated).apply()
-    }
-
-    fun getTruenatIntegrated(): Boolean {
-        return pref.getBoolean("truenat_integrated", true)
-    }
-
     /**
      * When order results were last checked, shown as the "Last checked" caption on pending
      * orders. One value for all orders: every poll cycle checks all pending orders at once (the

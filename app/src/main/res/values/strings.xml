@@ -1207,8 +1207,6 @@
     <string name="error_form_changed_resubmit">The form changed after you confirmed. Check the values and submit again.</string>
     <string name="error_http_code">HTTP Error %1$d</string>
     <string name="error_no_location_record_found">No location record found</string>
-    <string name="error_camp_mode_disabled">Camp Mode is disabled</string>
-    <string name="error_camp_hub_disconnected">Camp Hub is disconnected</string>
     <string name="error_manual_result_rejected">Manual result submission was rejected</string>
     <string name="error_push_order_failed">Failed to push order</string>
     <string name="error_xray_not_for_pregnant">Chest X-ray is not ordered for pregnant women</string>

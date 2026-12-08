@@ -18,7 +18,6 @@ import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
 import org.piramalswasthya.stoptb.network.AmritApiService
 import org.piramalswasthya.stoptb.repositories.tb.BenIdLocks
-import org.piramalswasthya.stoptb.repositories.tb.DeviceIntegrationRepo
 import org.piramalswasthya.stoptb.repositories.tb.DiagnosticOrderRepo
 import org.piramalswasthya.stoptb.repositories.tb.GeneralOpdRepo
 import org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo
@@ -38,7 +37,7 @@ class NikshayIdLinkTest {
         tbDao, benDao, mock(PreferenceDao::class.java), mock(UserRepo::class.java),
         mock(AmritApiService::class.java), mock(InAppDb::class.java), mock(Context::class.java),
         local, mock(GeneralOpdRepo::class.java), mock(DiagnosticOrderRepo::class.java),
-        mock(DeviceIntegrationRepo::class.java), mock(TbPushRepo::class.java), BenIdLocks()
+        mock(TbPushRepo::class.java), BenIdLocks()
     )
 
     @Test
