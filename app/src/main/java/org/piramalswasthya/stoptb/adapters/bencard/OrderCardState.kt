@@ -80,7 +80,6 @@ data class OrderCardState(
 /** The preference values the order block reads. */
 data class OrderCardPrefs(
     val campModeEnabled: Boolean = false,
-    val hubCreatesReferralOrders: Boolean = false,
     val campHubConnected: Boolean = false,
     val changesFeedActive: Boolean = false,
     val lastCheckedAt: Long = 0L,
@@ -88,9 +87,6 @@ data class OrderCardPrefs(
     val manualTrueNatResult: String? = null,
     val manualRifResult: String? = null,
 ) {
-    /** Camp hub that creates the referral orders itself. */
-    val hubCreatesOrders: Boolean get() = campModeEnabled && hubCreatesReferralOrders
-
     val hubDisconnected: Boolean get() = campModeEnabled && !campHubConnected
 
     companion object {
@@ -109,7 +105,6 @@ data class OrderCardPrefs(
             if (cached != null && now - sharedReadAt < SHARED_TTL_MS) return cached
             return OrderCardPrefs(
                 campModeEnabled = pref.isCampModeEnabled(),
-                hubCreatesReferralOrders = pref.hubCreatesReferralOrders(),
                 campHubConnected = pref.isCampHubConnected(),
                 changesFeedActive = pref.isChangesFeedActive(),
                 lastCheckedAt = pref.getLastCheckedTime(0L, ""),

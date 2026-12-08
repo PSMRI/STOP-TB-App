@@ -31,7 +31,6 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         const val CHANGES_FEED_ACTIVE = "changes_feed_active"
         const val VILLAGE_DEFAULTS_KEY = "village_defaults_by_village_id"
         const val VILLAGE_MASTER_DEFAULTS_KEY = "village_master_defaults_by_village_id"
-        const val HUB_CREATES_REFERRAL_ORDERS = "hub_creates_referral_orders"
         const val FEED_SKIPPED_ORDERS = "feed_skipped_orders"
         const val CAMP_DEVICE_CONFIG = "camp_device_config"
         const val CAMP_DEVICE_CONFIG_SEEN_AT = "camp_device_config_seen_at"
@@ -317,14 +316,6 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         pref.edit().putBoolean(CHANGES_FEED_ACTIVE, active).apply()
     }
 
-    // True once the server's changes feed reported that it creates the X-ray / TrueNat orders a
-    // screening refers for. Until then (older hub, no feed, central server) the tablet keeps
-    // placing those orders itself.
-    fun hubCreatesReferralOrders(): Boolean = pref.getBoolean(HUB_CREATES_REFERRAL_ORDERS, false)
-
-    fun setHubCreatesReferralOrders(value: Boolean) {
-        pref.edit().putBoolean(HUB_CREATES_REFERRAL_ORDERS, value).apply()
-    }
 
     // Orders whose changes-feed row was skipped, as "benId|orderType", written by older builds.
     // Nothing adds entries now; they are only cleared.
@@ -419,8 +410,6 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         val key = context.getString(R.string.PREF_camp_hub_url)
         val previous = runCatching { pref.getString(key, null) }.getOrNull()
         val editor = pref.edit().putString(key, url)
-        // A different hub has not said it creates referral orders yet.
-        if (previous != url) editor.putBoolean(HUB_CREATES_REFERRAL_ORDERS, false)
         if (editor.commit()) {
             org.piramalswasthya.stoptb.helpers.CampConnectionDiagnostics.addressChanged(context, previous, url)
         }
@@ -446,10 +435,6 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
     fun setCampHubConnected(connected: Boolean) {
         val key = context.getString(R.string.PREF_camp_hub_connected)
         val editor = pref.edit().putBoolean(key, connected)
-        // Hubs share one address, so a reconnect may be to a different (older) laptop. Until its
-        // changes feed answers again the tablet places screening orders itself; the hub's
-        // duplicate check absorbs any overlap.
-        if (connected && !pref.getBoolean(key, false)) editor.putBoolean(HUB_CREATES_REFERRAL_ORDERS, false)
         editor.commit()
     }
 

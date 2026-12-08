@@ -12,18 +12,18 @@ import org.piramalswasthya.stoptb.repositories.tb.isRealOrderId
 
 internal fun String?.isMissingOrderId(): Boolean = !isRealOrderId()
 
-// How long after a screening is saved a camp hub that creates referral orders may still be
-// making them: it creates them as soon as the screening reaches it and re-checks every 2 minutes.
+// How long after a screening is saved the camp hub may still be creating its referral orders:
+// it creates them as soon as the screening reaches it and re-checks every 2 minutes.
 internal const val HUB_ORDER_CREATION_WINDOW_MS = 5 * 60_000L
 
 /**
- * On a camp hub that creates referral orders, a PENDING with no order id is a local placeholder
- * the screening form wrote (before this tablet stopped writing it, or after a push whose failure
- * was never recorded), not an order the hub holds: the card treats it as "no order yet". A Retry
- * from there cannot duplicate an order, the hub returns any order it already has.
+ * The camp hub creates the referral orders, so a PENDING with no order id is a local placeholder
+ * (written by older app versions, or after a push whose failure was never recorded), not an order
+ * the hub holds: the card treats it as "no order yet". A Retry from there cannot duplicate an
+ * order, the hub returns any order it already has.
  */
-internal fun String?.withoutHubPlaceholder(orderId: String?, prefs: OrderCardPrefs): String? =
-    if (equals("PENDING", ignoreCase = true) && orderId.isMissingOrderId() && prefs.hubCreatesOrders) null else this
+internal fun String?.withoutHubPlaceholder(orderId: String?): String? =
+    if (equals("PENDING", ignoreCase = true) && orderId.isMissingOrderId()) null else this
 
 /**
  * Milliseconds left in which the camp hub is still expected to create a referral order for the
@@ -31,10 +31,8 @@ internal fun String?.withoutHubPlaceholder(orderId: String?, prefs: OrderCardPre
  */
 internal fun hubOrderWindowRemaining(
     tbDiag: TbDiagnosticsCardFields?,
-    prefs: OrderCardPrefs,
     nowMs: Long = System.currentTimeMillis(),
 ): Long {
-    if (!prefs.hubCreatesOrders) return 0L
     val screenedAt = tbDiag?.latestScreeningAt ?: return 0L
     return (screenedAt + HUB_ORDER_CREATION_WINDOW_MS - nowMs).coerceIn(0L, HUB_ORDER_CREATION_WINDOW_MS)
 }
@@ -89,8 +87,8 @@ object OrderButtonResolver {
         val slot = slotFor(input.source, input.diagnostics) ?: return resolveOther(input)
         val prefs = input.prefs
         val tbDiag = input.diagnostics
-        val status = slot.rawStatus.withoutHubPlaceholder(slot.orderId, prefs)
-        val hubOrderWait = hubOrderWindowRemaining(tbDiag, prefs, input.nowMs)
+        val status = slot.rawStatus.withoutHubPlaceholder(slot.orderId)
+        val hubOrderWait = hubOrderWindowRemaining(tbDiag, input.nowMs)
         val isMissingId = status.isNullOrBlank() && slot.orderId.isMissingOrderId()
 
         var errorMessage: String? = null

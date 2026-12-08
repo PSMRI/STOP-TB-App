@@ -10,7 +10,7 @@ import org.piramalswasthya.stoptb.model.TbDiagnosticsCardFields
 class OrderButtonResolverTest {
 
     private val now = 1_000_000_000L
-    private val hubPrefs = OrderCardPrefs(campModeEnabled = true, hubCreatesReferralOrders = true, campHubConnected = true)
+    private val hubPrefs = OrderCardPrefs(campModeEnabled = true, campHubConnected = true)
 
     private fun resolve(
         source: Int,
@@ -81,7 +81,7 @@ class OrderButtonResolverTest {
     }
 
     @Test
-    fun `fresh screening on a hub that creates orders waits instead of Retry`() {
+    fun `fresh screening waits for the hub instead of Retry`() {
         for (source in BOTH) {
             val fresh = diag(source) { copy(latestScreeningAt = now - 60_000L) }
             val state = resolve(source, fresh, prefs = hubPrefs)
@@ -93,7 +93,7 @@ class OrderButtonResolverTest {
     }
 
     @Test
-    fun `id-less PENDING on such a hub is a placeholder, not an order`() {
+    fun `id-less PENDING is a placeholder, not an order`() {
         for (source in BOTH) {
             val placeholder = diag(source, status = "PENDING") { copy(latestScreeningAt = now - 60_000L) }
             val waiting = resolve(source, placeholder, prefs = hubPrefs)
@@ -102,11 +102,6 @@ class OrderButtonResolverTest {
 
             val expired = diag(source, status = "PENDING") { copy(latestScreeningAt = now - HUB_ORDER_CREATION_WINDOW_MS) }
             assertThat(resolve(source, expired, prefs = hubPrefs).primary.action).isEqualTo(OrderAction.RETRY_PUSH)
-
-            // Without such a hub it is a pending order whose id is not here: Enter Result, "not created" pill.
-            val noHub = resolve(source, placeholder)
-            assertThat(noHub.primary.action).isEqualTo(OrderAction.COMPLETE)
-            assertThat((noHub.mainPill as PillState.Shown).text.res).isEqualTo(R.string.order_status_order_not_created)
         }
     }
 
