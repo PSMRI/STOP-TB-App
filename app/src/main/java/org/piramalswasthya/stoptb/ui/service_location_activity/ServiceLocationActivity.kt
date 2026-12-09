@@ -25,6 +25,7 @@ import org.piramalswasthya.stoptb.repositories.tb.CampConfigResult
 import org.piramalswasthya.stoptb.repositories.tb.CampDeviceModes
 import org.piramalswasthya.stoptb.R
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import dagger.hilt.android.AndroidEntryPoint
 import org.piramalswasthya.stoptb.databinding.ActivityServiceTypeBinding
 import org.piramalswasthya.stoptb.helpers.TapjackingProtectionHelper
