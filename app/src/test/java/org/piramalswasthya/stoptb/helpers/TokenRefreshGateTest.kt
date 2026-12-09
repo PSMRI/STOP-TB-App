@@ -58,6 +58,41 @@ class TokenRefreshGateTest {
     }
 
     @Test
+    fun `caller with the rejected JWT skips the refresh when the token already changed`(): Unit = runBlocking {
+        // The request was sent with old-jwt, but another caller refreshed before this one
+        // reached the gate: the new token is reused.
+        val refreshCalls = AtomicInteger(0)
+
+        val result = TokenRefreshGate.refreshOnce(sentJwt = "old-jwt", currentJwt = { "new-jwt" }) {
+            refreshCalls.incrementAndGet(); true
+        }
+
+        assertThat(result).isTrue()
+        assertThat(refreshCalls.get()).isEqualTo(0)
+    }
+
+    @Test
+    fun `caller with the rejected JWT refreshes when the token is still the one sent`(): Unit = runBlocking {
+        val refreshCalls = AtomicInteger(0)
+
+        val result = TokenRefreshGate.refreshOnce(sentJwt = "old-jwt", currentJwt = { "old-jwt" }) {
+            refreshCalls.incrementAndGet(); true
+        }
+
+        assertThat(result).isTrue()
+        assertThat(refreshCalls.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `caller with the rejected JWT refreshes when there is no token`(): Unit = runBlocking {
+        val refreshCalls = AtomicInteger(0)
+
+        TokenRefreshGate.refreshOnce(sentJwt = "old-jwt", currentJwt = { null }) { refreshCalls.incrementAndGet(); false }
+
+        assertThat(refreshCalls.get()).isEqualTo(1)
+    }
+
+    @Test
     fun `sequential callers each refresh when the token did not change meanwhile`(): Unit = runBlocking {
         val refreshCalls = AtomicInteger(0)
 

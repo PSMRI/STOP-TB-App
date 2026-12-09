@@ -1017,7 +1017,9 @@ class BenRepo @Inject constructor(
                     AmritCallResult.AuthFailed.Reason.NO_LOGGED_IN_USER ->
                         throw IllegalStateException("User not logged in according to db")
                     AmritCallResult.AuthFailed.Reason.REFRESH_FAILED,
-                    AmritCallResult.AuthFailed.Reason.REFRESH_ALREADY_USED ->
+                    AmritCallResult.AuthFailed.Reason.REFRESH_ALREADY_USED,
+                    // Not returned here: this call retries after a refresh.
+                    AmritCallResult.AuthFailed.Reason.REFRESHED_NOT_RETRIED ->
                         throw IllegalStateException("User seems to be logged out and refresh token not working!!!!")
                     AmritCallResult.AuthFailed.Reason.STILL_EXPIRED_AFTER_REFRESH -> {
                         // Old behaviour kept on purpose: the resend after a refresh was a second

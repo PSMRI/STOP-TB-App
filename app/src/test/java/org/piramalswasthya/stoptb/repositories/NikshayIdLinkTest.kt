@@ -20,6 +20,7 @@ import org.piramalswasthya.stoptb.network.AmritApiService
 import org.piramalswasthya.stoptb.repositories.tb.BenIdLocks
 import org.piramalswasthya.stoptb.repositories.tb.DiagnosticOrderRepo
 import org.piramalswasthya.stoptb.repositories.tb.GeneralOpdRepo
+import org.piramalswasthya.stoptb.helpers.AmritApiCaller
 import org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo
 import org.piramalswasthya.stoptb.repositories.tb.TbPullRepo
 import org.piramalswasthya.stoptb.repositories.tb.TbPushRepo
@@ -34,7 +35,7 @@ class NikshayIdLinkTest {
     // Saves live in TbLocalRepo and the backfill in TbPullRepo (split out of TBRepo).
     private val local = TbLocalRepo(tbDao, benDao, BenIdLocks(), mock(InAppDb::class.java))
     private val pull = TbPullRepo(
-        tbDao, benDao, mock(PreferenceDao::class.java), mock(UserRepo::class.java),
+        tbDao, benDao, mock(PreferenceDao::class.java), mock(AmritApiCaller::class.java),
         mock(AmritApiService::class.java), mock(InAppDb::class.java), mock(Context::class.java),
         local, mock(GeneralOpdRepo::class.java), mock(DiagnosticOrderRepo::class.java),
         mock(TbPushRepo::class.java), BenIdLocks()

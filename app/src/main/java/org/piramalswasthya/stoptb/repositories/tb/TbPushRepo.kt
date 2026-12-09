@@ -23,35 +23,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
-import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.repositories.matchesPushedSnapshot
-import org.piramalswasthya.stoptb.configuration.GeneralOpdMasterConfig
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.TBDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.database.shared_preferences.SyncRetryStore
-import org.piramalswasthya.stoptb.helpers.Konstants
-import org.piramalswasthya.stoptb.helpers.NetworkResponse
+import org.piramalswasthya.stoptb.helpers.AmritApiCaller
 import org.piramalswasthya.stoptb.helpers.SyncDailyStore
 import org.piramalswasthya.stoptb.helpers.logSyncModule
 import org.piramalswasthya.stoptb.helpers.syncPushOutcome
-import org.piramalswasthya.stoptb.helpers.manualResultTextToStore
-import org.piramalswasthya.stoptb.helpers.serverResultOrNull
-import org.piramalswasthya.stoptb.model.BenRegCache
-import org.piramalswasthya.stoptb.model.ChestXrayResult
-import org.piramalswasthya.stoptb.model.ChiefComplaintMasterCache
 import org.piramalswasthya.stoptb.model.GeneralOpdCache
-import org.piramalswasthya.stoptb.model.GeneralOpdPrescription
-import org.piramalswasthya.stoptb.model.MtbResult
-import org.piramalswasthya.stoptb.model.OpdDrugMasters
-import org.piramalswasthya.stoptb.model.OpdMedicineDraft
-import org.piramalswasthya.stoptb.model.OrderResultData
-import org.piramalswasthya.stoptb.model.OrderStatus
-import org.piramalswasthya.stoptb.model.RifResult
 import org.piramalswasthya.stoptb.model.TBConfirmedTreatmentCache
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.TBScreeningCache
@@ -62,7 +46,8 @@ import org.piramalswasthya.stoptb.network.TBConfirmedRequestDTO
 import org.piramalswasthya.stoptb.network.TBDiagnosticsSaveRequest
 import org.piramalswasthya.stoptb.network.TBScreeningSaveRequest
 import org.piramalswasthya.stoptb.network.TBSuspectedRequestDTO
-import org.piramalswasthya.stoptb.repositories.UserRepo
+import okhttp3.ResponseBody
+import retrofit2.Response
 import timber.log.Timber
 
 /**
@@ -74,7 +59,7 @@ class TbPushRepo @Inject constructor(
     private val tbDao: TBDao,
     private val benDao: BenDao,
     private val preferenceDao: PreferenceDao,
-    private val userRepo: UserRepo,
+    private val amritApiCaller: AmritApiCaller,
     private val tmcNetworkApiService: AmritApiService,
     private val database: InAppDb,
     private val syncRetryStore: SyncRetryStore,
@@ -171,19 +156,11 @@ class TbPushRepo @Inject constructor(
                 return@withContext 1
             }
 
-            val queue = tbUploadQueue(tbsnList, TB_SCREENING_CHUNK_SIZE, SyncRetryStore.ENTITY_TB_SCREENING) { it.id.toLong() }
-            val rejectedSingles = mutableListOf<TBScreeningCache>()
-            var lastError = ""
-            var successCount = 0
-            var failCount = 0
-            var sentCount = 0
-            var acknowledgedCount = 0
-            var networkFailed = false
-
-            while (queue.isNotEmpty()) {
-                val chunk = queue.removeFirst()
-                val diagnosticSentIds = mutableSetOf<Int>()
-                try {
+            // Worker succeeds — failed records stay UNSYNCED for next cycle
+            pushTbChunks(
+                module = "TB_SCREENING", logName = "TB Screening", entity = SyncRetryStore.ENTITY_TB_SCREENING,
+                records = tbsnList, chunkSize = TB_SCREENING_CHUNK_SIZE, id = { it.id },
+                prepare = { chunk ->
                     // Only what is sent may be marked SYNCED: a row whose beneficiary has no
                     // server benRegId yet stays UNSYNCED for the next cycle.
                     val sentRecords = mutableListOf<TBScreeningCache>()
@@ -202,78 +179,15 @@ class TbPushRepo @Inject constructor(
                             )
                         }
                     }
-                    val notSent = chunk.size - sentRecords.size
-                    if (request.isEmpty()) {
-                        failCount += chunk.size
-                        continue
-                    }
-                    diagnosticSentIds.addAll(sentRecords.map { it.id })
-                    sentCount += request.size
-                    val response = tmcNetworkApiService.saveTBScreeningData(request)
-                    val statusCode = response.code()
-                    if (statusCode == 200) {
-                        val responseString = SyncDailyStore.observedBody("TB_SCREENING", diagnosticSentIds, response)
-                        if (responseString != null) {
-                            val jsonObj = JSONObject(responseString)
-                            val responseStatusCode = jsonObj.getInt("statusCode")
-                            Timber.d("Push to Amrit TB Screening chunk of ${request.size}: $responseStatusCode")
-                            when (responseStatusCode) {
-                                200 -> {
-                                    if (notSent > 0) {
-                                        failCount += notSent
-                                        Timber.w("TB Screening push: $notSent record(s) not sent (no server benRegId yet), stay UNSYNCED")
-                                    }
-                                    acknowledgedCount += sentRecords.size
-                                    successCount += markSyncedAfterAck {
-                                        updateSyncStatusScreening(sentRecords).also { syncRetryStore.clear(SyncRetryStore.ENTITY_TB_SCREENING, sentRecords.map { it.id.toLong() }) }
-                                    }
-                                }
-
-                                401, 5002 -> {
-                                    if (userRepo.refreshTokenTmc(user.userName, user.password)) {
-                                        Timber.d("Token refreshed, TB Screening chunk will retry next cycle")
-                                    }
-                                    failCount += chunk.size
-                                }
-
-                                else -> {
-                                    Timber.e("TB Screening chunk failed with statusCode: $responseStatusCode")
-                                    lastError = "statusCode=$responseStatusCode"
-                                    failCount += rejectTbChunk(chunk, queue, rejectedSingles)
-                                }
-                            }
-                        }
-                    } else {
-                        Timber.e("TB Screening chunk HTTP error: $statusCode")
-                        SyncDailyStore.response("TB_SCREENING", diagnosticSentIds, statusCode, null)
-                        lastError = "HTTP $statusCode"
-                        failCount += rejectTbChunk(chunk, queue, rejectedSingles)
-                    }
-                } catch (e: CancellationException) {
-                    // A cancelled chain is not a server rejection: let WorkManager stop the run.
-                    throw e
-                } catch (e: IOException) {
-                    // Hub unreachable: stop this run and let the push worker retry with backoff.
-                    Timber.e("TB Screening push stopped by network error: $e")
-                    SyncDailyStore.record("TB_SCREENING", diagnosticSentIds, "PUSH", "FAILURE", "NETWORK_${e.javaClass.simpleName}")
-                    networkFailed = true
-                    break
-                } catch (e: Exception) {
-                    Timber.e(e, "TB Screening chunk push failed: ${chunk.size} records")
-                    SyncDailyStore.record("TB_SCREENING", diagnosticSentIds, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
-                    lastError = e.message ?: e.javaClass.simpleName
-                    failCount += rejectTbChunk(chunk, queue, rejectedSingles)
-                }
-            }
-
-            recordTbRejections(SyncRetryStore.ENTITY_TB_SCREENING, rejectedSingles, successCount > 0, lastError) { it.id.toLong() }
-            Timber.d("TB Screening push complete: $successCount succeeded, $failCount failed out of ${tbsnList.size}")
-            logSyncModule("TB_SCREENING", "PUSH", syncPushOutcome(tbsnList.size, minOf(successCount, acknowledgedCount)),
-                "pending" to tbsnList.size, "sent" to sentCount,
-                "acknowledgedBatchItems" to acknowledgedCount, "locallyMarkedSynced" to successCount,
-                "remaining" to tbsnList.size - successCount)
-            // Worker succeeds — failed records stay UNSYNCED for next cycle
-            return@withContext if (networkFailed) PUSH_NETWORK_ERROR else 1
+                    TbChunkRequest(sentRecords, request)
+                },
+                send = { tmcNetworkApiService.saveTBScreeningData(it) },
+                markSynced = { updateSyncStatusScreening(it) },
+                // Screening recorded no extra response for a rejected or expired-login reply,
+                // and counted a run as having accepted records by the rows it marked SYNCED.
+                recordRejectedReply = false,
+                acceptedByMarkedRows = true,
+            )
         }
     }
 
@@ -323,40 +237,40 @@ class TbPushRepo @Inject constructor(
                     }
                     diagnosticSentIds.addAll(prepared.map { it.first.id })
                     sentCount += prepared.size
-                    val response = tmcNetworkApiService.saveGeneralOpdData(
-                        prepared.map { it.second }
+                    val sentIds = prepared.map { it.first.id }
+                    var responseString: String? = null
+                    val result = amritApiCaller.call(
+                        request = { tmcNetworkApiService.saveGeneralOpdData(prepared.map { it.second }) },
+                        readBody = { response -> readTbPushBody("GENERAL_OPD", sentIds, response).also { responseString = it } },
+                        refreshOnHttp401 = false,
+                        retryAfterRefresh = false,
                     )
-                    val statusCode = response.code()
-                    if (statusCode == 200) {
-                        val responseString = SyncDailyStore.observedBody("GENERAL_OPD", prepared.map { it.first.id }, response)
-                        if (responseString != null) {
-                            val jsonObj = JSONObject(responseString)
-                            when (val responseStatusCode = jsonObj.getInt("statusCode")) {
-                                200 -> {
-                                    acknowledgedCount += prepared.size
-                                    markedSyncedCount += markSyncedAfterAck { updateSyncStatusGeneralOpd(prepared) }
-                                    successCount += prepared.size
-                                }
-
-                                401, 5002 -> {
-                                    if (userRepo.refreshTokenTmc(user.userName, user.password)) {
-                                        Timber.d("Token refreshed, General OPD chunk will retry next cycle")
-                                    }
-                                    SyncDailyStore.response("GENERAL_OPD", prepared.map { it.first.id }, statusCode, responseString)
-                                    failCount += prepared.size
-                                }
-
-                                else -> {
-                                    Timber.e("General OPD chunk failed with statusCode: $responseStatusCode")
-                                    SyncDailyStore.response("GENERAL_OPD", prepared.map { it.first.id }, statusCode, responseString)
-                                    failCount += prepared.size
-                                }
-                            }
+                    when (val reply = tbChunkReply(result) { JSONObject(it).getInt("statusCode") }) {
+                        TbChunkReply.Accepted -> {
+                            acknowledgedCount += prepared.size
+                            markedSyncedCount += markSyncedAfterAck { updateSyncStatusGeneralOpd(prepared) }
+                            successCount += prepared.size
                         }
-                    } else {
-                        Timber.e("General OPD chunk HTTP error: $statusCode")
-                        SyncDailyStore.response("GENERAL_OPD", prepared.map { it.first.id }, statusCode, null)
-                        failCount += prepared.size
+
+                        is TbChunkReply.LoginExpired -> {
+                            if (reply.refreshed) Timber.d("Token refreshed, General OPD chunk will retry next cycle")
+                            SyncDailyStore.response("GENERAL_OPD", sentIds, 200, responseString)
+                            failCount += prepared.size
+                        }
+
+                        is TbChunkReply.StatusRejected -> {
+                            Timber.e("General OPD chunk failed with statusCode: ${reply.statusCode}")
+                            SyncDailyStore.response("GENERAL_OPD", sentIds, 200, responseString)
+                            failCount += prepared.size
+                        }
+
+                        is TbChunkReply.HttpRejected -> {
+                            Timber.e("General OPD chunk HTTP error: ${reply.httpCode}")
+                            SyncDailyStore.response("GENERAL_OPD", sentIds, reply.httpCode, null)
+                            failCount += prepared.size
+                        }
+
+                        TbChunkReply.NoBody -> Unit
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -395,31 +309,18 @@ class TbPushRepo @Inject constructor(
                 return@withContext 1
             }
 
-            val queue = tbUploadQueue(diagnosticsList, 20, SyncRetryStore.ENTITY_TB_DIAGNOSTICS) { it.id.toLong() }
-            val rejectedSingles = mutableListOf<TBDiagnosticsCache>()
-            var lastError = ""
-            var successCount = 0
-            var failCount = 0
-            var sentCount = 0
-            var acknowledgedCount = 0
-            var markedSyncedCount = 0
-            var networkFailed = false
-
-            while (queue.isNotEmpty()) {
-                val chunk = queue.removeFirst()
-                val diagnosticSentIds = mutableSetOf<Int>()
-                try {
+            pushTbChunks(
+                module = "TB_DIAGNOSTICS", logName = "TB Diagnostics", entity = SyncRetryStore.ENTITY_TB_DIAGNOSTICS,
+                records = diagnosticsList, chunkSize = 20, id = { it.id },
+                prepare = { chunk ->
                     // See the TB Suspected push below: only what is actually sent may be
                     // marked SYNCED. A row whose beneficiary has no server benRegId yet is
                     // dropped here, and updateSyncStatusDiagnostics would otherwise find it
                     // unchanged against its snapshot and flip it to SYNCED regardless.
-                    val excludedBenIds = mutableListOf<Long>()
                     val sentRecords = mutableListOf<TBDiagnosticsCache>()
-                    val sentIds = mutableSetOf<Int>()
                     val request = chunk.mapNotNull { diagnostics ->
                         val benRegId = benDao.getBen(diagnostics.benId)?.benRegId?.takeIf { it > 0L }
                         if (benRegId == null) {
-                            excludedBenIds += diagnostics.benId
                             null
                         } else {
                             sentRecords += diagnostics
@@ -428,82 +329,14 @@ class TbPushRepo @Inject constructor(
                                 benRegID = benRegId,
                                 providerServiceMapID = user.serviceMapId,
                                 createdBy = user.userName
-                            ).also { sentIds.add(diagnostics.id) }
+                            )
                         }
                     }
-                    if (request.isEmpty()) {
-                        failCount += chunk.size
-                        continue
-                    }
-                    diagnosticSentIds.addAll(sentRecords.map { it.id })
-                    sentCount += request.size
-                    val response = tmcNetworkApiService.saveTBDiagnosticsData(
-                        request
-                    )
-                    val statusCode = response.code()
-                    if (statusCode == 200) {
-                        val responseString = SyncDailyStore.observedBody("TB_DIAGNOSTICS", sentIds, response)
-                        if (responseString != null) {
-                            val jsonObj = JSONObject(responseString)
-                            when (val responseStatusCode = jsonObj.getInt("statusCode")) {
-                                200 -> {
-                                    if (excludedBenIds.isNotEmpty()) {
-                                        failCount += excludedBenIds.size
-                                        Timber.w("TB Diagnostics push: benIds=$excludedBenIds were NOT sent (no server benRegId yet) and stay UNSYNCED for the next cycle")
-                                    }
-                                    acknowledgedCount += sentRecords.size
-                                    markedSyncedCount += markSyncedAfterAck {
-                                        updateSyncStatusDiagnostics(sentRecords).also { syncRetryStore.clear(SyncRetryStore.ENTITY_TB_DIAGNOSTICS, sentRecords.map { it.id.toLong() }) }
-                                    }
-                                    successCount += sentRecords.size
-                                }
-
-                                401, 5002 -> {
-                                    if (userRepo.refreshTokenTmc(user.userName, user.password)) {
-                                        Timber.d("Token refreshed, TB Diagnostics chunk will retry next cycle")
-                                    }
-                                    SyncDailyStore.response("TB_DIAGNOSTICS", sentIds, statusCode, responseString)
-                                    failCount += chunk.size
-                                }
-
-                                else -> {
-                                    Timber.e("TB Diagnostics chunk failed with statusCode: $responseStatusCode")
-                                    SyncDailyStore.response("TB_DIAGNOSTICS", sentIds, statusCode, responseString)
-                                    lastError = "statusCode=$responseStatusCode"
-                                    failCount += rejectTbChunk(chunk, queue, rejectedSingles)
-                                }
-                            }
-                        }
-                    } else {
-                        Timber.e("TB Diagnostics chunk HTTP error: $statusCode")
-                        SyncDailyStore.response("TB_DIAGNOSTICS", sentIds, statusCode, null)
-                        lastError = "HTTP $statusCode"
-                        failCount += rejectTbChunk(chunk, queue, rejectedSingles)
-                    }
-                } catch (e: CancellationException) {
-                    // A cancelled chain is not a server rejection: let WorkManager stop the run.
-                    throw e
-                } catch (e: IOException) {
-                    // Hub unreachable: stop this run and let the push worker retry with backoff.
-                    Timber.e("TB Diagnostics push stopped by network error: $e")
-                    SyncDailyStore.record("TB_DIAGNOSTICS", diagnosticSentIds, "PUSH", "FAILURE", "NETWORK_${e.javaClass.simpleName}")
-                    networkFailed = true
-                    break
-                } catch (e: Exception) {
-                    Timber.e(e, "TB Diagnostics chunk push failed: ${chunk.size} records")
-                    SyncDailyStore.record("TB_DIAGNOSTICS", diagnosticSentIds, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
-                    lastError = e.message ?: e.javaClass.simpleName
-                    failCount += rejectTbChunk(chunk, queue, rejectedSingles)
-                }
-            }
-
-            recordTbRejections(SyncRetryStore.ENTITY_TB_DIAGNOSTICS, rejectedSingles, successCount > 0, lastError) { it.id.toLong() }
-            Timber.d("TB Diagnostics push complete: $successCount succeeded, $failCount failed out of ${diagnosticsList.size}")
-            logSyncModule("TB_DIAGNOSTICS", "PUSH", syncPushOutcome(diagnosticsList.size, minOf(markedSyncedCount, acknowledgedCount)),
-                "pending" to diagnosticsList.size, "sent" to sentCount,
-                "acknowledgedBatchItems" to acknowledgedCount, "locallyMarkedSynced" to markedSyncedCount,
-                "remaining" to diagnosticsList.size - markedSyncedCount)
-            return@withContext if (networkFailed) PUSH_NETWORK_ERROR else 1
+                    TbChunkRequest(sentRecords, request)
+                },
+                send = { tmcNetworkApiService.saveTBDiagnosticsData(it) },
+                markSynced = { updateSyncStatusDiagnostics(it) },
+            )
         }
     }
 
@@ -525,22 +358,10 @@ class TbPushRepo @Inject constructor(
             val callTag = java.util.UUID.randomUUID().toString().take(6)
             Timber.d("SYNC_DIAG[$callTag] TB Suspected push: ${tbspList.size} unsynced records, benIds=${tbspList.map { it.benId }}")
 
-            val CHUNK_SIZE = 20
-            val queue = tbUploadQueue(tbspList, CHUNK_SIZE, SyncRetryStore.ENTITY_TB_SUSPECTED) { it.id.toLong() }
-            val rejectedSingles = mutableListOf<TBSuspectedCache>()
-            var lastError = ""
-            var successCount = 0
-            var failCount = 0
-            var sentCount = 0
-            var acknowledgedCount = 0
-            var markedSyncedCount = 0
-            var networkFailed = false
-
-            while (queue.isNotEmpty()) {
-                val chunk = queue.removeFirst()
-                val diagnosticSentIds = mutableSetOf<Int>()
-                try {
-                    val excludedBenIds = mutableListOf<Long>()
+            pushTbChunks(
+                module = "TB_SUSPECTED", logName = "SYNC_DIAG[$callTag] TB Suspected", entity = SyncRetryStore.ENTITY_TB_SUSPECTED,
+                records = tbspList, chunkSize = 20, id = { it.id },
+                prepare = { chunk ->
                     // Only the records that actually make it into the payload may be marked
                     // SYNCED afterwards. Passing the whole `chunk` to updateSyncStatusSuspected
                     // marked the excluded ones SYNCED too, so a TB Suspected row whose
@@ -550,7 +371,6 @@ class TbPushRepo @Inject constructor(
                     val chunkDtos = chunk.mapNotNull { suspected ->
                         val ben = benDao.getBen(suspected.benId)
                         if (ben == null) {
-                            excludedBenIds += suspected.benId
                             Timber.w("SYNC_DIAG[$callTag] TB Suspected push: benId=${suspected.benId} (local id=${suspected.id}, visitDate=${suspected.visitDate}) has NO matching BENEFICIARY row locally — excluded from push payload, left UNSYNCED to retry")
                             null
                         } else {
@@ -560,87 +380,15 @@ class TbPushRepo @Inject constructor(
                     }
                     Timber.d("SYNC_DIAG[$callTag] TB Suspected push: chunk benIds=${chunk.map { it.benId }} -> ${chunkDtos.size}/${chunk.size} resolved for sending")
                     if (chunkDtos.isEmpty()) {
-                        failCount += chunk.size
                         Timber.w("SYNC_DIAG[$callTag] TB Suspected push: entire chunk skipped (no resolvable records), benIds=${chunk.map { it.benId }}")
-                        continue
                     }
-
-                    diagnosticSentIds.addAll(sentRecords.map { it.id })
-                    sentCount += chunkDtos.size
-                    val response = tmcNetworkApiService.saveTBSuspectedData(
-                        TBSuspectedRequestDTO(
-                            userId = user.userId,
-                            tbSuspectedList = chunkDtos
-                        )
-                    )
-                    val statusCode = response.code()
-                    if (statusCode == 200) {
-                        val responseString = SyncDailyStore.observedBody("TB_SUSPECTED", chunk.filter { it.benId !in excludedBenIds }.map { it.id }, response)
-                        if (responseString != null) {
-                            val jsonObj = JSONObject(responseString)
-                            val responseStatusCode = jsonObj.getInt("statusCode")
-                            Timber.d("Push to Amrit TB Suspected chunk: $responseStatusCode, callTag=$callTag, benIds=${chunk.map { it.benId }}")
-                            when (responseStatusCode) {
-                                200 -> {
-                                    if (excludedBenIds.isNotEmpty()) {
-                                        failCount += excludedBenIds.size
-                                        Timber.w("SYNC_DIAG[$callTag] TB Suspected push: benIds=$excludedBenIds were NOT sent (benId resolution failed above) and stay UNSYNCED for the next cycle")
-                                    }
-                                    acknowledgedCount += sentRecords.size
-                                    markedSyncedCount += markSyncedAfterAck {
-                                        updateSyncStatusSuspected(sentRecords).also { syncRetryStore.clear(SyncRetryStore.ENTITY_TB_SUSPECTED, sentRecords.map { it.id.toLong() }) }
-                                    }
-                                    successCount += sentRecords.size
-                                    Timber.d("SYNC_DIAG[$callTag] TB Suspected push: chunk marked SYNCED, benIds=${sentRecords.map { it.benId }}")
-                                }
-
-                                401, 5002 -> {
-                                    if (userRepo.refreshTokenTmc(user.userName, user.password)) {
-                                        Timber.d("Token refreshed, TB Suspected chunk will retry next cycle")
-                                    }
-                                    failCount += chunk.size
-                                    Timber.w("SYNC_DIAG[$callTag] TB Suspected push: token issue, benIds=${chunk.map { it.benId }}")
-                                    SyncDailyStore.response("TB_SUSPECTED", chunk.filter { it.benId !in excludedBenIds }.map { it.id }, statusCode, responseString)
-                                }
-
-                                else -> {
-                                    Timber.e("SYNC_DIAG[$callTag] TB Suspected chunk failed with statusCode: $responseStatusCode, benIds=${chunk.map { it.benId }}, body=$responseString")
-                                    SyncDailyStore.response("TB_SUSPECTED", chunk.filter { it.benId !in excludedBenIds }.map { it.id }, statusCode, responseString)
-                                    lastError = "statusCode=$responseStatusCode"
-                                    failCount += rejectTbChunk(chunk, queue, rejectedSingles)
-                                }
-                            }
-                        }
-                    } else {
-                        Timber.e("SYNC_DIAG[$callTag] TB Suspected chunk HTTP error: $statusCode, benIds=${chunk.map { it.benId }}")
-                        SyncDailyStore.response("TB_SUSPECTED", chunk.filter { it.benId !in excludedBenIds }.map { it.id }, statusCode, null)
-                        lastError = "HTTP $statusCode"
-                        failCount += rejectTbChunk(chunk, queue, rejectedSingles)
-                    }
-                } catch (e: CancellationException) {
-                    // A cancelled chain is not a server rejection: let WorkManager stop the run.
-                    throw e
-                } catch (e: IOException) {
-                    // Hub unreachable: stop this run and let the push worker retry with backoff.
-                    Timber.e("TB Suspected push stopped by network error: $e")
-                    SyncDailyStore.record("TB_SUSPECTED", diagnosticSentIds, "PUSH", "FAILURE", "NETWORK_${e.javaClass.simpleName}")
-                    networkFailed = true
-                    break
-                } catch (e: Exception) {
-                    Timber.e(e, "SYNC_DIAG[$callTag] TB Suspected chunk push failed: ${chunk.size} records, benIds=${chunk.map { it.benId }}")
-                    SyncDailyStore.record("TB_SUSPECTED", diagnosticSentIds, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
-                    lastError = e.message ?: e.javaClass.simpleName
-                    failCount += rejectTbChunk(chunk, queue, rejectedSingles)
-                }
-            }
-
-            recordTbRejections(SyncRetryStore.ENTITY_TB_SUSPECTED, rejectedSingles, successCount > 0, lastError) { it.id.toLong() }
-            Timber.d("SYNC_DIAG[$callTag] TB Suspected push complete: $successCount succeeded, $failCount failed out of ${tbspList.size}")
-            logSyncModule("TB_SUSPECTED", "PUSH", syncPushOutcome(tbspList.size, minOf(markedSyncedCount, acknowledgedCount)),
-                "pending" to tbspList.size, "sent" to sentCount,
-                "acknowledgedBatchItems" to acknowledgedCount, "locallyMarkedSynced" to markedSyncedCount,
-                "remaining" to tbspList.size - markedSyncedCount)
-            return@withContext if (networkFailed) PUSH_NETWORK_ERROR else 1
+                    TbChunkRequest(sentRecords, TBSuspectedRequestDTO(userId = user.userId, tbSuspectedList = chunkDtos))
+                },
+                send = { tmcNetworkApiService.saveTBSuspectedData(it) },
+                markSynced = { updateSyncStatusSuspected(it) },
+                // Logs only: as before, Suspected failure logs name the chunk's beneficiaries.
+                describeChunk = { chunk -> ", benIds=${chunk.map { it.benId }}" },
+            )
         }
     }
 
@@ -659,115 +407,28 @@ class TbPushRepo @Inject constructor(
                 return@withContext 1
             }
 
-            val CHUNK_SIZE = 20
-            val queue = tbUploadQueue(tbspList, CHUNK_SIZE, SyncRetryStore.ENTITY_TB_CONFIRMED) { it.id.toLong() }
-            val rejectedSingles = mutableListOf<TBConfirmedTreatmentCache>()
-            var lastError = ""
-            var successCount = 0
-            var markedSyncedCount = 0
-            var failCount = 0
-            var sentCount = 0
-            var acknowledgedCount = 0
-            var networkFailed = false
-
-            while (queue.isNotEmpty()) {
-                val chunk = queue.removeFirst()
-                val diagnosticSentIds = mutableSetOf<Int>()
-                try {
+            pushTbChunks(
+                module = "TB_CONFIRMED", logName = "TB Confirmed", entity = SyncRetryStore.ENTITY_TB_CONFIRMED,
+                records = tbspList, chunkSize = 20, id = { it.id },
+                prepare = { chunk ->
                     // See the TB Suspected push above: only what is actually sent may be
                     // marked SYNCED, or a record whose BENEFICIARY has not been pulled yet is
                     // dropped from the payload and then never retried.
-                    val excludedBenIds = mutableListOf<Long>()
                     val sentRecords = mutableListOf<TBConfirmedTreatmentCache>()
                     val chunkDtos = chunk.mapNotNull { confirmed ->
                         val ben = benDao.getBen(confirmed.benId)
                         if (ben == null) {
-                            excludedBenIds += confirmed.benId
                             null
                         } else {
                             sentRecords += confirmed
                             confirmed.toDTO()
                         }
                     }
-                    if (chunkDtos.isEmpty()) {
-                        failCount += chunk.size
-                        continue
-                    }
-
-                    diagnosticSentIds.addAll(sentRecords.map { it.id })
-                    sentCount += chunkDtos.size
-                    val response = tmcNetworkApiService.saveTBConfirmedData(
-                        TBConfirmedRequestDTO(
-                            userId = user.userId,
-                            tbConfirmedList = chunkDtos
-                        )
-                    )
-                    val statusCode = response.code()
-                    if (statusCode == 200) {
-                        val responseString = SyncDailyStore.observedBody("TB_CONFIRMED", chunk.filter { item -> chunkDtos.any { it.benId == item.benId } }.map { it.id }, response)
-                        if (responseString != null) {
-                            val jsonObj = JSONObject(responseString)
-                            val responseStatusCode = jsonObj.getInt("statusCode")
-                            Timber.d("Push to Amrit TB Confirmed chunk: $responseStatusCode")
-                            when (responseStatusCode) {
-                                200 -> {
-                                    if (excludedBenIds.isNotEmpty()) {
-                                        failCount += excludedBenIds.size
-                                        Timber.w("TB Confirmed push: benIds=$excludedBenIds were NOT sent (no local BENEFICIARY row) and stay UNSYNCED for the next cycle")
-                                    }
-                                    acknowledgedCount += sentRecords.size
-                                    markedSyncedCount += markSyncedAfterAck {
-                                        updateSyncStatusConfirmed(sentRecords).also { syncRetryStore.clear(SyncRetryStore.ENTITY_TB_CONFIRMED, sentRecords.map { it.id.toLong() }) }
-                                    }
-                                    successCount += sentRecords.size
-                                }
-
-                                401, 5002 -> {
-                                    if (userRepo.refreshTokenTmc(user.userName, user.password)) {
-                                        Timber.d("Token refreshed, TB Confirmed chunk will retry next cycle")
-                                    }
-                                    SyncDailyStore.response("TB_CONFIRMED", diagnosticSentIds, statusCode, responseString)
-                                    failCount += chunk.size
-                                }
-
-                                else -> {
-                                    Timber.e("TB Confirmed chunk failed with statusCode: $responseStatusCode")
-                                    SyncDailyStore.response("TB_CONFIRMED", diagnosticSentIds, statusCode, responseString)
-                                    lastError = "statusCode=$responseStatusCode"
-                                    failCount += rejectTbChunk(chunk, queue, rejectedSingles)
-                                }
-                            }
-                        }
-                    } else {
-                        Timber.e("TB Confirmed chunk HTTP error: $statusCode")
-                        SyncDailyStore.response("TB_CONFIRMED", diagnosticSentIds, statusCode, null)
-                        lastError = "HTTP $statusCode"
-                        failCount += rejectTbChunk(chunk, queue, rejectedSingles)
-                    }
-                } catch (e: CancellationException) {
-                    // A cancelled chain is not a server rejection: let WorkManager stop the run.
-                    throw e
-                } catch (e: IOException) {
-                    // Hub unreachable: stop this run and let the push worker retry with backoff.
-                    Timber.e("TB Confirmed push stopped by network error: $e")
-                    SyncDailyStore.record("TB_CONFIRMED", diagnosticSentIds, "PUSH", "FAILURE", "NETWORK_${e.javaClass.simpleName}")
-                    networkFailed = true
-                    break
-                } catch (e: Exception) {
-                    Timber.e(e, "TB Confirmed chunk push failed: ${chunk.size} records")
-                    SyncDailyStore.record("TB_CONFIRMED", diagnosticSentIds, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
-                    lastError = e.message ?: e.javaClass.simpleName
-                    failCount += rejectTbChunk(chunk, queue, rejectedSingles)
-                }
-            }
-
-            recordTbRejections(SyncRetryStore.ENTITY_TB_CONFIRMED, rejectedSingles, successCount > 0, lastError) { it.id.toLong() }
-            Timber.d("TB Confirmed push complete: $successCount succeeded, $failCount failed out of ${tbspList.size}")
-            logSyncModule("TB_CONFIRMED", "PUSH", syncPushOutcome(tbspList.size, minOf(markedSyncedCount, acknowledgedCount)),
-                "pending" to tbspList.size, "sent" to sentCount,
-                "acknowledgedBatchItems" to acknowledgedCount, "locallyMarkedSynced" to markedSyncedCount,
-                "remaining" to tbspList.size - markedSyncedCount)
-            return@withContext if (networkFailed) PUSH_NETWORK_ERROR else 1
+                    TbChunkRequest(sentRecords, TBConfirmedRequestDTO(userId = user.userId, tbConfirmedList = chunkDtos))
+                },
+                send = { tmcNetworkApiService.saveTBConfirmedData(it) },
+                markSynced = { updateSyncStatusConfirmed(it) },
+            )
         }
     }
 
@@ -892,6 +553,140 @@ class TbPushRepo @Inject constructor(
         SyncDailyStore.record("TB_CONFIRMED", markedIds, "PUSH", "SUCCESS")
         return markedIds.size
     }
+
+    /** One chunk ready to send: the records in the request ([sent]) and the request. */
+    private class TbChunkRequest<T, P>(val sent: List<T>, val payload: P)
+
+    /**
+     * The chunked push shared by TB screening, diagnostics, suspected and confirmed. Records go
+     * in chunks of [chunkSize] (see [tbUploadQueue]); [prepare] builds a chunk's request from the
+     * records that can be sent (a record without a server beneficiary stays UNSYNCED). Per chunk:
+     *  - body statusCode 200: the sent records are marked SYNCED ([markSynced]);
+     *  - expired login (body statusCode 401/5002): the token is refreshed and the chunk goes
+     *    next cycle, not retried now and not counted as rejected;
+     *  - any other statusCode, an HTTP error or a local error: the chunk is rejected
+     *    ([rejectTbChunk]);
+     *  - a network error stops the run, and [PUSH_NETWORK_ERROR] is returned.
+     * [recordRejectedReply] records the body of a rejected or expired-login reply in the sync
+     * diagnostics. [acceptedByMarkedRows] counts the run as having accepted records by the rows
+     * marked SYNCED rather than the rows the server acknowledged (for the retry backoff).
+     * [describeChunk] adds chunk details (e.g. beneficiary IDs) to the failure logs only.
+     */
+    private suspend fun <T, P> pushTbChunks(
+        module: String,
+        logName: String,
+        entity: String,
+        records: List<T>,
+        chunkSize: Int,
+        id: (T) -> Int,
+        prepare: suspend (chunk: List<T>) -> TbChunkRequest<T, P>,
+        send: suspend (P) -> Response<ResponseBody>,
+        markSynced: suspend (List<T>) -> Int,
+        recordRejectedReply: Boolean = true,
+        acceptedByMarkedRows: Boolean = false,
+        describeChunk: (List<T>) -> String = { "" },
+    ): Int {
+        val queue = tbUploadQueue(records, chunkSize, entity) { id(it).toLong() }
+        val rejectedSingles = mutableListOf<T>()
+        var lastError = ""
+        var failCount = 0
+        var sentCount = 0
+        var acknowledgedCount = 0
+        var markedSyncedCount = 0
+        var networkFailed = false
+
+        while (queue.isNotEmpty()) {
+            val chunk = queue.removeFirst()
+            val diagnosticSentIds = mutableSetOf<Int>()
+            try {
+                val prepared = prepare(chunk)
+                if (prepared.sent.isEmpty()) {
+                    failCount += chunk.size
+                    continue
+                }
+                val sentIds = prepared.sent.map(id)
+                diagnosticSentIds.addAll(sentIds)
+                sentCount += prepared.sent.size
+                var responseString: String? = null
+                val result = amritApiCaller.call(
+                    request = { send(prepared.payload) },
+                    readBody = { response -> readTbPushBody(module, sentIds, response).also { responseString = it } },
+                    refreshOnHttp401 = false,
+                    retryAfterRefresh = false,
+                )
+                when (val reply = tbChunkReply(result) { JSONObject(it).getInt("statusCode") }) {
+                    TbChunkReply.Accepted -> {
+                        val notSent = chunk.size - prepared.sent.size
+                        if (notSent > 0) {
+                            failCount += notSent
+                            Timber.w("$logName push: $notSent record(s) not sent (no server beneficiary yet), stay UNSYNCED")
+                        }
+                        acknowledgedCount += prepared.sent.size
+                        markedSyncedCount += markSyncedAfterAck {
+                            markSynced(prepared.sent).also { syncRetryStore.clear(entity, prepared.sent.map { id(it).toLong() }) }
+                        }
+                    }
+
+                    is TbChunkReply.LoginExpired -> {
+                        if (reply.refreshed) Timber.d("Token refreshed, $logName chunk will retry next cycle${describeChunk(chunk)}")
+                        if (recordRejectedReply) SyncDailyStore.response(module, sentIds, 200, responseString)
+                        failCount += chunk.size
+                    }
+
+                    is TbChunkReply.StatusRejected -> {
+                        Timber.e("$logName chunk failed with statusCode: ${reply.statusCode}${describeChunk(chunk)}")
+                        if (recordRejectedReply) SyncDailyStore.response(module, sentIds, 200, responseString)
+                        lastError = "statusCode=${reply.statusCode}"
+                        failCount += rejectTbChunk(chunk, queue, rejectedSingles)
+                    }
+
+                    is TbChunkReply.HttpRejected -> {
+                        Timber.e("$logName chunk HTTP error: ${reply.httpCode}${describeChunk(chunk)}")
+                        SyncDailyStore.response(module, sentIds, reply.httpCode, null)
+                        lastError = "HTTP ${reply.httpCode}"
+                        failCount += rejectTbChunk(chunk, queue, rejectedSingles)
+                    }
+
+                    TbChunkReply.NoBody -> Unit
+                }
+            } catch (e: CancellationException) {
+                // A cancelled chain is not a server rejection: let WorkManager stop the run.
+                throw e
+            } catch (e: IOException) {
+                // Hub unreachable: stop this run and let the push worker retry with backoff.
+                Timber.e("$logName push stopped by network error: $e")
+                SyncDailyStore.record(module, diagnosticSentIds, "PUSH", "FAILURE", "NETWORK_${e.javaClass.simpleName}")
+                networkFailed = true
+                break
+            } catch (e: Exception) {
+                Timber.e(e, "$logName chunk push failed: ${chunk.size} records${describeChunk(chunk)}")
+                SyncDailyStore.record(module, diagnosticSentIds, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
+                lastError = e.message ?: e.javaClass.simpleName
+                failCount += rejectTbChunk(chunk, queue, rejectedSingles)
+            }
+        }
+
+        val anyAccepted = if (acceptedByMarkedRows) markedSyncedCount > 0 else acknowledgedCount > 0
+        recordTbRejections(entity, rejectedSingles, anyAccepted, lastError) { id(it).toLong() }
+        Timber.d("$logName push complete: $acknowledgedCount acknowledged, $markedSyncedCount locally synced, $failCount failed out of ${records.size}")
+        logSyncModule(module, "PUSH", syncPushOutcome(records.size, minOf(markedSyncedCount, acknowledgedCount)),
+            "pending" to records.size, "sent" to sentCount,
+            "acknowledgedBatchItems" to acknowledgedCount, "locallyMarkedSynced" to markedSyncedCount,
+            "remaining" to records.size - markedSyncedCount)
+        return if (networkFailed) PUSH_NETWORK_ERROR else 1
+    }
+
+    /**
+     * Reads and records only an HTTP 200 body, as the TB pushes did. Any other code is left
+     * unread, so the push treats it as an HTTP error.
+     */
+    private suspend fun readTbPushBody(module: String, ids: Iterable<Any>, response: Response<ResponseBody>): String? =
+        if (response.code() != 200) {
+            response.body()?.close()
+            null
+        } else {
+            SyncDailyStore.observedBody(module, ids, response)
+        }
 
     // Upload order for a chunked TB push: records the server rejected before are
     // sent alone once their retry delay has passed (records still waiting sit
