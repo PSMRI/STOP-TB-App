@@ -211,6 +211,15 @@ class UserRepo @Inject constructor(
             refreshTokenTmcUnlocked(userName, password)
         }
 
+    /**
+     * Same, for a request rejected as expired that was sent with [sentJwt]: if the token has
+     * changed since then, it was already refreshed and is reused without calling the server.
+     */
+    suspend fun refreshTokenTmc(userName: String, password: String, sentJwt: String?): Boolean =
+        TokenRefreshGate.refreshOnce(sentJwt = sentJwt, currentJwt = { preferenceDao.getJWTAmritToken() }) {
+            refreshTokenTmcUnlocked(userName, password)
+        }
+
     private suspend fun refreshTokenTmcUnlocked(userName: String, password: String): Boolean {
         return withContext(Dispatchers.IO) {
             if (tokenExpiryManager.loginRequired.value) return@withContext false
