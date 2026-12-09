@@ -528,6 +528,7 @@
         <item>OPD</item>
         <item>Diagnosis</item>
         <item>Counselling</item>
+        <item>TB Confirmed</item>
     </string-array>
 
     <string-array name="place_array">
@@ -1137,10 +1138,7 @@
     <string name="order_status_fetching_from_device">Fetching result from device…</string>
     <string name="order_status_order_not_created">Referral order not created — tap Retry Referral</string>
     <string name="order_status_manual_action_required">Manual Action Required</string>
-    <string name="order_status_polling_stopped">Device polling has stopped — results won\'t be fetched automatically.</string>
     <string name="order_status_manual_unavailable">Automatic device result is unavailable. Please record the test result manually.</string>
-    <string name="order_status_polling_stopped_title">Device polling has stopped.</string>
-    <string name="order_status_polling_stopped_desc">Results won\'t be fetched automatically.</string>
     <string name="order_status_manual_unavailable_title">Automatic device result is unavailable.</string>
     <string name="order_status_manual_unavailable_desc">Please record the test result manually.</string>
     <string name="order_status_hub_disconnected">Hub Disconnected</string>
@@ -1207,8 +1205,6 @@
     <string name="error_form_changed_resubmit">The form changed after you confirmed. Check the values and submit again.</string>
     <string name="error_http_code">HTTP Error %1$d</string>
     <string name="error_no_location_record_found">No location record found</string>
-    <string name="error_camp_mode_disabled">Camp Mode is disabled</string>
-    <string name="error_camp_hub_disconnected">Camp Hub is disconnected</string>
     <string name="error_manual_result_rejected">Manual result submission was rejected</string>
     <string name="error_push_order_failed">Failed to push order</string>
     <string name="error_xray_not_for_pregnant">Chest X-ray is not ordered for pregnant women</string>
@@ -1234,6 +1230,12 @@
 
     <!-- Diagnostics form — referral + denial / not-conducted strings -->
     <string name="tb_referred_for_digital_chest_xray">Referred for Digital Chest X-Ray?</string>
+    <string name="tb_order_waiting_result">Waiting for Result</string>
+    <string name="tb_order_not_created">Order not created yet</string>
+    <string name="tb_order_invalid_retesting">Invalid run – retesting</string>
+    <string name="tb_order_failed_retry">Order failed – retry from card</string>
+    <string name="tb_order_not_conducted">Not conducted – %1$s</string>
+    <string name="tb_order_closed">Test closed</string>
     <string name="tb_reason_for_denial_chest_xray">Reason for Denial of Digital Chest X-Ray</string>
     <string name="tb_reason_for_denial_chest_xray_other">Specify other reason for denial (X-Ray)</string>
     <string name="tb_reason_not_conducted_xray">Reason Digital Chest X-Ray not conducted</string>
@@ -1394,6 +1396,9 @@
     <string name="sync_tb_screening">TB Screening</string>
     <string name="sync_tb_confirmed">TB Confirmed</string>
     <string name="sync_counselling">Counselling</string>
+    <string name="sync_header_synced">Synced</string>
+    <string name="sync_header_unsynced">Un-Synced</string>
+    <string name="sync_header_syncing">Syncing</string>
 
 
 
@@ -1460,5 +1465,6 @@
     <string name="sync_summary_all">All</string>
     <string name="sync_summary_empty">No structured sync reports yet. Run sync, then refresh this summary.</string>
     <string name="link_hh_hof_min_age">Head of Family must be at least 15 years old. Link to an existing household instead.</string>
+    <string name="order_screening_not_uploaded">Screening not uploaded yet. The camp hub creates the order after the screening is uploaded.</string>
 </resources>
 

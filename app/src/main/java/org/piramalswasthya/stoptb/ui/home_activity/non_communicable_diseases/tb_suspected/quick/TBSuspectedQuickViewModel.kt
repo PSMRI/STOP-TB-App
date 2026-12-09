@@ -10,7 +10,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -31,7 +30,6 @@ import org.piramalswasthya.stoptb.model.VitalCache
 import org.piramalswasthya.stoptb.repositories.BenRepo
 import org.piramalswasthya.stoptb.repositories.TBRepo.Companion.PENDING_SYNC
 import org.piramalswasthya.stoptb.repositories.VitalRepo
-import org.piramalswasthya.stoptb.repositories.tb.DeviceIntegrationRepo
 import org.piramalswasthya.stoptb.repositories.tb.DiagnosticOrderRepo
 import org.piramalswasthya.stoptb.repositories.tb.ManualResultRepo
 import org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo
@@ -48,7 +46,6 @@ class TBSuspectedQuickViewModel @Inject constructor(
     private val tbLocalRepo: TbLocalRepo,
     private val diagnosticOrderRepo: DiagnosticOrderRepo,
     private val manualResultRepo: ManualResultRepo,
-    private val deviceIntegrationRepo: DeviceIntegrationRepo,
     private val benRepo: BenRepo,
     private val vitalRepo: VitalRepo
 ) : ViewModel() {
@@ -383,9 +380,6 @@ class TBSuspectedQuickViewModel @Inject constructor(
                     fun planned(orderType: String, isResult: Boolean) =
                         plan.firstOrNull { it.orderType == orderType && (it.wireResult != null) == isResult }
 
-                    val isXrayDevIntegrated = deviceIntegrationRepo.isXrayIntegrated()
-                    val isTruenatDevIntegrated = deviceIntegrationRepo.isTruenatIntegrated()
-
                     var apiSuccess = true
                     var apiError: String? = null
                     // Which order the rejection was about, so the conflict check asks the
@@ -396,9 +390,6 @@ class TBSuspectedQuickViewModel @Inject constructor(
                     // still saved and this save still succeeds, but the user should be told it's
                     // pending sync rather than confirmed.
                     var anyPendingManualResultSync = false
-                    // Deferred — enqueued only after the final save below, so the worker's own
-                    // status write can't be clobbered by this save's stale snapshot.
-                    val ordersToPushAfterSave = mutableListOf<String>()
 
                     if (referralType == 6) {
                         // Chest X-Ray order lifecycle redesign — 3 mutually exclusive cases,
@@ -461,15 +452,6 @@ class TBSuspectedQuickViewModel @Inject constructor(
                                     if (res.data == PENDING_SYNC) anyPendingManualResultSync = true
                                     // Status and result are the server's answer, already in Room
                                     // (ManualResultRepo.submitManualResult); taken over below.
-
-                                    // Only once the backend has accepted it: an entry that is merely
-                                    // stored locally may still be refused, and the orders it raises are
-                                    // not undone when it is. The replay sweep cascades on acceptance.
-                                    if (res.data != PENDING_SYNC) {
-                                        ordersToPushAfterSave += manualResultRepo.cascadeOrdersForConfirmedResult(
-                                            benId, "XRAY_CHEST", enteredXrayResult.displayValue
-                                        )
-                                    }
                                 } else {
                                     apiSuccess = false
                                     apiError = (res as? NetworkResponse.Error)?.message ?: "Submit Manual Result Failed"
@@ -567,15 +549,6 @@ class TBSuspectedQuickViewModel @Inject constructor(
                                     if (res.data == PENDING_SYNC) anyPendingManualResultSync = true
                                     // The server decides the status (MTB Detected keeps the order open for RIF); it is
                                     // already in Room and taken over below.
-
-                                    // Only once the backend has accepted it: an entry that is merely
-                                    // stored locally may still be refused, and the orders it raises are
-                                    // not undone when it is. The replay sweep cascades on acceptance.
-                                    if (res.data != PENDING_SYNC) {
-                                        ordersToPushAfterSave += manualResultRepo.cascadeOrdersForConfirmedResult(
-                                            benId, "SPUTUM_TRUENAT", enteredMtbResult.displayValue
-                                        )
-                                    }
                                 } else {
                                     apiSuccess = false
                                     apiError = (res as? NetworkResponse.Error)?.message ?: "Submit Manual Result Failed"
@@ -621,22 +594,14 @@ class TBSuspectedQuickViewModel @Inject constructor(
                         }
                         diagnosticOrderRepo.syncTBSuspectedFromDiagnostics(benId, tbDiagnostics)
 
-                        // Enqueued only now that the save has landed — see ordersToPushAfterSave above.
-                        if (ordersToPushAfterSave.isNotEmpty()) {
-                            delay(300L)
-                            WorkerUtils.triggerDiagnosticOrderPushWorkers(context, benId, ordersToPushAfterSave)
-                        }
-
                         val updatedDiag = tbLocalRepo.getTBDiagnosticsById(benId)
-                        // Real order/result contract: all three order types represent "awaiting
-                        // automated result" as PENDING (AWAITING_PROVIDER_RESULT is never
-                        // actually stored — see OrderResultMerger.reducedOrderStatus).
+                        // PENDING means a device result is coming; manual orders are MANUAL_ENTRY.
                         val xrayAwaiting = updatedDiag?.xrayOrderStatus.equals("PENDING", ignoreCase = true)
                         val truenatAwaiting = updatedDiag?.trueNatOrderStatus.equals("PENDING", ignoreCase = true)
                         val rifAwaiting = updatedDiag?.rifOrderStatus.equals("PENDING", ignoreCase = true)
-                        
-                        if ((xrayAwaiting && isXrayDevIntegrated) || 
-                            ((truenatAwaiting || rifAwaiting) && isTruenatDevIntegrated)) {
+
+                        // The poll worker also replays manual results queued for later.
+                        if (xrayAwaiting || truenatAwaiting || rifAwaiting || anyPendingManualResultSync) {
                             WorkerUtils.triggerDiagnosticResultPollWorker(context)
                         }
 

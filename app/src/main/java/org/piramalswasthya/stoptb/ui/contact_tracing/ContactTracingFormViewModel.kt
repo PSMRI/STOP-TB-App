@@ -14,6 +14,7 @@ import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.helpers.Languages
 import org.piramalswasthya.stoptb.helpers.NetworkResponse
+import org.piramalswasthya.stoptb.helpers.dynamicEngine.FormValidator
 import org.piramalswasthya.stoptb.model.dynamicEntity.CompleteFormResponse
 import org.piramalswasthya.stoptb.model.dynamicEntity.ConditionRefDto
 import org.piramalswasthya.stoptb.model.dynamicEntity.QuestionResponseEntity
@@ -1044,14 +1045,8 @@ class ContactTracingFormViewModel @Inject constructor(
         }
     }
 
-    private fun validateSection(questions: List<CounsellingQuestionDto>): Boolean {
-        var allValid = true
-        questions.filter { it.visible }.forEach { q ->
-            q.errorMessage = validateQuestion(q)
-            if (q.errorMessage != null) allValid = false
-        }
-        return allValid
-    }
+    private fun validateSection(questions: List<CounsellingQuestionDto>): Boolean =
+        FormValidator.validateQuestions(questions) { q -> validateQuestion(q) }
 
     private fun getMandatoryError(q: CounsellingQuestionDto): String? {
         val mandatoryIf = q.validations?.firstOrNull { it.validationType == ActionType.MANDATORY_IF.value }
@@ -1073,71 +1068,12 @@ class ContactTracingFormViewModel @Inject constructor(
         }
         if (isEmpty) return getMandatoryError(q)
 
-        q.validations?.forEach { v ->
-            when (v.validationType) {
-                "MAX_LENGTH" -> {
-                    val max = v.validationParam.toIntOrNull()
-                    if (max != null && value.toString().length > max) return v.errorMessage
-                }
-                "EXACT_LENGTH" -> {
-                    val len = v.validationParam.toIntOrNull()
-                    if (len != null && value.toString().length != len) return v.errorMessage
-                }
-                "RANGE" -> {
-                    val parts = v.validationParam.split("-")
-                    val min = parts.getOrNull(0)?.toIntOrNull()
-                    val max = parts.getOrNull(1)?.toIntOrNull()
-                    val num = value.toString().toIntOrNull()
-                    if (num == null || (min != null && num < min) || (max != null && num > max)) return v.errorMessage
-                }
-                "NUMERIC_ONLY" -> {
-                    if (value.toString().toIntOrNull() == null) return v.errorMessage
-                }
-                "REGEX" -> {
-                    val regexStr = v.validationParam
-                    try {
-                        val regex = regexStr.toRegex()
-                        if (!regex.matches(q.value.toString())) {
-                            return v.errorMessage
-                        }
-                    } catch (e: Exception) {
-                        // Ignore invalid regex pattern
-                    }
-                }
-                "MIN_MAX_WORDS" -> {
-                    val parts = v.validationParam.split("-")
-                    val min = parts.getOrNull(0)?.toIntOrNull() ?: 0
-                    val max = parts.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
-                    val wordCount = value.toString().trim().split(Regex("\\s+")).size
-                    if (wordCount < min || wordCount > max) return v.errorMessage
-                }
-                "DATE_NOT_BEFORE" -> {
-                    val param = v.validationParam
-                    val boundDateStr = when {
-                        param.equals("TODAY", true) ->
-                            SimpleDateFormat("dd-MM-yyyy", Locale.ENGLISH).format(Date())
-                        param.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) ->
-                            try {
-                                SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).parse(param)
-                                    ?.let { SimpleDateFormat("dd-MM-yyyy", Locale.ENGLISH).format(it) }
-                            } catch (_: Exception) {
-                                null
-                            }
-                        else -> questionsByUuid[param]?.value?.toString() // reference to another question's answer
-                    }
-                    if (boundDateStr != null) {
-                        try {
-                            val fmt = SimpleDateFormat("dd-MM-yyyy", Locale.ENGLISH)
-                            val bound = fmt.parse(boundDateStr)
-                            val actual = fmt.parse(value.toString())
-                            if (bound != null && actual != null && actual.before(bound)) return v.errorMessage
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
-            }
-        }
-        return null
+        return FormValidator.ruleError(
+            answer = value.toString(),
+            validations = q.validations,
+            rules = FormValidator.CONTACT_TRACING_RULES,
+            answerOf = { uuid -> questionsByUuid[uuid]?.value?.toString() },
+        )
     }
 }
 

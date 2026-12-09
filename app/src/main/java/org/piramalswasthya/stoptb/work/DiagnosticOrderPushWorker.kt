@@ -9,8 +9,10 @@ import dagger.assisted.AssistedInject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.piramalswasthya.stoptb.helpers.NetworkResponse
+import org.piramalswasthya.stoptb.model.OrderStatus
 import org.piramalswasthya.stoptb.repositories.TBRepo
 import org.piramalswasthya.stoptb.repositories.tb.Reorder
+import org.piramalswasthya.stoptb.repositories.tb.orderStatusFor
 import timber.log.Timber
 
 // Creates a single diagnostic order (order/push) in the background. This used to be an awaited,
@@ -33,7 +35,6 @@ class DiagnosticOrderPushWorker @AssistedInject constructor(
         const val KEY_TEST_TYPE = "test_type"
         const val KEY_REORDER = "reorder"
         const val KEY_REPLACING_ORDER_ID = "replacing_order_id"
-        private const val DEVICE_CONFIG_MAX_AGE_MS = 10 * 60_000L
     }
 
     override suspend fun doWork(): Result {
@@ -45,19 +46,15 @@ class DiagnosticOrderPushWorker @AssistedInject constructor(
         }
         return try {
             withContext(Dispatchers.IO) {
-                // The order first: the integration flags only decide whether to start the result
-                // poll afterwards, so the user doesn't wait on two vendor/health calls.
                 val reorder = if (inputData.getBoolean(KEY_REORDER, false)) {
                     Reorder(inputData.getString(KEY_REPLACING_ORDER_ID))
                 } else null
                 val response = tbRepo.createOrder(benId, testType, reorder = reorder)
-                tbRepo.refreshDeviceIntegrationConfig(maxAgeMs = DEVICE_CONFIG_MAX_AGE_MS)
-                val isIntegrated = when (testType) {
-                    "XRAY_CHEST" -> tbRepo.isXrayIntegrated()
-                    "SPUTUM_TRUENAT", "MDR_RIF" -> tbRepo.isTruenatIntegrated()
-                    else -> false
-                }
-                if (response is NetworkResponse.Success && isIntegrated) {
+                // Poll only when the server made a device order (PENDING); a manual one is MANUAL_ENTRY.
+                val awaitsDevice = response is NetworkResponse.Success &&
+                    tbRepo.getTBDiagnosticsById(benId)?.orderStatusFor(testType)
+                        .equals(OrderStatus.PENDING.name, ignoreCase = true)
+                if (awaitsDevice) {
                     WorkerUtils.triggerDiagnosticResultPollWorker(appContext)
                 }
                 // createOrder() already handles a business-level push failure on its own (writes

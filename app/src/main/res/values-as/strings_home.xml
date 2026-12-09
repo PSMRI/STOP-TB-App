@@ -153,4 +153,37 @@
     <string name="discard">বাতিল</string>
     <string name="stay">থাকক</string>
 
+    <!-- Location / camp setup screen -->
+    <string name="location_setup_subtitle">ইয়ে আজিৰ কেম্পটো ছেট আপ কৰাত সহায় কৰিব।</string>
+    <string name="camp_devices_title">কেম্পৰ সঁজুলি</string>
+    <string name="camp_devices_subtitle">আজিৰ কেম্পত ব্যৱহাৰ কৰা সঁজুলি বাছনি কৰক</string>
+    <string name="camp_device_xray">এক্স-ৰে</string>
+    <string name="camp_device_truenat">ট্ৰুনেট</string>
+    <string name="camp_device_government">চৰকাৰী মেচিন</string>
+    <string name="camp_device_integrated">ইণ্টিগ্ৰেটেড মেচিন</string>
+    <string name="camp_device_changed_today">সলনি কৰা হৈছে</string>
+    <string name="camp_device_integrated_short">ইণ্টিগ্ৰেটেড</string>
+    <string name="camp_device_government_short">চৰকাৰী</string>
+    <string name="camp_chip_checking">কেম্প হাব পৰীক্ষা কৰি থকা হৈছে…</string>
+    <string name="camp_chip_offline">⚠ কেম্প হাব অফলাইন</string>
+    <string name="camp_chip_not_configured">⚠ কেম্প ছেট কৰা হোৱা নাই</string>
+    <string name="camp_chip_state_default">✔ %1$sৰ ডিফল্ট</string>
+    <string name="camp_chip_hub_setting">কেম্প হাবৰ ছেটিং</string>
+    <string name="camp_state_name_fallback">ৰাজ্য</string>
+    <string name="camp_state_default_line">%1$sৰ ডিফল্ট: এক্স-ৰে %2$s · ট্ৰুনেট %3$s</string>
+    <string name="camp_offline_note_seen">শেষবাৰ %1$s-ত দেখা গৈছিল। কেম্প হাবৰ সৈতে সংযোগ নোহোৱালৈকে সঁজুলিৰ ছেটআপ সলনি কৰিব নোৱাৰি।</string>
+    <string name="camp_offline_note_never">কেম্প হাবৰ সৈতে সংযোগ নোহোৱালৈকে সঁজুলিৰ ছেটআপ দেখুৱাব বা সলনি কৰিব নোৱাৰি।</string>
+    <string name="camp_not_configured_note">এই ছাৰ্ভাৰটো কেম্প হাব হিচাপে ছেট কৰা হোৱা নাই, সেয়ে সঁজুলিৰ ছেটআপ সলনি কৰিব নোৱাৰি।</string>
+    <string name="camp_switch_title_xray">এক্স-ৰে চৰকাৰী মেচিনলৈ সলনি কৰিবনে?</string>
+    <string name="camp_switch_title_truenat">ট্ৰুনেট চৰকাৰী মেচিনলৈ সলনি কৰিবনে?</string>
+    <string name="camp_switch_title_both">এক্স-ৰে আৰু ট্ৰুনেট চৰকাৰী মেচিনলৈ সলনি কৰিবনে?</string>
+    <string name="camp_switch_body_results">সলনি কৰাৰ পিছত সেই মেচিনৰ ফলাফল অহা বন্ধ হ\'ব পাৰে। ফলাফল নাহিলে, হিতাধিকাৰীৰ কাৰ্ডৰ পৰা হাতেৰে দিয়ক।</string>
+    <string name="camp_switch_body_new_orders_xray">এই কেম্পৰ প্ৰতিটো টেবলেটত নতুন এক্স-ৰে অৰ্ডাৰৰ ফলাফল হাতেৰে দিব লাগিব।</string>
+    <string name="camp_switch_body_new_orders_truenat">এই কেম্পৰ প্ৰতিটো টেবলেটত নতুন ট্ৰুনেট অৰ্ডাৰৰ ফলাফল হাতেৰে দিব লাগিব।</string>
+    <string name="camp_switch_body_new_orders_both">এই কেম্পৰ প্ৰতিটো টেবলেটত নতুন এক্স-ৰে আৰু ট্ৰুনেট অৰ্ডাৰৰ ফলাফল হাতেৰে দিব লাগিব।</string>
+    <string name="camp_switch_anyway">তথাপি সলনি কৰক</string>
+    <string name="camp_save_failed_title">সঁজুলিৰ ছেটআপ ছেভ হোৱা নাই</string>
+    <string name="camp_save_failed">কেম্প হাবত সঁজুলিৰ ছেটআপ ছেভ কৰিব পৰা নগ\'ল। বৰ্তমানৰ সঁজুলি ছেটআপৰ সৈতে গাঁও ছেভ কৰিবনে?</string>
+    <string name="camp_save_rejected">কেম্প হাবে এই সঁজুলি ছেটআপ ব্যৱহাৰ কৰিব নোৱাৰে। কেম্প হাবত যি পৰীক্ষাৰ মেচিন ছেট কৰা আছে, কেৱল সেই পৰীক্ষাৰ বাবেহে ইন্টিগ্ৰেটেড মেচিন বাছিব পাৰি। বৰ্তমানৰ সঁজুলি ছেটআপৰ সৈতে গাঁও ছেভ কৰিবনে?</string>
+    <string name="camp_save_village_only">গাঁও ছেভ কৰক</string>
 </resources>

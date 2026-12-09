@@ -608,6 +608,9 @@ object QuestionRenderer {
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
             }
+            // The ExposedDropdownMenu arrow only toggles its (empty) popup list here, so route it to
+            // the same dialog the text field opens.
+            binding.tilDropdown.setEndIconOnClickListener { binding.actDropdown.performClick() }
         } else {
             binding.actDropdown.setOnClickListener(null)
 

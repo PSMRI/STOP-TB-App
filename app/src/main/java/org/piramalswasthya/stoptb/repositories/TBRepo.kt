@@ -21,7 +21,6 @@ import javax.inject.Singleton
 @Singleton
 class TBRepo @Inject constructor(
     private val tbDao: TBDao,
-    private val deviceIntegrationRepo: org.piramalswasthya.stoptb.repositories.tb.DeviceIntegrationRepo,
     private val generalOpdRepo: org.piramalswasthya.stoptb.repositories.tb.GeneralOpdRepo,
     private val tbPushRepo: org.piramalswasthya.stoptb.repositories.tb.TbPushRepo,
     private val tbLocalRepo: org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo,
@@ -200,11 +199,4 @@ class TBRepo @Inject constructor(
         pushSuspectedAfter: Boolean = true
     ): NetworkResponse<String> =
         diagnosticOrderRepo.fetchOrderResult(benId, orderType, pushSuspectedAfter)
-
-    suspend fun refreshDeviceIntegrationConfig(maxAgeMs: Long = 0L) =
-        deviceIntegrationRepo.refreshDeviceIntegrationConfig(maxAgeMs)
-
-    fun isXrayIntegrated(): Boolean = deviceIntegrationRepo.isXrayIntegrated()
-
-    fun isTruenatIntegrated(): Boolean = deviceIntegrationRepo.isTruenatIntegrated()
 }

@@ -132,4 +132,38 @@
     <string name="saas_bahu_list">Saas Bahu Sammelan</string>
     <string name="saas_bahu_reg">Saas Bahu Sammelan Registration</string>
 
+    <!-- Location / camp setup screen -->
+    <string name="location_brand_name" translatable="false">StopTB</string>
+    <string name="location_setup_subtitle">This will help us set up the camp for today.</string>
+    <string name="camp_devices_title">Camp Devices</string>
+    <string name="camp_devices_subtitle">Select the devices used in today\'s camp</string>
+    <string name="camp_device_xray">X-ray</string>
+    <string name="camp_device_truenat">TrueNat</string>
+    <string name="camp_device_government">Government machines</string>
+    <string name="camp_device_integrated">Integrated machines</string>
+    <string name="camp_device_changed_today">Changed</string>
+    <string name="camp_device_integrated_short">Integrated</string>
+    <string name="camp_device_government_short">Government</string>
+    <string name="camp_chip_checking">Checking camp hub…</string>
+    <string name="camp_chip_offline">⚠ Camp hub offline</string>
+    <string name="camp_chip_not_configured">⚠ Camp not set up</string>
+    <string name="camp_chip_state_default">✔ Default for %1$s</string>
+    <string name="camp_chip_hub_setting">Camp hub setting</string>
+    <string name="camp_state_name_fallback">State</string>
+    <string name="camp_state_default_line">%1$s default: X-ray %2$s · TrueNat %3$s</string>
+    <string name="camp_offline_note_seen">Last seen at %1$s. The device setup can\'t be changed until the camp hub is reachable.</string>
+    <string name="camp_offline_note_never">The device setup can\'t be shown or changed until the camp hub is reachable.</string>
+    <string name="camp_not_configured_note">This server isn\'t set up as a camp hub, so the device setup can\'t be changed.</string>
+    <string name="camp_switch_title_xray">Switch X-ray to Government machines?</string>
+    <string name="camp_switch_title_truenat">Switch TrueNat to Government machines?</string>
+    <string name="camp_switch_title_both">Switch X-ray and TrueNat to Government machines?</string>
+    <string name="camp_switch_body_results">Results from that machine may stop coming after the switch. If a result does not arrive, enter it manually from the beneficiary\'s card.</string>
+    <string name="camp_switch_body_new_orders_xray">New X-ray orders on every tablet in this camp will need manual results.</string>
+    <string name="camp_switch_body_new_orders_truenat">New TrueNat orders on every tablet in this camp will need manual results.</string>
+    <string name="camp_switch_body_new_orders_both">New X-ray and TrueNat orders on every tablet in this camp will need manual results.</string>
+    <string name="camp_switch_anyway">Switch anyway</string>
+    <string name="camp_save_failed_title">Device setup not saved</string>
+    <string name="camp_save_failed">Couldn\'t save the device setup on the camp hub. Save the village with the current device setup?</string>
+    <string name="camp_save_rejected">The camp hub can\'t use this device setup. An integrated machine can be chosen only for a test that has one set up on the camp hub. Save the village with the current device setup?</string>
+    <string name="camp_save_village_only">Save village</string>
 </resources>
