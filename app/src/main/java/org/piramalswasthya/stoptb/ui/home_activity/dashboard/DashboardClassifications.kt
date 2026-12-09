@@ -5,7 +5,8 @@ import org.piramalswasthya.stoptb.R
 
 data class DashboardClassDef(
     @StringRes val labelRes: Int,
-    val ratio: Double,
+    val ratio: Double = 0.0,
+    val actualCount: Int? = null,
 )
 
 object DashboardClassifications {
@@ -30,18 +31,18 @@ object DashboardClassifications {
         DashboardClassDef(R.string.dashboard_class_sputum_rejected, 0.0),
     )
     val mtb = listOf(
-        DashboardClassDef(R.string.dashboard_class_mtb_positive, 0.27),
-        DashboardClassDef(R.string.dashboard_class_mtb_negative, 0.18),
-        DashboardClassDef(R.string.dashboard_class_mtb_invalid, 0.04),
-        DashboardClassDef(R.string.dashboard_class_mtb_neg_xray_normal, 0.28),
-        DashboardClassDef(R.string.dashboard_class_mtb_neg_xray_abnormal, 0.13),
-        DashboardClassDef(R.string.dashboard_class_mtb_neg_xray_presumptive, 0.0),
+        DashboardClassDef(R.string.dashboard_class_mtb_positive, actualCount = 0),
+        DashboardClassDef(R.string.dashboard_class_mtb_negative, actualCount = 0),
+        DashboardClassDef(R.string.dashboard_class_mtb_invalid, actualCount = 0),
+        DashboardClassDef(R.string.dashboard_class_mtb_neg_xray_normal, actualCount = 0),
+        DashboardClassDef(R.string.dashboard_class_mtb_neg_xray_abnormal, actualCount = 0),
+        DashboardClassDef(R.string.dashboard_class_mtb_neg_xray_presumptive, actualCount = 0),
     )
     val rif = listOf(
-        DashboardClassDef(R.string.dashboard_class_rif_dr, 0.08),
-        DashboardClassDef(R.string.dashboard_class_rif_non_dr, 0.85),
-        DashboardClassDef(R.string.dashboard_class_rif_indeterminate, 0.04),
-        DashboardClassDef(R.string.dashboard_class_rif_invalid, 0.0),
+        DashboardClassDef(R.string.dashboard_class_rif_dr, actualCount = 0),
+        DashboardClassDef(R.string.dashboard_class_rif_non_dr, actualCount = 0),
+        DashboardClassDef(R.string.dashboard_class_rif_indeterminate, actualCount = 0),
+        DashboardClassDef(R.string.dashboard_class_rif_invalid, actualCount = 0),
     )
     val liquidCulture = listOf(
         DashboardClassDef(R.string.dashboard_class_lc_positive, 0.22),
@@ -73,6 +74,7 @@ object DashboardClassifications {
     )
 
     fun split(count: Int, defs: List<DashboardClassDef>): List<Pair<DashboardClassDef, Int>> {
+        if (defs.any { it.actualCount != null }) return defs.map { it to (it.actualCount ?: 0) }
         val n = count.coerceAtLeast(0)
         var used = 0
         return defs.mapIndexed { index, def ->

@@ -21,7 +21,8 @@ interface TBDao :
     TbDashboardQueries,
     TbBadgeQueries,
     TbDiagnosticOrderQueries,
-    TbDashboardBreakdownQueries {
+    TbDashboardBreakdownQueries,
+    TptDashboardQueries {
 
     @Query("SELECT * FROM TB_SCREENING WHERE benId =:benId limit 1")
     suspend fun getTbScreening(benId: Long): TBScreeningCache?
