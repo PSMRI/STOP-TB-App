@@ -19,7 +19,7 @@ import org.piramalswasthya.stoptb.network.TBScreeningDTO
         onUpdate = ForeignKey.CASCADE,
         onDelete = ForeignKey.CASCADE
     )],
-    indices = [Index(name = "ind_tbsn", value = ["benId"/* "hhId"*/])]
+    indices = [Index(name = "ind_tbsn", value = ["benId"/* "hhId"*/]), Index(name = "ind_tbsn_sync", value = ["syncState"])]
 )
 
 data class TBScreeningCache(
@@ -43,6 +43,7 @@ data class TBScreeningCache(
     var failureToGainWeightInChildren: Boolean? = null,
     var decreasedActivityOrPlayfulnessInChildren: Boolean? = null,
     var otherSymptoms: Boolean? = null,
+    var otherSymptomsDetails: String? = null,
     var age: Boolean? = null,
     var diabetic: Boolean? = null,
     var tobaccoUser: Boolean? = null,
@@ -86,6 +87,7 @@ data class TBScreeningCache(
             familySufferingFromTB = familySufferingFromTB,
             riseOfFever = riseOfFever,
             lossOfAppetite = lossOfAppetite,
+            otherSymptomsDetails = otherSymptomsDetails,
             age = age,
             diabetic = diabetic,
             tobaccoUser = tobaccoUser,

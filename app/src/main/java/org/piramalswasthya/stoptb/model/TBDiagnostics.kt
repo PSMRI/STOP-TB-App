@@ -17,7 +17,7 @@ import org.piramalswasthya.stoptb.network.TBDiagnosticsDTO
         onUpdate = ForeignKey.CASCADE,
         onDelete = ForeignKey.CASCADE
     )],
-    indices = [Index(name = "ind_tb_diagnostics_ben", value = ["benId"])]
+    indices = [Index(name = "ind_tb_diagnostics_ben", value = ["benId"]), Index(name = "ind_tb_diagnostics_sync", value = ["syncState"])]
 )
 data class TBDiagnosticsCache(
     @PrimaryKey(autoGenerate = true)
@@ -39,6 +39,7 @@ data class TBDiagnosticsCache(
     var reasonForDenialSputum: String? = null,          // pipe-sep English values
     var reasonForDenialSputumOther: String? = null,
     var sputumSubmittedAt: String? = null,
+    var sputumCollectionDate: Long? = null,
     // ── NAAT / TrueNAT ──────────────────────────────────────────────────────
     var isNaatConducted: Boolean? = null,
     var reasonNotConductedNaat: String? = null,
@@ -105,6 +106,7 @@ data class TBDiagnosticsCache(
         reasonForDenialSputum = reasonForDenialSputum,
         reasonForDenialSputumOther = reasonForDenialSputumOther,
         sputumSubmittedAt = sputumSubmittedAt,
+        sputumCollectionDate = sputumCollectionDate,
         isNaatConducted = isNaatConducted,
         reasonNotConductedNaat = reasonNotConductedNaat,
         reasonNotConductedNaatOther = reasonNotConductedNaatOther,

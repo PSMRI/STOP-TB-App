@@ -1,5 +1,8 @@
 package org.piramalswasthya.stoptb.repositories
 
+import org.piramalswasthya.stoptb.helpers.logSyncSkip
+import org.piramalswasthya.stoptb.helpers.SyncDailyStore
+
 import android.app.Application
 import android.net.Uri
 import android.widget.Toast
@@ -26,6 +29,8 @@ import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.database.shared_preferences.SyncRetryStore
 import org.piramalswasthya.stoptb.helpers.ImageUtils
 import org.piramalswasthya.stoptb.helpers.Konstants
+import org.piramalswasthya.stoptb.helpers.logSyncModule
+import org.piramalswasthya.stoptb.helpers.syncPushOutcome
 import androidx.room.withTransaction
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.helpers.dynamicMapper.PayloadBuilder
@@ -81,6 +86,9 @@ class BenRepo @Inject constructor(
         private const val benWriteBatchPages = 20
         private const val DEFAULT_OFFICER_ID = 501L
 
+        /** PR 7.5: most beneficiaries per syncDataToAmrit request for new records. */
+        private const val MAX_BENS_PER_PUSH = 100
+
         // Temp (negative) benId -> server benId, recorded when the push(server) replaces the temp ID.
         // Screens opened before that (form/Examine sheet nav args) still hold the temp ID,
         // which no longer exists in BENEFICIARY — see resolveCurrentBenId().
@@ -106,6 +114,36 @@ class BenRepo @Inject constructor(
     suspend fun updateBenToSync(householdId: Long, unsynced: SyncState) {
         withContext(Dispatchers.IO) {
             benDao.updateBenToSync(householdId = householdId,unsynced,"U",2)
+        }
+    }
+
+    /**
+     * Gives every member of a household the household's [village], [pinCode] and Residential Area, and
+     * marks them UNSYNCED, in one transaction. The pull only overwrites SYNCED
+     * members, so the writes must commit together: a pull landing between them would put the old
+     * village back and the sync-state update would then push it.
+     */
+    suspend fun applyHouseholdLocationToMembers(
+        householdId: Long,
+        village: LocationEntity,
+        pinCode: String?,
+        residentialAreaId: Int,
+        residentialArea: String?
+    ) {
+        withContext(Dispatchers.IO) {
+            db.withTransaction {
+                benDao.updateVillageOfHouseholdMembers(
+                    householdId = householdId,
+                    villageId = village.id,
+                    villageName = village.name,
+                    villageNameHindi = village.nameHindi,
+                    villageNameAssamese = village.nameAssamese,
+                    pinCode = pinCode,
+                    residentialAreaId = residentialAreaId,
+                    residentialArea = residentialArea
+                )
+                benDao.updateBenToSync(householdId = householdId, SyncState.UNSYNCED, "U", 2)
+            }
         }
     }
 
@@ -397,6 +435,39 @@ class BenRepo @Inject constructor(
         ben.isDraft = false
     }
 
+    suspend fun updateBenMissingDataStatus(beneficiaryId: Long) = withContext(Dispatchers.IO) {
+        val status = processNewBen(beneficiaryId)
+        val update = status && updateNikshaySyncStatus(beneficiaryId)
+        if(update) {
+            db.dataMissingBenInfoDao.updateStatus(beneficiaryId, MissingDataInfoStatus.UPDATED)
+        } else {
+            throw Exception("Failed to update missing data status")
+        }
+    }
+
+    suspend fun updateNikshaySyncStatus(beneficiaryId: Long, isUpdated: Boolean = true): Boolean {
+        return withContext(Dispatchers.IO) {
+            try {
+                val request = UpdateNikshaySyncStatusRequest(
+                    beneficiaryId = beneficiaryId,
+                    isUpdated = isUpdated
+                )
+                val response = tmcNetworkApiService.updateNikshaySyncStatus(request)
+                if (response.isSuccessful && response.code() == 200) {
+                    val body = response.body()
+                    val success = body?.status.equals("SUCCESS", ignoreCase = true) || (body?.data?.isUpdated == true)
+                    success
+                } else {
+                    Timber.e("updateNikshaySyncStatus failed with code: ${response.code()}")
+                    false
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Exception in updateNikshaySyncStatus")
+                false
+            }
+        }
+    }
+
     suspend fun persistRecord(ben: BenRegCache, updateIfExists: Boolean = false) {
         withContext(Dispatchers.IO) {
 
@@ -426,11 +497,27 @@ class BenRepo @Inject constructor(
                     }
 
                     file.absolutePath.startsWith(context.filesDir.absolutePath) -> {
-                        imagePath
+                        if (file.length() > ImageUtils.MAX_REGISTRATION_IMAGE_BYTES) {
+                            ImageUtils.saveBenImageFromCameraToStorage(
+                                context = context,
+                                uriString = imagePath,
+                                benId = ben.beneficiaryId
+                            ) ?: imagePath
+                        } else {
+                            imagePath
+                        }
                     }
 
                     else -> {
-                        imagePath
+                        if (file.exists()) {
+                            ImageUtils.saveBenImageFromCameraToStorage(
+                                context = context,
+                                uriString = imagePath,
+                                benId = ben.beneficiaryId
+                            ) ?: imagePath
+                        } else {
+                            imagePath
+                        }
                     }
                 }
             }
@@ -442,6 +529,7 @@ class BenRepo @Inject constructor(
                 benDao.upsert(ben)
                 Timber.d("IMAGE_DEBUG Saved in DB benId=${ben.beneficiaryId} image=${ben.userImage}")
             }
+            if (!ben.isDraft) SyncDailyStore.record("BENEFICIARY", listOf(ben.beneficiaryId), "SAVE", "SUCCESS")
         }
     }
 
@@ -450,6 +538,7 @@ class BenRepo @Inject constructor(
         withContext(Dispatchers.IO) {
             requeueIfPendingPush(ben)
             benDao.updateBen(ben)
+            if (!ben.isDraft) SyncDailyStore.record("BENEFICIARY", listOf(ben.beneficiaryId), "SAVE", "SUCCESS")
         }
     }
 
@@ -544,6 +633,8 @@ class BenRepo @Inject constructor(
         ben: BenRegCache, user: User, locationRecord: LocationRecord,
         retriedAfterRefresh: Boolean = false
     ): Boolean {
+        val oldDiagnosticId = ben.beneficiaryId
+        var failureRecorded = false
         val household = if (ben.householdId != null && ben.householdId!! > 0L) householdDao.getHousehold(ben.householdId!!) else null
         val sendingData = ben.asNetworkSendingModel(user, locationRecord, context, household)
         Timber.d("Amrit push beneficiary registration: benId=${ben.beneficiaryId}, hhId=${ben.householdId}")
@@ -552,6 +643,7 @@ class BenRepo @Inject constructor(
             val statusCode = response.code()
             val responseString = response.body()?.string()
             Timber.d("Amrit push beneficiary registration response: httpStatus=$statusCode, benId=${ben.beneficiaryId}")
+            failureRecorded = SyncDailyStore.response("BENEFICIARY", listOf(oldDiagnosticId), statusCode, responseString, "REGISTER")
             if (responseString != null) {
                 val jsonObj = JSONObject(responseString)
                 val errorMessage = jsonObj.optString("errorMessage", "")
@@ -594,6 +686,9 @@ class BenRepo @Inject constructor(
                     preferenceDao.setFinalBenId(ben.beneficiaryId, newBenId)
                     ben.beneficiaryId = newBenId
                     ben.benRegId = newBenRegId
+                    SyncDailyStore.alias("BENEFICIARY", oldDiagnosticId, newBenId)
+                    SyncDailyStore.alias("GENERAL_EXAMINATION", oldDiagnosticId, newBenId)
+                    SyncDailyStore.record("BENEFICIARY", listOf(newBenId), "REGISTER", "SUCCESS")
                     return true
                 }
                 Timber.e("Amrit push beneficiary registration failed: statusCode=$responseStatusCode, error=$errorMessage, benId=${ben.beneficiaryId}")
@@ -614,6 +709,7 @@ class BenRepo @Inject constructor(
                 return createBenIdAtServerByBeneficiarySending(ben, user, locationRecord, retriedAfterRefresh = true)
             }
             Timber.e("Amrit push beneficiary registration timeout: benId=${ben.beneficiaryId}, error=$se")
+            if (!failureRecorded) SyncDailyStore.record("BENEFICIARY", listOf(oldDiagnosticId), "REGISTER", "FAILURE", "TIMEOUT")
             throw se
         } catch (e: IOException) {
             Timber.e("Amrit push beneficiary registration network error: benId=${ben.beneficiaryId}, error=$e")
@@ -621,19 +717,25 @@ class BenRepo @Inject constructor(
         } catch (e: java.lang.Exception) {
             benDao.setSyncState(ben.householdId, ben.beneficiaryId, SyncState.UNSYNCED)
             Timber.e("Amrit push beneficiary registration error: benId=${ben.beneficiaryId}, error=$e")
+            if (!failureRecorded) SyncDailyStore.record("BENEFICIARY", listOf(oldDiagnosticId), "REGISTER", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
             return false
         }
     }
-    suspend fun processNewBen(): Boolean = processNewBenMutex.withLock {
+    suspend fun processNewBen(beneficiaryId: Long? = null): Boolean = processNewBenMutex.withLock {
         withContext(Dispatchers.IO) {
             val user =
                 preferenceDao.getLoggedInUser()
                     ?: throw IllegalStateException("No user logged in!!")
 
-            benDao.resetSyncingToUnsynced()
-            benDao.requeueTempBeneficiariesForRegistration()
+            if (beneficiaryId == null) {
+                benDao.resetSyncingToUnsynced()
+                benDao.requeueTempBeneficiariesForRegistration()
+            }
 
-            val benList = benDao.getAllUnprocessedBen()
+            val benList = beneficiaryId?.let {
+                benDao.getUnprocessedBenForBeneficiary(it)
+            } ?: benDao.getAllUnprocessedBen()
+
             Timber.d("YTR 419 $benList")
 
             // Registration is already one request per beneficiary, so a rejected
@@ -655,21 +757,32 @@ class BenRepo @Inject constructor(
                 }
             }
 
-            val readyBens = benDao.getAllBenForSyncWithServer().filter {
+            logSyncModule("BENEFICIARY_REGISTRATION", "PUSH", syncPushOutcome(benList.size, registered),
+                "pending" to benList.size, "registered" to registered, "remaining" to benList.size - registered)
+            val updateBenList = beneficiaryId?.let {
+                benDao.getBenForSyncWithServerForBeneficiary(it)
+            } ?: benDao.getAllBenForSyncWithServer()
+
+            val readyBens = updateBenList.filter {
                 if (it.beneficiaryId <= 0L || it.benRegId <= 0L) {
+                    logSyncSkip("BENEFICIARY", "PUSH", "SERVER_REGISTRATION_ID_NOT_AVAILABLE",
+                        "benId" to it.beneficiaryId, "benRegId" to it.benRegId, "householdId" to it.householdId)
                     benDao.setSyncState(it.householdId, it.beneficiaryId, SyncState.UNSYNCED)
                     Timber.w("Skipping beneficiary final sync until real IDs are available: benId=${it.beneficiaryId}, benRegId=${it.benRegId}, hhId=${it.householdId}")
                     false
                 } else true
             }
 
+
             // A beneficiary is sent together with its household and kid record;
             // a household's members form one group, which is accepted or
             // rejected as a unit. Groups with a rejected member that is still
             // waiting out its retry delay sit this cycle out (they stay UNSYNCED).
             fun groupKey(ben: BenRegCache) = ben.householdId?.takeIf { hh -> hh > 0L } ?: -ben.beneficiaryId
+            // A single-beneficiary push is user-initiated, so it doesn't wait out the retry delay.
             val (waiting, dueMembers) = readyBens.groupBy(::groupKey).values.partition { members ->
-                members.any { syncRetryStore.isWaiting(SyncRetryStore.ENTITY_BENEFICIARY, it.beneficiaryId) }
+                beneficiaryId == null &&
+                    members.any { syncRetryStore.isWaiting(SyncRetryStore.ENTITY_BENEFICIARY, it.beneficiaryId) }
             }
             if (waiting.isNotEmpty()) {
                 Timber.w("Beneficiary push: ${waiting.size} group(s) waiting to retry: ${waiting.flatten().map { it.beneficiaryId }}")
@@ -685,35 +798,98 @@ class BenRepo @Inject constructor(
             }
             val due = claimed.groupBy(::groupKey).values.map { members -> buildUploadGroup(members, user) }
 
-            // New records go as one batch; records that were rejected before are
-            // retried one group at a time so they can't hold the batch back.
+            // New records go in batches of at most MAX_BENS_PER_PUSH beneficiaries (a household's
+            // members are never split); records that were rejected before are retried one group
+            // at a time so they can't hold a batch back. PR 7.5: new records used to go as one
+            // batch - 500 beneficiaries were one 64 s request, all-or-nothing until split.
             val (retrying, fresh) = due.partition { g ->
                 g.benIds.any { syncRetryStore.contains(SyncRetryStore.ENTITY_BENEFICIARY, it) }
             }
-            val outcomes = listOf(BatchIsolation.send(fresh) { postUploadGroups(it) }) +
-                    retrying.map { g -> BatchIsolation.send(listOf(g)) { postUploadGroups(it) } }
-            val sent = outcomes.flatMap { it.sent }
-            val rejected = outcomes.flatMap { it.rejected }
+            val freshBatches = batchBySize(fresh, MAX_BENS_PER_PUSH) { g -> g.members.size }
+            val batches = freshBatches + retrying.map { g -> listOf(g) }
+            val outcomes = mutableListOf<BatchIsolation.Outcome<UploadGroup>>()
 
-            sent.forEach { syncRetryStore.clear(SyncRetryStore.ENTITY_BENEFICIARY, it.benIds) }
-            if (sent.isNotEmpty() || registered > 0) {
-                // The server is accepting data: make every waiting record due again.
-                syncRetryStore.resetBackoff()
-            }
-            if (rejected.isNotEmpty()) {
-                val serverWide = sent.isEmpty()
-                val ids = rejected.flatMap { it.benIds }
-                benDao.benSyncWithServerFailed(*ids.toLongArray())
-                ids.forEach {
-                    syncRetryStore.recordFailure(
-                        SyncRetryStore.ENTITY_BENEFICIARY, it,
-                        lastBenUploadError ?: "Rejected by server", backoff = !serverWide
-                    )
+            // Records what the completed batches got back. Also runs when a later batch hits a
+            // network error (rethrown below): otherwise groups an earlier batch got rejected
+            // would lose their retry history and go out as fresh again on the next run.
+            suspend fun applyOutcomes(): Boolean {
+                val sent = outcomes.flatMap { it.sent }
+                val rejected = outcomes.flatMap { it.rejected }
+
+                sent.forEach { syncRetryStore.clear(SyncRetryStore.ENTITY_BENEFICIARY, it.benIds) }
+                if (sent.isNotEmpty() || registered > 0) {
+                    // The server is accepting data: make every waiting record due again.
+                    syncRetryStore.resetBackoff()
                 }
-                Timber.e("Beneficiary push: ${rejected.size} group(s) rejected${if (serverWide) " (server rejected everything)" else ""}: $ids")
+                if (rejected.isNotEmpty()) {
+                    // "The server rejected everything" (an outage, not bad records: no backoff)
+                    // is judged per fresh batch of several groups, as well as for the whole run:
+                    // one accepted batch must not give a later batch rejected during an outage
+                    // per-record backoff of up to an hour. A single retried group rejected on
+                    // its own still backs off unless nothing at all was accepted.
+                    val serverWide = sent.isEmpty()
+                    outcomes.forEachIndexed { index, outcome ->
+                        if (outcome.rejected.isEmpty()) return@forEachIndexed
+                        val batchServerWide = serverWide ||
+                            (index < freshBatches.size && freshBatches[index].size > 1 && outcome.nothingAccepted)
+                        val ids = outcome.rejected.flatMap { it.benIds }
+                        benDao.benSyncWithServerFailed(*ids.toLongArray())
+                        ids.forEach {
+                            syncRetryStore.recordFailure(
+                                SyncRetryStore.ENTITY_BENEFICIARY, it,
+                                lastBenUploadError ?: "Rejected by server", backoff = !batchServerWide
+                            )
+                        }
+                    }
+                    val ids = rejected.flatMap { it.benIds }
+                    Timber.e("Beneficiary push: ${rejected.size} group(s) rejected${if (serverWide) " (server rejected everything)" else ""}: $ids")
+                }
+                Timber.d("Beneficiary push: ${sent.size} group(s) sent, ${rejected.size} rejected, ${waiting.size} waiting")
+                val attemptedBenIds = due.flatMap { it.benIds }.distinct()
+                val markedBenIds = attemptedBenIds.filter { benDao.getBen(it)?.syncState == SyncState.SYNCED }
+                logSyncModule("BENEFICIARY", "PUSH", syncPushOutcome(readyBens.size, markedBenIds.size),
+                    "pending" to readyBens.size, "submitted" to attemptedBenIds.size,
+                    "locallyMarkedSynced" to markedBenIds.size, "remaining" to readyBens.size - markedBenIds.size,
+                    "rejected" to rejected.sumOf { it.benIds.size }, "waiting" to waiting.sumOf { it.size })
+                val attemptedHhIds = due.flatMap { it.households }.map { it.householdId.toLong() }.distinct()
+                val markedHhIds = attemptedHhIds.filter { householdDao.getHousehold(it)?.processed == "P" }
+                logSyncModule("HOUSEHOLD", "PUSH", syncPushOutcome(attemptedHhIds.size, markedHhIds.size),
+                    "submitted" to attemptedHhIds.size, "locallyMarkedSynced" to markedHhIds.size)
+                // For a single beneficiary, succeed only if it actually reached the server: it may
+                // have been skipped (e.g. left SYNCING by an earlier failed push) without being rejected.
+                return rejected.isEmpty() &&
+                    (beneficiaryId == null || benDao.getBen(beneficiaryId)?.syncState == SyncState.SYNCED)
             }
-            Timber.d("Beneficiary push: ${sent.size} group(s) sent, ${rejected.size} rejected, ${waiting.size} waiting")
-            return@withContext rejected.isEmpty()
+
+            // What the batch in flight has settled so far. BatchIsolation returns its outcome only
+            // once the whole split finishes, so without this a network error in a later half
+            // would drop the halves already accepted or rejected, and the rejected groups would
+            // lose their retry record and go out as fresh again on the next run.
+            val inFlightSent = mutableListOf<UploadGroup>()
+            val inFlightRejected = mutableListOf<UploadGroup>()
+            try {
+                batches.forEach { batch ->
+                    inFlightSent.clear()
+                    inFlightRejected.clear()
+                    outcomes += BatchIsolation.send(batch) { groups ->
+                        postUploadGroups(groups).also { accepted ->
+                            if (accepted) inFlightSent += groups
+                            else if (groups.size == 1) inFlightRejected += groups
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e // claimed rows are reset to UNSYNCED at the start of the next run
+            } catch (e: Exception) {
+                // Network errors, and token-refresh failures (IllegalStateException), still
+                // record what the completed batches got back before the run fails.
+                if (inFlightSent.isNotEmpty() || inFlightRejected.isNotEmpty()) {
+                    outcomes += BatchIsolation.Outcome(inFlightSent.toList(), inFlightRejected.toList())
+                }
+                applyOutcomes()
+                throw e
+            }
+            return@withContext applyOutcomes()
         }
     }
 
@@ -759,6 +935,7 @@ class BenRepo @Inject constructor(
         if (benNetworkPostSet.isEmpty() && householdNetworkPostSet.isEmpty() && kidNetworkPostSet.isEmpty()) return true
         val benIds = benNetworkPostSet.map { it.benId }
         val hhIds = householdNetworkPostSet.map { it.householdId }
+        var failureRecorded = false
         Timber.d("Amrit push syncDataToAmrit: sending ${benNetworkPostSet.size} ben(s) $benIds, ${householdNetworkPostSet.size} hh(s) $hhIds, ${kidNetworkPostSet.size} kid(s)")
 
         val rmnchData = SendingRMNCHData(
@@ -783,6 +960,8 @@ class BenRepo @Inject constructor(
             if (statusCode == 200) {
 
                 val responseString: String? = response.body()?.string()
+                failureRecorded = SyncDailyStore.response("BENEFICIARY", benIds, statusCode, responseString)
+                SyncDailyStore.response("HOUSEHOLD", hhIds, statusCode, responseString)
                 if (responseString != null) {
                     val jsonObj = JSONObject(responseString)
                     val responseStatusCode = jsonObj.getInt("statusCode")
@@ -800,7 +979,11 @@ class BenRepo @Inject constructor(
                             Timber.d("Amrit push syncDataToAmrit DB updated: benIds=${it.toList()}")
                         }
                         hhToUpdateList?.let { householdDao.householdSyncedWithServer(*it) }
-                        
+                        val syncedBenIds = benIds.filter { benDao.getBen(it)?.syncState == SyncState.SYNCED }
+                        val syncedHhIds = hhIds.filter { householdDao.getHousehold(it.toLong())?.processed == "P" }
+                        SyncDailyStore.record("BENEFICIARY", syncedBenIds, "PUSH", "SUCCESS")
+                        SyncDailyStore.record("HOUSEHOLD", syncedHhIds, "PUSH", "SUCCESS")
+
                         return true
                     } else if (responseStatusCode == 5002 || responseStatusCode == 401) {
                         val user = preferenceDao.getLoggedInUser()
@@ -820,6 +1003,10 @@ class BenRepo @Inject constructor(
             }
             Timber.w("Amrit push syncDataToAmrit bad response: httpStatus=$statusCode, benIds=$benIds")
             if (statusCode != 200) lastBenUploadError = "HTTP $statusCode"
+            if (!failureRecorded) {
+                SyncDailyStore.response("BENEFICIARY", benIds, statusCode, null)
+                SyncDailyStore.response("HOUSEHOLD", hhIds, statusCode, null)
+            }
             return false
         } catch (e: SocketTimeoutException) {
             // "Refreshed Token!" is thrown above after a successful token refresh;
@@ -829,12 +1016,18 @@ class BenRepo @Inject constructor(
                 benNetworkPostSet, householdNetworkPostSet, kidNetworkPostSet, retryCount = 0
             )
             Timber.e("Amrit push syncDataToAmrit timeout: benIds=$benIds, error=$e")
+            SyncDailyStore.record("BENEFICIARY", benIds, "PUSH", "FAILURE", "NETWORK_TIMEOUT")
+            SyncDailyStore.record("HOUSEHOLD", hhIds, "PUSH", "FAILURE", "NETWORK_TIMEOUT")
             throw e
         } catch (e: IOException) {
             Timber.e("Amrit push syncDataToAmrit network error: benIds=$benIds, error=$e")
+            SyncDailyStore.record("BENEFICIARY", benIds, "PUSH", "FAILURE", "NETWORK_${e.javaClass.simpleName}")
+            SyncDailyStore.record("HOUSEHOLD", hhIds, "PUSH", "FAILURE", "NETWORK_${e.javaClass.simpleName}")
             throw e
         } catch (e: JSONException) {
             Timber.e("Amrit push syncDataToAmrit JSON error: benIds=$benIds, error=$e")
+            SyncDailyStore.record("BENEFICIARY", benIds, "PUSH", "FAILURE", "MALFORMED_RESPONSE")
+            SyncDailyStore.record("HOUSEHOLD", hhIds, "PUSH", "FAILURE", "MALFORMED_RESPONSE")
             lastBenUploadError = "Unreadable server response"
             return false
         } catch (e: java.lang.Exception) {
@@ -844,6 +1037,10 @@ class BenRepo @Inject constructor(
                 throw e
             }
             Timber.e("Amrit push syncDataToAmrit error: benIds=$benIds, error=$e")
+            if (!failureRecorded) {
+                SyncDailyStore.record("BENEFICIARY", benIds, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
+                SyncDailyStore.record("HOUSEHOLD", hhIds, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
+            }
             lastBenUploadError = e.message ?: e.javaClass.simpleName
             return false
         }
@@ -983,6 +1180,49 @@ class BenRepo @Inject constructor(
         }
     }
 
+    suspend fun getMissingDataBeneficiariesFromServerForWorker(pageNumber: Int): Int {
+        val user = preferenceDao.getLoggedInUser() ?: return -1
+        val locationRecord = preferenceDao.getLocationRecord() ?: return -1
+        val providerServiceMapID = user.serviceMapId
+        val villageID = locationRecord.village.id
+
+        return try {
+            val response = tmcNetworkApiService.getMissingDataBeneficiaries(
+                providerServiceMapID = providerServiceMapID,
+                villageID = villageID,
+                pageNo = pageNumber
+            )
+            if (response.isSuccessful && response.code() == 200) {
+                val responseBody = response.body()
+                // No pagination means the page count is unknown; returning 0 would end the pull
+                // as complete with later pages never fetched. Fail so the worker retries the page.
+                val pagination = responseBody?.pagination
+                if (pagination == null) {
+                    Timber.e("getMissingDataBeneficiaries page $pageNumber: HTTP 200 without pagination, treating as failed")
+                    return -1
+                }
+                val dtoList = responseBody?.data ?: emptyList()
+                if (dtoList.isNotEmpty()) {
+                    val missingInfoList = dtoList.map { dto ->
+                        DataMissingBenInfo(
+                            beneficiaryId = dto.beneficiaryId,
+                            status = if (dto.isUpdated) MissingDataInfoStatus.UPDATED else MissingDataInfoStatus.MISSING,
+                            reason = dto.reason?.joinToString(MISSING_DATA_REASON_SEPARATOR) ?: ""
+                        )
+                    }
+                    db.dataMissingBenInfoDao.insertAll(missingInfoList)
+                }
+                pagination.totalPages
+            } else {
+                Timber.e("getMissingDataBeneficiaries API failed with HTTP ${response.code()}")
+                -1
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "Error fetching missing beneficiary data from server")
+            -1
+        }
+    }
+
     suspend fun getBeneficiariesFromServerForWorker(pageNumber: Int): Int {
         Timber.d("=====1234:getBeneficiariesFromServerForWorker : $pageNumber")
 
@@ -1058,6 +1298,12 @@ class BenRepo @Inject constructor(
                             5000 -> {
 
                                 if (errorMessage == "No record found") {
+                                    logSyncModule("BENEFICIARY", "PULL", "NO_RECORDS_RETURNED",
+                                        "received" to 0, "saved" to 0, "page" to pageNumber,
+                                        "villageId" to request.villageID, "serviceMapId" to request.providerServiceMapID,
+                                        "httpCode" to statusCode, "backendStatus" to responseStatusCode)
+                                    logSyncModule("HOUSEHOLD", "PULL", "NO_RECORDS_RETURNED",
+                                        "received" to 0, "saved" to 0, "page" to pageNumber)
                                     return@withContext 0
                                 }
                             }
@@ -1074,6 +1320,8 @@ class BenRepo @Inject constructor(
             } catch (e: SocketTimeoutException) {
 
                 Timber.e("get_ben error : $e")
+                logSyncModule("BENEFICIARY", "PULL", "RETRY",
+                    "page" to pageNumber, "reason" to e.javaClass.simpleName)
                 return@withContext -2
 
             } catch (e: CancellationException) {
@@ -1197,6 +1445,11 @@ class BenRepo @Inject constructor(
         val traceStartedAt = android.os.SystemClock.elapsedRealtime()
         var updated = 0
         var inserted = 0
+        val savedHouseholds = mutableListOf<Long>()
+        val savedBeneficiaries = mutableListOf<Long>()
+        var protectedHouseholds = 0
+        var failedHouseholds = 0
+        var skippedLocallyEdited = 0
         // One transaction for the whole batch. Room's InvalidationTracker fires once per
         // transaction, so N pages now invalidate BENEFICIARY once rather than N times - and
         // every one of those invalidations re-ran every query observing the view. Households
@@ -1209,11 +1462,19 @@ class BenRepo @Inject constructor(
                 val hasLocalWork = existingHh != null && (existingHh.processed != "P" ||
                         benDao.countNotSyncedInHousehold(serverHh.householdId) > 0)
                 if (hasLocalWork) {
+                    protectedHouseholds++
+                    logSyncSkip("HOUSEHOLD", "PULL", "LOCAL_PENDING_EDITS_PROTECTED",
+                        "householdId" to serverHh.householdId)
                     Timber.d("Pull: household ${serverHh.householdId} has local changes, not overwritten")
                 } else {
                     try {
                         householdDao.upsert(serverHh)
+                        savedHouseholds.add(serverHh.householdId)
                     } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        failedHouseholds++
+                        logSyncSkip("HOUSEHOLD", "PULL", "LOCAL_SAVE_FAILED",
+                            "householdId" to serverHh.householdId, "errorType" to e.javaClass.simpleName)
                         Timber.e(e, "Pull: household ${serverHh.householdId} not saved")
                     }
                 }
@@ -1224,21 +1485,24 @@ class BenRepo @Inject constructor(
             // user edited and saved this beneficiary in that window the row is UNSYNCED, and
             // writing the server copy over it would discard the edit AND mark it SYNCED, so no
             // later push would ever send it.
-            var skippedLocallyEdited = 0
             benCacheList.forEach { serverBen ->
                 val local = benDao.getBen(serverBen.beneficiaryId)
                 when {
                     local == null -> {
                         benDao.upsert(serverBen)
                         inserted++
+                        savedBeneficiaries.add(serverBen.beneficiaryId)
                     }
                     local.syncState != SyncState.SYNCED -> {
                         // Locally edited since this page was parsed - leave it for the push.
                         skippedLocallyEdited++
+                        logSyncSkip("BENEFICIARY", "PULL", "LOCAL_PENDING_EDITS_PROTECTED",
+                            "benId" to serverBen.beneficiaryId)
                     }
                     else -> {
                         benDao.updateBen(serverBen)
                         updated++
+                        savedBeneficiaries.add(serverBen.beneficiaryId)
                     }
                 }
             }
@@ -1246,176 +1510,15 @@ class BenRepo @Inject constructor(
                 Timber.d("[pull] kept $skippedLocallyEdited locally-edited beneficiaries, not overwritten by the server copy")
             }
         }
+        SyncDailyStore.record("BENEFICIARY", savedBeneficiaries, "PULL", "SUCCESS")
+        SyncDailyStore.record("HOUSEHOLD", savedHouseholds, "PULL", "SUCCESS")
+        logSyncModule("BENEFICIARY", "PULL", "SUCCESS", "parsed" to benCacheList.size,
+            "saved" to inserted + updated, "skipped" to skippedLocallyEdited, "pages" to pageNumbers)
+        logSyncModule("HOUSEHOLD", "PULL", if (failedHouseholds > 0) "PARTIAL_FAILURE" else "SUCCESS",
+            "parsed" to householdCacheList.size, "saved" to savedHouseholds.size,
+            "skipped" to protectedHouseholds, "failed" to failedHouseholds, "pages" to pageNumbers,
+            "durationMs" to android.os.SystemClock.elapsedRealtime() - traceStartedAt)
     }
-
-//    suspend fun getBeneficiariesFromServer(pageNumber: Int): Pair<Int, MutableList<BenBasicDomain>> {
-//        return withContext(Dispatchers.IO) {
-//            val benDataList = mutableListOf<BenBasicDomain>()
-//            val user =
-//                preferenceDao.getLoggedInUser()
-//                    ?: throw IllegalStateException("No user logged in!!")
-//            try {
-//                val locationRecord = preferenceDao.getLocationRecord()
-//                val response = if (locationRecord != null && user.role.isNurseRole()) {
-//                    val request = NurseWorklistRequest(
-//                        providerServiceMapID = user.serviceMapId,
-//                        villageId = locationRecord.village.id
-//                    )
-//                    Timber.d("Pull nurse worklist: $request")
-//                    tmcNetworkApiService.getNurseWorklist(request)
-//                } else if (locationRecord != null && user.role.isRegistrationOfficerRole()) {
-//                    val request = NurseWorklistRequest(
-//                        providerServiceMapID = user.serviceMapId,
-//                        villageId = locationRecord.village.id
-//                    )
-//                    Timber.d("Pull registrar worklist: $request")
-//                    tmcNetworkApiService.getRegistrarWorklist(request)
-//                } else {
-//                    tmcNetworkApiService.getBeneficiaries(
-//                        GetDataPaginatedRequest(
-//                            user.userId,
-//                            pageNumber,
-//                            "2020-10-20T15:50:45.000Z",
-//                            getCurrentDate()
-//                        )
-//                    )
-//                }
-//                val statusCode = response.code()
-//                if (statusCode == 200) {
-//                    val responseString = response.body()?.string()
-//                    if (responseString != null) {
-//                        val jsonObj = JSONObject(responseString)
-//
-//                        val errorMessage = jsonObj.optString("errorMessage", "")
-//                        val responseStatusCode = jsonObj.getInt("statusCode")
-//                        if (responseStatusCode == 200) {
-//                                val jsonArray = getResponseDataArray(jsonObj)
-//                                val pageSize = getResponseTotalPage(jsonObj)
-//
-//                            if (jsonArray.length() != 0) {
-//
-//                                for (i in 0 until jsonArray.length()) {
-//                                    val jsonObject = jsonArray.getJSONObject(i)
-////                                    val houseDataObj = jsonObject.getJSONObject("householdDetails")
-//                                    val houseDataObj = jsonObject.optJSONObject("householdDetails") ?: JSONObject()
-//                                    val benDataObj = jsonObject.getJSONObject("beneficiaryDetails")
-//
-//                                    val benId =
-//                                        if (jsonObject.has("benficieryid")) jsonObject.getLong("benficieryid") else -1L
-//                                    val hhId =
-//                                        if (jsonObject.has("houseoldId")) jsonObject.getLong("houseoldId") else -1L
-//                                    if (benId == -1L) {
-//                                        continue
-//                                    }
-//                                    val benExists = benDao.getBen(benId) != null
-//
-//                                    benDataList.add(
-//                                        BenBasicDomain(
-//                                            benId = jsonObject.getLong("benficieryid"),
-//                                            hhId = if (jsonObject.has("houseoldId")) jsonObject.getLong("houseoldId") else -1L,
-//
-////                                            isDeath = if (jsonObject.has("isDeath")) jsonObject.optBoolean("isDeath") else false,
-////                                            isDeathValue = jsonObject.optString("isDeath", null),
-////                                            dateOfDeath = jsonObject.optString("dateOfDeath", null),
-////                                            timeOfDeath = jsonObject.optString("timeOfDeath", null),
-////                                            reasonOfDeath = jsonObject.optString("reasonOfDeath", null),
-////                                            reasonOfDeathId = if (jsonObject.has("reasonOfDeathId")) jsonObject.optInt("reasonOfDeathId") else -1,
-////                                            placeOfDeath = jsonObject.optString("placeOfDeath", null),
-////                                            placeOfDeathId = if (jsonObject.has("placeOfDeathId")) jsonObject.optInt("placeOfDeathId") else -1,
-////                                            otherPlaceOfDeath = jsonObject.optString("otherPlaceOfDeath", null),
-//
-//                                            isDeath = if (jsonObject.has("isDeath")) jsonObject.optBoolean(
-//                                                "isDeath"
-//                                            ) else false,
-//
-//                                            isDeathValue = jsonObject.optString("isDeath", null)
-//                                                .takeIf { !it.isNullOrEmpty() },
-//
-//                                            dateOfDeath = jsonObject.optString("dateOfDeath", null)
-//                                                .takeIf { !it.isNullOrEmpty() },
-//
-//                                            timeOfDeath = jsonObject.optString("timeOfDeath", null)
-//                                                .takeIf { !it.isNullOrEmpty() },
-//
-//                                            reasonOfDeath = jsonObject.optString(
-//                                                "reasonOfDeath",
-//                                                null
-//                                            ).takeIf { !it.isNullOrEmpty() },
-//
-//                                            reasonOfDeathId = if (jsonObject.has("reasonOfDeathId")) {
-//                                                jsonObject.optInt("reasonOfDeathId")
-//                                                    .takeIf { it != 0 } ?: -1
-//                                            } else -1,
-//
-//                                            placeOfDeath = jsonObject.optString(
-//                                                "placeOfDeath",
-//                                                null
-//                                            ).takeIf { !it.isNullOrEmpty() },
-//
-//                                            placeOfDeathId = if (jsonObject.has("placeOfDeathId")) {
-//                                                jsonObject.optInt("placeOfDeathId")
-//                                                    .takeIf { it != 0 } ?: -1
-//                                            } else -1,
-//
-//                                            otherPlaceOfDeath = jsonObject.optString(
-//                                                "otherPlaceOfDeath",
-//                                                null
-//                                            ).takeIf { !it.isNullOrEmpty() },
-//
-//
-//                                            regDate = benDataObj.getString("registrationDate"),
-//                                            benName = benDataObj.getString("firstName"),
-//                                            benSurname = benDataObj.getString("lastName"),
-//                                            gender = benDataObj.getString("gender"),
-//                                            age = benDataObj.getInt("age").toString(),
-//                                            mobileNo = benDataObj.getString("contact_number"),
-//                                            fatherName = benDataObj.getString("fatherName"),
-//                                            familyHeadName = houseDataObj.getString("familyHeadName"),
-//                                            rchId = benDataObj.getString("rchid"),
-//                                            hrpStatus = benDataObj.getBoolean("hrpStatus"),
-////                                            typeOfList = benDataObj.getString("registrationType"),
-//                                            syncState = if (benExists) SyncState.SYNCED else SyncState.SYNCING,
-//                                            dob = 0L,
-//                                            relToHeadId = 0,
-//                                            isConsent = false,
-//                                            isSpouseAdded = false,
-//                                            isChildrenAdded = false,
-//                                            isMarried = false,
-//                                            reproductiveStatusId =  benDataObj.getInt("reproductiveStatusId"),
-//                                        )
-//                                    )
-//                                }
-//                                try {
-//                                    householdDao.upsert(
-//                                        *getHouseholdCacheFromServerResponse(
-//                                            responseString
-//                                        ).toTypedArray()
-//                                    )
-//                                } catch (e: Exception) {
-//                                    Timber.d("HouseHold entries not synced $e")
-//                                    // StopTB worklist can be beneficiary-only; do not block beneficiary upsert.
-//                                }
-//                                val benCacheList = getBenCacheFromServerResponse(responseString)
-//                                benDao.upsert(*benCacheList.toTypedArray())
-//
-//                                Timber.d("GeTBenDataList: $pageSize $benDataList")
-//                                return@withContext Pair(pageSize, benDataList)
-//                            }
-//                            throw IllegalStateException("Response code !-100")
-//                        } else {
-//                            Timber.e("getBenData() returned error message : $errorMessage")
-//                            throw IllegalStateException("Response code !-100")
-//                        }
-//                    }
-//                }
-//
-//            } catch (e: Exception) {
-//                Timber.e("get_ben error : $e")
-//            }
-//            Timber.d("get_ben data : $benDataList")
-//            Pair(0, benDataList)
-//        }
-//    }
 
     private fun getLongFromDate(date: String): Long {
         return getLongFromDateOrNull(date) ?: 0L
@@ -1470,599 +1573,6 @@ class BenRepo @Inject constructor(
     }
 
     var count = 0
-//    private suspend fun getBenCacheFromServerResponse(response: String): MutableList<BenRegCache> {
-//        val jsonObj = JSONObject(response)
-//        val result = mutableListOf<BenRegCache>()
-//
-//        val responseStatusCode = jsonObj.getInt("statusCode")
-//        if (responseStatusCode == 200) {
-//            val jsonArray = getResponseDataArray(jsonObj)
-//
-//            if (jsonArray.length() != 0) {
-//                for (i in 0 until jsonArray.length()) {
-//                    val jsonObject = jsonArray.getJSONObject(i)
-//                    val benDataObj = jsonObject.getJSONObject("beneficiaryDetails")
-//                    val abhaHealthDetailsObj = jsonObject.optJSONObject("abhaHealthDetails") ?: JSONObject()
-//                    val anthropometryObj = jsonObject.optJSONObject("anthropometry")
-//                    val stopTBDetailsObj = jsonObject.optJSONObject("stopTBDetails")
-//                    val fullName = benDataObj.optStringOrNull("benName").orEmpty().trim()
-//                    val firstNameFromFullName = fullName.substringBefore(" ").takeIf { it.isNotBlank() }
-//                    val lastNameFromFullName = fullName.substringAfter(" ", "").takeIf { it.isNotBlank() }
-//                    val dobMillis = benDataObj.optStringOrNull("dob")?.let { getLongFromDate(it) } ?: 0L
-//                    val ageUnitText = benDataObj.optStringOrNull("age_unit") ?: "Years"
-//                    val currentLocation = preferenceDao.getLocationRecord()
-//                    val createdByValue = benDataObj.optStringOrNull("createdBy")
-//                        ?: preferenceDao.getLoggedInUser()?.userName
-//                        ?: ""
-//                    val createdDateValue = benDataObj.optStringOrNull("createdDate")
-//                        ?: benDataObj.optStringOrNull("registrationDate")
-//                    val updatedDateValue = benDataObj.optStringOrNull("updatedDate") ?: createdDateValue
-//                    val ageValue = if (benDataObj.has("age")) {
-//                        benDataObj.optInt("age")
-//                    } else if (dobMillis > 0L) {
-//                        BenBasicCache.getAgeFromDob(dobMillis)
-//                    } else {
-//                        0
-//                    }
-//
-////                    val houseDataObj = jsonObject.getJSONObject("householdDetails")
-////                    val cbacDataObj = jsonObject.getJSONObject("cbacDetails")
-//                    val childDataObj = jsonObject.optJSONObject("bornbirthDeatils") ?: JSONObject()
-//                    val benId =
-//                        if (jsonObject.has("benficieryid")) jsonObject.getLong("benficieryid") else -1L
-//                    val hhId =
-//                        if (jsonObject.has("houseoldId")) jsonObject.getLong("houseoldId") else -1L
-//
-//                    if(benId == 700623622919L){
-//                        Timber.d("====5224::BenPull benId=$benId | benExists=${benDao.getBen(benId) != null} | has doYouHavechildren=${jsonObject.has("doYouHavechildren")} val=${jsonObject.optBoolean("doYouHavechildren")} | has isMarried=${jsonObject.has("isMarried")} val=${jsonObject.optBoolean("isMarried")} | has isSpouseAdded=${jsonObject.has("isSpouseAdded")} val=${jsonObject.optBoolean("isSpouseAdded")} | has isChildrenAdded=${jsonObject.has("isChildrenAdded")} val=${jsonObject.optBoolean("isChildrenAdded")} | has noOfchildren=${jsonObject.has("noOfchildren")} val=${jsonObject.optInt("noOfchildren")}")
-//                    }
-//
-//                    if (benId == -1L) continue
-//                    val benExists = benDao.getBen(benId) != null
-//
-//                    if (benExists) {
-//                        continue
-//                    }
-//                    // StopTB: No household check needed - hhId can be -1 for direct beneficiaries
-//
-//                    try {
-//                        result.add(
-//                            BenRegCache(
-//                                householdId = if (jsonObject.has("houseoldId")) jsonObject.getLong("houseoldId") else -1L,
-//                                beneficiaryId = jsonObject.getLong("benficieryid"),
-//                                isDeath = if (jsonObject.has("isDeath")) jsonObject.optBoolean("isDeath") else false,
-//                                isDeathValue = jsonObject.optString("isDeath", null)
-//                                    .takeIf { !it.isNullOrEmpty() },
-//                                dateOfDeath = jsonObject.optString("dateOfDeath", null)
-//                                    .takeIf { !it.isNullOrEmpty() },
-//                                timeOfDeath = jsonObject.optString("timeOfDeath", null)
-//                                    .takeIf { !it.isNullOrEmpty() },
-//                                reasonOfDeath = jsonObject.optString("reasonOfDeath", null)
-//                                    .takeIf { !it.isNullOrEmpty() },
-//                                reasonOfDeathId = if (jsonObject.has("reasonOfDeathId")) {
-//                                    jsonObject.optInt("reasonOfDeathId").takeIf { it != 0 } ?: -1
-//                                } else -1,
-//
-//                                placeOfDeath = jsonObject.optString("placeOfDeath", null)
-//                                    .takeIf { !it.isNullOrEmpty() },
-//
-//                                placeOfDeathId = if (jsonObject.has("placeOfDeathId")) {
-//                                    jsonObject.optInt("placeOfDeathId").takeIf { it != 0 } ?: -1
-//                                } else -1,
-//
-//                                otherPlaceOfDeath = jsonObject.optString("otherPlaceOfDeath", null)
-//                                    .takeIf { !it.isNullOrEmpty() },
-//
-//
-//                                ashaId = jsonObject.optInt("ashaId", 0),
-//                                benRegId = jsonObject.getLong("BenRegId"),
-//                                isNewAbha = if (abhaHealthDetailsObj.has("isNewAbha")) abhaHealthDetailsObj.getBoolean(
-//                                    "isNewAbha"
-//                                ) else false,
-//                                age = ageValue,
-//                                isDeactivate = if (benDataObj.has("isDeactivate")) benDataObj.getBoolean("isDeactivate") else false,
-//                                ageUnit = if (benDataObj.has("gender")) {
-//                                    when (ageUnitText) {
-//                                        "Years" -> AgeUnit.YEARS
-//                                        "Months" -> AgeUnit.MONTHS
-//                                        "Days" -> AgeUnit.DAYS
-//                                        else -> AgeUnit.YEARS
-//                                    }
-//                                } else null,
-//                                ageUnitId = when (ageUnitText) {
-//                                    "Years" -> 3
-//                                    "Months" -> 2
-//                                    "Days" -> 1
-//                                    else -> 3
-//                                },
-//                                isKid = !(ageUnitText == "Years" && ageValue > 14),
-//                                isAdult = (ageUnitText == "Years" && ageValue > 14),
-////                                userImageBlob = getCompressedByteArray(benId, benDataObj),
-//                                regDate = if (benDataObj.has("registrationDate")) getLongFromDate(
-//                                    benDataObj.getString("registrationDate")
-//                                ) else 0,
-//                                firstName = benDataObj.optStringOrNull("firstName") ?: firstNameFromFullName,
-//                                lastName = benDataObj.optStringOrNull("lastName") ?: lastNameFromFullName,
-//
-//                                genderId = benDataObj.getInt("genderId"),
-//                                gender = if (benDataObj.has("gender")) {
-//                                    when (benDataObj.getInt("genderId")) {
-//                                        1 -> Gender.MALE
-//                                        2 -> Gender.FEMALE
-//                                        3 -> Gender.TRANSGENDER
-//                                        4 -> Gender.PREFER_NOT_TO_SAY
-//                                        else -> Gender.MALE
-//                                    }
-//                                } else null,
-//                                dob = dobMillis,
-//
-//                                fatherName = benDataObj.optStringOrNull("fatherName"),
-//                                personFrom = stopTBDetailsObj?.optStringOrNull("personFrom"),
-//                                typeOfCaseFinding = stopTBDetailsObj?.optStringOrNull("caseFindingType"),
-//                                height = anthropometryObj?.optDouble("height")?.takeIf { !it.isNaN() },
-//                                weight = anthropometryObj?.optDouble("weight")?.takeIf { !it.isNaN() },
-//                                bmi = anthropometryObj?.optDouble("bmi")?.takeIf { !it.isNaN() },
-//                                temperature = anthropometryObj?.optDouble("temperatureValue")?.takeIf { !it.isNaN() },
-//                                motherName = benDataObj.optStringOrNull("motherName"),
-//                                familyHeadRelation = if (benDataObj.has("familyHeadRelation")) benDataObj.getString(
-//                                    "familyHeadRelation"
-//                                ) else null,
-//                                familyHeadRelationPosition = if (benDataObj.has("familyHeadRelationPosition")) benDataObj.getInt("familyHeadRelationPosition") else 0,
-////                            familyHeadRelationOther = benDataObj.getString("familyHeadRelationOther"),
-//                                mobileNoOfRelation = if (benDataObj.has("mobilenoofRelation")) benDataObj.getString(
-//                                    "mobilenoofRelation"
-//                                ) else null,
-//                                mobileNoOfRelationId = if (benDataObj.has("mobilenoofRelationId")) benDataObj.getInt(
-//                                    "mobilenoofRelationId"
-//                                ) else 0,
-//                                mobileOthers = if (benDataObj.has("mobileOthers") && benDataObj.getString(
-//                                        "mobileOthers"
-//                                    ).isNotEmpty()
-//                                ) benDataObj.getString(
-//                                    "mobileOthers"
-//                                ) else null,
-//                                contactNumber = if (benDataObj.has("contact_number")) benDataObj.getString(
-//                                    "contact_number"
-//                                ).toLongOrNull() else null,
-////                            literacy = literacy,
-//                                literacyId = if (benDataObj.has("literacyId")) benDataObj.getInt("literacyId") else 0,
-//                                communityId = benDataObj.optInt("communityId", 0),
-//                                community = benDataObj.optStringOrNull("community"),
-//                                religion = if (benDataObj.has("religion")) benDataObj.getString("religion") else null,
-//                                religionId = if (benDataObj.has("religionID")) benDataObj.getInt("religionID") else 0,
-//                                religionOthers = if (benDataObj.has("religionOthers") && benDataObj.getString(
-//                                        "religionOthers"
-//                                    ).isNotEmpty()
-//                                ) benDataObj.getString(
-//                                    "religionOthers"
-//                                ) else null,
-//                                rchId = if (benDataObj.has("rchid")) benDataObj.getString("rchid") else null,
-//                                occupation = if (benDataObj.has("occupation")) benDataObj.getString("occupation") else null,
-//                                economicStatus = if (benDataObj.has("economicStatus")) benDataObj.getString("economicStatus")
-//                                    else if (benDataObj.has("type_bpl_apl")) benDataObj.getString("type_bpl_apl") else null,
-//                                economicStatusId = if (benDataObj.has("economicStatusId")) benDataObj.getInt("economicStatusId")
-//                                    else if (benDataObj.has("bpl_aplId")) benDataObj.getInt("bpl_aplId") else null,
-//                                residentialArea = if (benDataObj.has("residentialArea")) benDataObj.getString("residentialArea") else null,
-//                                residentialAreaId = if (benDataObj.has("residentialAreaId")) benDataObj.getInt("residentialAreaId") else null,
-//                                otherResidentialArea = if (benDataObj.has("otherResidentialArea")) benDataObj.getString("otherResidentialArea")
-//                                    else if (benDataObj.has("other_residentialArea")) benDataObj.getString("other_residentialArea") else null,
-////                            registrationType = if (benDataObj.has("registrationType")) {
-////                                when (benDataObj.getString("registrationType")) {
-////                                    "NewBorn" -> {
-////                                        if (benDataObj.getString("age_unit") != "Years" || benDataObj.getInt(
-////                                                "age"
-////                                            ) < 2
-////                                        ) TypeOfList.INFANT
-////                                        else if (benDataObj.getInt("age") < 6) TypeOfList.CHILD
-////                                        else TypeOfList.ADOLESCENT
-////                                    }
-////                                    "General Beneficiary", "सामान्य लाभार्थी" -> if (benDataObj.has(
-////                                            "reproductiveStatus"
-////                                        )
-////                                    ) {
-////                                        with(benDataObj.getString("reproductiveStatus")) {
-////                                            when {
-////                                                contains("Eligible Couple") || contains("पात्र युगल") -> TypeOfList.ELIGIBLE_COUPLE
-////                                                contains("Antenatal Mother") -> TypeOfList.ANTENATAL_MOTHER
-////                                                contains("Delivery Stage") -> TypeOfList.DELIVERY_STAGE
-////                                                contains("Postnatal Mother") -> TypeOfList.POSTNATAL_MOTHER
-////                                                contains("Menopause Stage") -> TypeOfList.MENOPAUSE
-////                                                contains("Teenager") || contains("किशोरी") -> TypeOfList.TEENAGER
-////                                                else -> TypeOfList.GENERAL
-////                                            }
-////                                        }
-////                                    } else TypeOfList.GENERAL
-////                                    else -> TypeOfList.GENERAL
-////                                }
-////                            } else TypeOfList.OTHER,
-//                                latitude = if (benDataObj.has("latitude")) benDataObj.optDouble("latitude") else 0.0,
-//                                longitude = if (benDataObj.has("longitude")) benDataObj.optDouble("longitude") else 0.0,
-//                                aadharNum = if (benDataObj.has("aadhaNo")) benDataObj.getString("aadhaNo") else null,
-//                                aadharNumId = if (benDataObj.has("aadha_noId")) benDataObj.getInt("aadha_noId") else 0,
-//                                hasAadhar = if (benDataObj.has("aadhaNo")) benDataObj.getString("aadhaNo") != "" else false,
-//                                hasAadharId = if (benDataObj.optInt("aadha_noId", 0) == 1) 1 else 0,
-////                            bankAccountId = benDataObj.getString("bank_accountId"),
-//                                bankAccount = if (benDataObj.has("bankAccount")) benDataObj.getString(
-//                                    "bankAccount"
-//                                ) else null,
-//                                nameOfBank = if (benDataObj.has("nameOfBank")) benDataObj.getString(
-//                                    "nameOfBank"
-//                                ) else null,
-////                            nameOfBranch = benDataObj.getString("nameOfBranch"),
-//                                ifscCode = if (benDataObj.has("ifscCode")) benDataObj.getString("ifscCode") else null,
-////                            needOpCare = benDataObj.getString("need_opcare"),
-//                                needOpCareId = if (benDataObj.has("need_opcareId")) benDataObj.getInt(
-//                                    "need_opcareId"
-//                                ) else 0,
-//                                ncdPriority = if (benDataObj.has("ncd_priority")) benDataObj.getInt(
-//                                    "ncd_priority"
-//                                ) else 0,
-////                            cbacAvailable = cbacDataObj.length() != 0,
-//                                guidelineId = if (benDataObj.has("guidelineId")) benDataObj.getString(
-//                                    "guidelineId"
-//                                ) else null,
-//                                isHrpStatus = if (benDataObj.has("hrpStatus")) benDataObj.getBoolean(
-//                                    "hrpStatus"
-//                                ) else false,
-////                            hrpIdentificationDate = hrp_identification_date,
-////                            hrpLastVisitDate = hrp_last_vist_date,
-////                            nishchayPregnancyStatus = nishchayPregnancyStatus,
-////                            nishchayPregnancyStatusPosition = nishchayPregnancyStatusPosition,
-////                            nishchayDeliveryStatus = nishchayDeliveryStatus,
-////                            nishchayDeliveryStatusPosition = nishchayDeliveryStatusPosition,
-////                            nayiPahalDeliveryStatus = nayiPahalDeliveryStatus,
-////                            nayiPahalDeliveryStatusPosition = nayiPahalDeliveryStatusPosition,
-////                            suspectedNcd = if (cbacDataObj.has("suspected_ncd")) cbacDataObj.getString(
-////                                "suspected_ncd"
-////                            ) else null,
-////                            suspectedNcdDiseases = if (cbacDataObj.has("suspected_ncd_diseases")) cbacDataObj.getString(
-////                                "suspected_ncd_diseases"
-////                            ) else null,
-////                            suspectedTb = if (cbacDataObj.has("suspected_tb")) cbacDataObj.getString(
-////                                "suspected_tb"
-////                            ) else null,
-////                            confirmed_Ncd = if (cbacDataObj.has("confirmed_ncd")) cbacDataObj.getString(
-////                                "confirmed_ncd"
-////                            ) else null,
-////                            confirmedHrp = if (cbacDataObj.has("confirmed_hrp")) cbacDataObj.getString(
-////                                "confirmed_hrp"
-////                            ) else null,
-////                            confirmedTb = if (cbacDataObj.has("confirmed_tb")) cbacDataObj.getString(
-////                                "confirmed_tb"
-////                            ) else null,
-////                            confirmedNcdDiseases = if (cbacDataObj.has("confirmed_ncd_diseases")) cbacDataObj.getString(
-////                                "confirmed_ncd_diseases"
-////                            ) else null,
-////                            diagnosisStatus = if (cbacDataObj.has("diagnosis_status")) cbacDataObj.getString(
-////                                "diagnosis_status"
-////                            ) else null,
-//                                locationRecord = LocationRecord(
-//                                    country = currentLocation?.country ?: LocationEntity(1, "India"),
-//                                    state = LocationEntity(
-//                                        if (benDataObj.has("stateId")) benDataObj.getInt("stateId") else currentLocation?.state?.id ?: 0,
-//                                        benDataObj.optStringOrNull("stateName") ?: currentLocation?.state?.name.orEmpty(),
-//                                    ),
-//                                    district = LocationEntity(
-//                                        benDataObj.optInt("districtid", currentLocation?.district?.id ?: 0),
-//                                        benDataObj.optStringOrNull("districtname") ?: currentLocation?.district?.name.orEmpty(),
-//                                    ),
-//                                    block = LocationEntity(
-//                                        benDataObj.optInt("blockId", currentLocation?.block?.id ?: 0),
-//                                        if (benDataObj.has("facilitySelection") &&
-//                                            !benDataObj.isNull("facilitySelection") &&
-//                                            benDataObj.getString("facilitySelection").isNotBlank()
-//                                        ) {
-//                                            benDataObj.getString("facilitySelection")
-//                                        } else {
-//                                            benDataObj.optStringOrNull("blockName") ?: currentLocation?.block?.name.orEmpty()
-//                                        },
-//                                    ),
-//                                    village = LocationEntity(
-//                                        benDataObj.getInt("villageId"),
-//                                        benDataObj.getString("villageName"),
-//                                    ),
-//                                    tu = stopTBDetailsObj?.optInt("tuId")?.takeIf { it > 0 }?.let { id ->
-//                                        LocationEntity(id, stopTBDetailsObj.optStringOrNull("tuName").orEmpty())
-//                                    } ?: currentLocation?.tu,
-//                                    healthFacility = stopTBDetailsObj?.optInt("healthFacilityId")?.takeIf { it > 0 }?.let { id ->
-//                                        LocationEntity(id, stopTBDetailsObj.optStringOrNull("healthFacilityName").orEmpty())
-//                                    } ?: currentLocation?.healthFacility,
-//                                ),
-//                                processed = "P",
-//                                serverUpdatedStatus = 1,
-//                                createdBy = createdByValue,
-//                                updatedBy = benDataObj.optStringOrNull("updatedBy") ?: createdByValue,
-//                                createdDate = createdDateValue?.let { getLongFromDate(it) } ?: 0L,
-//                                updatedDate = updatedDateValue?.let { getLongFromDate(it) } ?: 0L,
-//                                userImage = if (benDataObj.has("user_image"))
-//                                    ImageUtils.saveBenImageFromServerToStorage(
-//                                        context,
-//                                        benDataObj.getString("user_image"),
-//                                        benId
-//                                    ) else null,
-//                                kidDetails = if (childDataObj.length() == 0) null else BenRegKid(
-//                                    childRegisteredAWCId = if (benDataObj.has("childRegisteredAWCID")) benDataObj.getInt(
-//                                        "childRegisteredAWCID"
-//                                    ) else 0,
-//                                    childRegisteredSchoolId = if (benDataObj.has("childRegisteredSchoolID")) benDataObj.getInt(
-//                                        "childRegisteredSchoolID"
-//                                    ) else 0,
-//                                    typeOfSchoolId = if (benDataObj.has("typeofSchoolID")) benDataObj.getInt(
-//                                        "typeofSchoolID"
-//                                    ) else 0,
-//                                    birthPlace = if (childDataObj.has("birthPlace")) childDataObj.getString(
-//                                        "birthPlace"
-//                                    ) else null,
-//                                    birthPlaceId = if (childDataObj.has("birthPlaceid")) childDataObj.getInt(
-//                                        "birthPlaceid"
-//                                    ) else 0,
-//                                    facilityName = if (childDataObj.has("facilityName")) childDataObj.getString(
-//                                        "facilityName"
-//                                    ) else null,
-//                                    facilityId = if (childDataObj.has("facilityid")) childDataObj.getInt(
-//                                        "facilityid"
-//                                    ) else 0,
-//                                    facilityOther = if (childDataObj.has("facilityOther")) childDataObj.getString(
-//                                        "facilityOther"
-//                                    ) else null,
-//                                    placeName = if (childDataObj.has("placeName")) childDataObj.getString(
-//                                        "placeName"
-//                                    ) else null,
-//                                    conductedDelivery = if (childDataObj.has("conductedDelivery")) childDataObj.getString(
-//                                        "conductedDelivery"
-//                                    ) else null,
-//                                    conductedDeliveryId = if (childDataObj.has("conductedDeliveryid")) childDataObj.getInt(
-//                                        "conductedDeliveryid"
-//                                    ) else 0,
-//                                    conductedDeliveryOther = if (childDataObj.has("conductedDeliveryOther")) childDataObj.getString(
-//                                        "conductedDeliveryOther"
-//                                    ) else null,
-//                                    deliveryType = if (childDataObj.has("deliveryType")) childDataObj.getString(
-//                                        "deliveryType"
-//                                    ) else null,
-//                                    deliveryTypeId = if (childDataObj.has("deliveryTypeid")) childDataObj.getInt(
-//                                        "deliveryTypeid"
-//                                    ) else 0,
-//                                    complications = if (childDataObj.has("complecations")) childDataObj.getString(
-//                                        "complecations"
-//                                    ) else null,
-//                                    complicationsId = if (childDataObj.has("complecationsid")) childDataObj.getInt(
-//                                        "complecationsid"
-//                                    ) else 0,
-//                                    complicationsOther = if (childDataObj.has("complicationsOther")) childDataObj.getString(
-//                                        "complicationsOther"
-//                                    ) else null,
-//                                    term = if (childDataObj.has("term")) childDataObj.getString("term") else null,
-//                                    termId = if (childDataObj.has("termid")) childDataObj.getInt("termid") else 0,
-////                                    gestationalAge  = if(childDataObj.has("gestationalAge")) childDataObj.getString("gestationalAge") else null,
-//                                    gestationalAgeId = if (childDataObj.has("gestationalAgeid")) childDataObj.getInt(
-//                                        "gestationalAgeid"
-//                                    ) else 0,
-////                                    corticosteroidGivenMother  = if(childDataObj.has("corticosteroidGivenMother")) childDataObj.getString("corticosteroidGivenMother") else null,
-//                                    corticosteroidGivenMotherId = if (childDataObj.has("corticosteroidGivenMotherid")) childDataObj.getInt(
-//                                        "corticosteroidGivenMotherid"
-//                                    ) else 0,
-//                                    criedImmediately = if (childDataObj.has("criedImmediately")) childDataObj.getString(
-//                                        "criedImmediately"
-//                                    ) else null,
-//                                    criedImmediatelyId = if (childDataObj.has("criedImmediatelyid")) childDataObj.getInt(
-//                                        "criedImmediatelyid"
-//                                    ) else 0,
-//                                    birthDefects = if (childDataObj.has("birthDefects")) childDataObj.getString(
-//                                        "birthDefects"
-//                                    ) else null,
-//                                    birthDefectsId = if (childDataObj.has("birthDefectsid")) childDataObj.getInt(
-//                                        "birthDefectsid"
-//                                    ) else 0,
-//                                    birthDefectsOthers = if (childDataObj.has("birthDefectsOthers")) childDataObj.getString(
-//                                        "birthDefectsOthers"
-//                                    ) else null,
-//                                    heightAtBirth = if (childDataObj.has("heightAtBirth")) childDataObj.getDouble(
-//                                        "heightAtBirth"
-//                                    ) else 0.0,
-//                                    weightAtBirth = if (childDataObj.has("weightAtBirth")) childDataObj.getDouble(
-//                                        "weightAtBirth"
-//                                    ) else 0.0,
-//                                    feedingStarted = if (childDataObj.has("feedingStarted")) childDataObj.getString(
-//                                        "feedingStarted"
-//                                    ) else null,
-//                                    feedingStartedId = if (childDataObj.has("feedingStartedid")) childDataObj.getInt(
-//                                        "feedingStartedid"
-//                                    ) else 0,
-//                                    birthDosage = if (childDataObj.has("birthDosage")) childDataObj.getString(
-//                                        "birthDosage"
-//                                    ) else null,
-//                                    birthDosageId = if (childDataObj.has("birthDosageid")) childDataObj.getInt(
-//                                        "birthDosageid"
-//                                    ) else 0,
-//                                    opvBatchNo = if (childDataObj.has("opvBatchNo")) childDataObj.getString(
-//                                        "opvBatchNo"
-//                                    ) else null,
-////                                opvGivenDueDate  = childDataObj.getString("opvGivenDueDate"),
-////                                opvDate  = childDataObj.getString("opvDate"),
-//                                    bcdBatchNo = if (childDataObj.has("bcdBatchNo")) childDataObj.getString(
-//                                        "bcdBatchNo"
-//                                    ) else null,
-////                                bcgGivenDueDate  = childDataObj.getString("bcgGivenDueDate"),
-////                                bcgDate  = childDataObj.getString("bcgDate"),
-//                                    hptBatchNo = if (childDataObj.has("hptdBatchNo")) childDataObj.getString(
-//                                        "hptdBatchNo"
-//                                    ) else null,
-////                                hptGivenDueDate  = childDataObj.getString("hptGivenDueDate"),
-////                                hptDate  = childDataObj.getString("hptDate"),
-//                                    vitaminKBatchNo = if (childDataObj.has("vitaminkBatchNo")) childDataObj.getString(
-//                                        "vitaminkBatchNo"
-//                                    ) else null,
-////                                vitaminKGivenDueDate  =  childDataObj.getString("vitaminKGivenDueDate"),
-////                                vitaminKDate =  childDataObj.getString("vitaminKDate"),
-//                                    deliveryTypeOther = if (childDataObj.has("deliveryTypeOther")) childDataObj.getString(
-//                                        "deliveryTypeOther"
-//                                    ) else null,
-//
-////                                motherBenId =  childDataObj.getString("conductedDeliveryOther"),
-////                                childMotherName =  childDataObj.getString("conductedDeliveryOther"),
-////                                motherPosition =  childDataObj.getString("conductedDeliveryOther"),
-//                                    birthBCG = if (childDataObj.has("birthBCG")) childDataObj.getBoolean(
-//                                        "birthBCG"
-//                                    ) else false,
-//                                    birthHepB = if (childDataObj.has("birthHepB")) childDataObj.getBoolean(
-//                                        "birthHepB"
-//                                    ) else false,
-//                                    birthOPV = if (childDataObj.has("birthOPV")) childDataObj.getBoolean(
-//                                        "birthOPV"
-//                                    ) else false,
-//                                    birthCertificateFileBackView = if (childDataObj.has("birthOPV")) childDataObj.getString(
-//                                        "birthOPV"
-//                                    ) else "",
-//                                    birthCertificateFileFrontView = if (childDataObj.has("birthOPV")) childDataObj.getString(
-//                                        "birthOPV"
-//                                    ) else ""
-//                                ),
-//                                genDetails = if (childDataObj.length() != 0) null else BenRegGen(
-//                                    maritalStatus = benDataObj.optStringOrNull("maritalstatus")
-//                                        ?: benDataObj.optStringOrNull("maritalStatus"),
-//                                    maritalStatusId = if (benDataObj.has("maritalstatusId")) benDataObj.getInt(
-//                                        "maritalstatusId"
-//                                    ) else 0,
-//                                    spouseName = if (benDataObj.has("spousename")) benDataObj.getString(
-//                                        "spousename"
-//                                    ) else null,
-//                                    ageAtMarriage = if (benDataObj.has("ageAtMarriage")) benDataObj.getInt(
-//                                        "ageAtMarriage"
-//                                    ) else 0,
-////                                dateOfMarriage = getLongFromDate(dateMarriage),
-//                                    marriageDate = if (benDataObj.has("marriageDate")) getLongFromDate(
-//                                        benDataObj.getString("marriageDate")
-//                                    ) else null,
-////                                menstrualStatus = menstrualStatus,
-////                                menstrualStatusId = if (benDataObj.has("menstrualStatusId")) benDataObj.getInt(
-////                                    "menstrualStatusId"
-////                                ) else null,
-////                                regularityOfMenstrualCycle = regularityofMenstrualCycle,
-////                                regularityOfMenstrualCycleId = if (benDataObj.has("regularityofMenstrualCycleId")) benDataObj.getInt(
-////                                    "regularityofMenstrualCycleId"
-////                                ) else 0,
-////                                lengthOfMenstrualCycle = lengthofMenstrualCycle,
-////                                lengthOfMenstrualCycleId = if (benDataObj.has("lengthofMenstrualCycleId")) benDataObj.getInt(
-////                                    "lengthofMenstrualCycleId"
-////                                ) else 0,
-////                                menstrualBFD = menstrualBFD,
-////                                menstrualBFDId = if (benDataObj.has("menstrualBFDId")) benDataObj.getInt(
-////                                    "menstrualBFDId"
-////                                ) else 0,
-////                                menstrualProblem = menstrualProblem,
-////                                menstrualProblemId = if (benDataObj.has("menstrualProblemId")) benDataObj.getInt(
-////                                    "menstrualProblemId"
-////                                ) else 0,
-////                                lastMenstrualPeriod = lastMenstrualPeriod,
-//                                    /**
-//                                     * part of reproductive status id mapping on @since Aug 7
-//                                     */
-//                                    reproductiveStatus = if (benDataObj.has("reproductiveStatus")) benDataObj.getString(
-//                                        "reproductiveStatus"
-//                                    ) else null,
-//                                    reproductiveStatusId = if (benDataObj.has("reproductiveStatusId")) {
-//                                        val idFromServer = benDataObj.getInt(
-//                                            "reproductiveStatusId"
-//                                        )
-//                                        when (idFromServer) {
-//                                            0 -> 0
-//                                            1 -> 1
-//                                            2, 3 -> 2
-//                                            4 -> 3
-//                                            5 -> 4
-//                                            6 -> 5
-//                                            else -> 5
-//                                        }
-//                                    } else 0,
-////                                lastDeliveryConducted = lastDeliveryConducted,
-////                                lastDeliveryConductedId = if (benDataObj.has("lastDeliveryConductedID")) benDataObj.getInt(
-////                                    "lastDeliveryConductedID"
-////                                ) else 0,
-////                                facilityName = facilitySelection,
-////                                whoConductedDelivery = whoConductedDelivery,
-////                                whoConductedDeliveryId = if (benDataObj.has("whoConductedDeliveryID")) benDataObj.getInt(
-////                                    "whoConductedDeliveryID"
-////                                ) else 0,
-////                                deliveryDate = deliveryDate,
-////                                expectedDateOfDelivery = if (benDataObj.has("expectedDateOfDelivery")) getLongFromDate(
-////                                    benDataObj.getString("expectedDateOfDelivery")
-////                                ) else null,
-////                                noOfDaysForDelivery = noOfDaysForDelivery,
-//                                ),
-//                                healthIdDetails = if (abhaHealthDetailsObj != null && abhaHealthDetailsObj.length() > 0) {
-//                                    BenHealthIdDetails(
-//                                        healthIdNumber = abhaHealthDetailsObj.getString("HealthIdNumber"),
-//                                        isNewAbha = if (abhaHealthDetailsObj.has("isNewAbha")) abhaHealthDetailsObj.getBoolean(
-//                                            "isNewAbha"
-//                                        ) else false,
-//                                        healthId = abhaHealthDetailsObj.getString("HealthID")
-//                                    )
-//
-//                                } else null,
-//                                syncState = SyncState.SYNCED,
-//                                isDraft = false,
-//                                isConsent = false,
-//                                isSpouseAdded = if (jsonObject.has("isSpouseAdded")) jsonObject.optBoolean("isSpouseAdded") else false,
-//                                isChildrenAdded = if (jsonObject.has("isChildrenAdded")) jsonObject.optBoolean("isChildrenAdded") else false,
-//                                isMarried = if (jsonObject.has("isMarried")) jsonObject.optBoolean("isMarried") else false,
-//                                doYouHavechildren = if (jsonObject.has("doYouHavechildren")) jsonObject.optBoolean("doYouHavechildren") else false,
-//                                noOfAliveChildren = if (jsonObject.has("noofAlivechildren")) jsonObject.optInt("noofAlivechildren") else 0,
-//                                noOfChildren = if (jsonObject.has("noOfchildren")) jsonObject.optInt("noOfchildren") else 0,
-//                            )
-//                        )
-//
-//
-//                        /*val registrationType = if (benDataObj.has("registrationType")) {
-//                            when (benDataObj.getString("registrationType")) {
-//                                "NewBorn" -> {
-//                                    if (benDataObj.getString("age_unit") != "Years" || benDataObj.getInt(
-//                                            "age"
-//                                        ) < 2
-//                                    ) TypeOfList.INFANT
-//                                    else if (benDataObj.getInt("age") < 6) TypeOfList.CHILD
-//                                    else TypeOfList.ADOLESCENT
-//                                }
-//                                "General Beneficiary", "सामान्य लाभार्थी" -> if (benDataObj.has(
-//                                        "reproductiveStatus"
-//                                    )
-//                                ) {
-//                                    when (benDataObj.getString("reproductiveStatus")) {
-//                                        "Eligible Couple" -> TypeOfList.ELIGIBLE_COUPLE
-//                                        "Antenatal Mother" -> TypeOfList.ANTENATAL_MOTHER
-//                                        "Delivery Stage" -> TypeOfList.DELIVERY_STAGE
-//                                        "Postnatal Mother" -> TypeOfList.POSTNATAL_MOTHER
-//                                        "Menopause" -> TypeOfList.MENOPAUSE
-//                                        "Teenager" -> TypeOfList.TEENAGER
-//                                        else -> TypeOfList.OTHER
-//                                    }
-//                                } else TypeOfList.GENERAL
-//                                else -> TypeOfList.GENERAL
-//                            }
-//                        } else TypeOfList.OTHER
-//                        Timber.d(
-//                            "Custom Validation: $registrationType, ${benDataObj.getString("age_unit")}, " + "${
-//                                benDataObj.getInt(
-//                                    "age"
-//                                )
-//                            }, ${benDataObj.getString("reproductiveStatus")}"
-//                        )*/
-//
-////                        if (benDataObj.has("benficieryid")){
-////                            count++
-////                            Timber.d("====050224,::$count")
-////                        }
-//                    } catch (e: JSONException) {
-//                        Timber.e("Beneficiary skipped: ${jsonObject.getLong("benficieryid")} with error $e")
-//                    } catch (e: NumberFormatException) {
-//                        Timber.e("Beneficiary skipped: ${jsonObject.getLong("benficieryid")} with error $e")
-//                    }
-//                }
-//            }
-//        }
-//        return result
-//    }
-
     private suspend fun getBenCacheFromServerResponse(
         response: String,
         pageNumber: Int = -1
@@ -2112,7 +1622,10 @@ class BenRepo @Inject constructor(
                         if (jsonObject.has("benficieryid")) jsonObject.getLong("benficieryid")
                         else -1L
 
-                    if (benId == -1L) continue
+                    if (benId == -1L) {
+                        logSyncSkip("BENEFICIARY", "PULL", "BENEFICIARY_ID_MISSING", "recordIndex" to i)
+                        continue
+                    }
 
                     val existingBen = benDao.getBen(benId)
 
@@ -2165,6 +1678,7 @@ class BenRepo @Inject constructor(
                         ?: jsonObject.optStringOrNull("nikshayID")
                         ?: stopTBDetailsObj.optStringOrNull("nikshayId")
                         ?: stopTBDetailsObj.optStringOrNull("nikshayID")
+                        ?.trim()?.takeIf { !it.equals("N/A", ignoreCase = true) }
 
                     val benGpsPairs = listOf(
                         demographicsObj.optDoubleOrNull("latitude") to demographicsObj.optDoubleOrNull("longitude"),
@@ -2604,6 +2118,8 @@ class BenRepo @Inject constructor(
                             result.add(serverBen)
                         } else {
                             if (existingBen.syncState != SyncState.SYNCED) {
+                                logSyncSkip("BENEFICIARY", "PULL", "LOCAL_PENDING_EDITS_PROTECTED",
+                                    "benId" to benId, "recordIndex" to i)
                                 // Local has unpushed edits or is mid-push: don't overwrite with server data
                                 skippedLocalUnsynced++   // TEMPORARY PERF INSTRUMENTATION
                                 nikshayIdValue?.takeIf { it.isNotBlank() && it != existingBen.nikshayId }?.let {
@@ -2624,6 +2140,8 @@ class BenRepo @Inject constructor(
                                 weight = serverBen.weight ?: existingBen.weight,
                                 bmi = serverBen.bmi ?: existingBen.bmi,
                                 temperature = serverBen.temperature ?: existingBen.temperature,
+                                // Pull often omits it; keep the known ID instead of wiping it.
+                                nikshayId = serverBen.nikshayId?.takeIf { it.isNotBlank() } ?: existingBen.nikshayId,
                                 placeOfCurrentLiving = livingSource.placeOfCurrentLiving,
                                 otherPlaceOfCurrentLiving = livingSource.otherPlaceOfCurrentLiving,
                                 institutionName = livingSource.institutionName,
@@ -2669,8 +2187,12 @@ class BenRepo @Inject constructor(
                             result.add(mergedBen)
                         }
                     } catch (e: JSONException) {
+                        logSyncSkip("BENEFICIARY", "PULL", "INVALID_RECORD", "recordIndex" to i,
+                            "benId" to jsonObject.optLong("benficieryid", -1L), "errorType" to e.javaClass.simpleName)
                         Timber.e("Beneficiary skipped: ${jsonObject.optLong("benficieryid", -1L)} with error $e")
                     } catch (e: NumberFormatException) {
+                        logSyncSkip("BENEFICIARY", "PULL", "INVALID_NUMBER", "recordIndex" to i,
+                            "benId" to jsonObject.optLong("benficieryid", -1L), "errorType" to e.javaClass.simpleName)
                         Timber.e("Beneficiary skipped: ${jsonObject.optLong("benficieryid", -1L)} with error $e")
                     }
                 }
@@ -2682,6 +2204,7 @@ class BenRepo @Inject constructor(
     private suspend fun getHouseholdCacheFromServerResponse(response: String): MutableList<HouseholdCache> {
         val jsonObj = JSONObject(response)
         val result = mutableListOf<HouseholdCache>()
+        val addedHouseholdIds = HashSet<Long>()
 
         val responseStatusCode = jsonObj.getInt("statusCode")
         if (responseStatusCode == 200) {
@@ -2698,17 +2221,23 @@ class BenRepo @Inject constructor(
                         val fromCorrect = if (jsonObject.has("householdId")) jsonObject.getLong("householdId").takeIf { it > 0L } else null
                         fromTypo ?: fromCorrect ?: -1L
                     }
-                    if (benId == -1L || hhId == -1L) continue
+                    if (benId == -1L || hhId == -1L) {
+                        logSyncSkip("HOUSEHOLD", "PULL", "BENEFICIARY_OR_HOUSEHOLD_ID_MISSING",
+                            "recordIndex" to i, "benId" to benId, "householdId" to hhId)
+                        continue
+                    }
                     val houseDataObj = jsonObject.getJSONObject("householdDetails")
                     val benDataObj = jsonObject.getJSONObject("beneficiaryDetails")
 
-                    val existingHh = householdDao.getHousehold(hhId)
-                    val resultContains = result.map { it.householdId }.contains(hhId)
-
-                    if (resultContains) {
+                    // PR 7.6: a household already added from this page is skipped before its
+                    // database lookup, and the check is a set lookup instead of a scan of the list
+                    // built so far. Same rule as before: only households actually added count.
+                    if (hhId in addedHouseholdIds) {
+                        logSyncSkip("HOUSEHOLD", "PULL", "DUPLICATE_HOUSEHOLD_IN_RESPONSE",
+                            "recordIndex" to i, "householdId" to hhId, "benId" to benId)
                         continue
                     }
-                    Timber.d("HouseHoldList $result")
+                    val existingHh = householdDao.getHousehold(hhId)
 
                     val hhGpsLatitude = houseDataObj.optDoubleOrNull("latitude")
                         ?: houseDataObj.optDoubleOrNull("gpsLatitude")
@@ -2761,7 +2290,9 @@ class BenRepo @Inject constructor(
                                 povertyLine = houseDataObj.optStringOrNull("type_bpl_apl"),
                                 povertyLineId = houseDataObj.optInt("bpl_aplId"),
                                 address = houseDataObj.optStringOrNull("address"),
-                             //   pinCode = houseDataObj.optInt("Pincode").takeIf { it > 0 }?.toString(),
+                                // Server field is "pincode" (FLW-API RMNCHHouseHoldDetails); 0 = not captured
+                                pinCode = (houseDataObj.optInt("pincode").takeIf { it > 0 }
+                                    ?: houseDataObj.optInt("Pincode").takeIf { it > 0 })?.toString(),
                             ),
                             details = HouseholdDetails(
                                 residentialArea = houseDataObj.optStringOrNull("residentialArea"),
@@ -2837,12 +2368,20 @@ class BenRepo @Inject constructor(
 
                         if (existingHh == null) {
                             result.add(serverHh)
+                            addedHouseholdIds.add(hhId)
                         } else {
                             if (existingHh.processed == "P") {
                                 result.add(serverHh)
+                                addedHouseholdIds.add(hhId)
+                            } else {
+                                logSyncSkip("HOUSEHOLD", "PULL", "LOCAL_PENDING_EDITS_PROTECTED",
+                                    "recordIndex" to i, "householdId" to hhId, "benId" to benId,
+                                    "localProcessed" to existingHh.processed)
                             }
                         }
                     } catch (e: JSONException) {
+                        logSyncSkip("HOUSEHOLD", "PULL", "INVALID_RECORD", "recordIndex" to i,
+                            "householdId" to hhId, "benId" to benId, "errorType" to e.javaClass.simpleName)
                         Timber.e("Household skipped: ${jsonObject.getLong("houseoldId")} with error $e")
                     }
 

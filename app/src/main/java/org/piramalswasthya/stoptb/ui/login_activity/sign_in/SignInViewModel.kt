@@ -12,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.piramalswasthya.stoptb.database.room.InAppDb
-import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.utils.CampHubUrlValidator
 import org.piramalswasthya.stoptb.helpers.Konstants
@@ -71,8 +70,7 @@ class SignInViewModel @Inject constructor(
         viewModelScope.launch {
             launch {
                 userRepo.unProcessedRecordCount.collect { value ->
-                    _unprocessedRecordsCount.value =
-                        value.filter { it.syncState != SyncState.SYNCED }.sumOf { it.count }
+                    _unprocessedRecordsCount.value = value
                 }
             }
         }
@@ -119,6 +117,7 @@ class SignInViewModel @Inject constructor(
         if (enabled) {
             checkCampHubConnection()
         } else {
+            org.piramalswasthya.stoptb.helpers.CampConnectionDiagnostics.observe(context, pref.getCampHubUrl(), false, "USER_DISABLED", "USER_ACTION")
             pref.setCampHubConnected(false)
             _campHubStatus.value = CampHubStatus.IDLE
         }
@@ -175,7 +174,7 @@ class SignInViewModel @Inject constructor(
     }
 
     private suspend fun pingCampHub(rawUrl: String): Boolean = withContext(Dispatchers.IO) {
-        CampHubReachability.isReachable(rawUrl)
+        org.piramalswasthya.stoptb.helpers.CampConnectionDiagnostics.checkReachability(context, rawUrl, "LOGIN_HEALTH")
     }
 
     /**
@@ -195,8 +194,6 @@ class SignInViewModel @Inject constructor(
                 database.clearAllTables()
             }
             pref.deleteForLogout()
-            // Process-wide backfill cursors must not carry into the next user's village.
-            org.piramalswasthya.stoptb.repositories.TBRepo.resetOrderIdBackfillState()
             pref.setLastSyncedTimeStamp(Konstants.defaultTimeStamp)
             if (restoreUsernameOnly) {
                 pref.setRememberedUsernameOnly(rememberedUser!!.trim())

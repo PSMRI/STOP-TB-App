@@ -27,7 +27,7 @@
                 android:layout_weight="1"
                 android:drawableStart="@drawable/ic_search"
                 android:drawablePadding="@dimen/padding_normal"
-                android:hint="Search Beneficiary"
+                android:hint="@string/household_search"
                 android:singleLine="true" />
 
             <androidx.cardview.widget.CardView
@@ -199,6 +199,22 @@
                 android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
                 android:visibility="gone" />
 
+        </FrameLayout>
+
+        <!-- Loader until the first page has loaded. -->
+        <FrameLayout
+            android:id="@+id/fl_loading"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            app:layout_constraintTop_toBottomOf="@id/ll_quick_refresh"
+            app:layout_constraintBottom_toTopOf="@id/btn_next_page">
+
+            <ProgressBar
+                android:id="@+id/pb_list_loading"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center"
+                android:indeterminateTint="?attr/colorPrimary" />
         </FrameLayout>
 
         <com.google.android.material.button.MaterialButton

@@ -1,5 +1,7 @@
 package org.piramalswasthya.stoptb.adapters
 
+import android.content.Context
+import org.piramalswasthya.stoptb.helpers.DiagnosticResultLabels
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.Spannable
@@ -25,6 +27,9 @@ import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.configuration.TBScreeningDataset
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
+import org.piramalswasthya.stoptb.databinding.RvItemBenVitalActionBinding
+import org.piramalswasthya.stoptb.databinding.RvItemBenAddSpouseBinding
+import org.piramalswasthya.stoptb.databinding.RvItemBenClassicDetailsBinding
 import org.piramalswasthya.stoptb.databinding.RvItemBenBinding
 import org.piramalswasthya.stoptb.helpers.getDateFromLong
 import org.piramalswasthya.stoptb.helpers.getPatientTypeByAge
@@ -39,16 +44,19 @@ import org.piramalswasthya.stoptb.model.RifResult
 import org.piramalswasthya.stoptb.model.TbDiagnosticsCardFields
 import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
 import org.piramalswasthya.stoptb.ui.setSyncStateForBen
+import org.piramalswasthya.stoptb.ui.TbDiagnosticsSnapshot
 import timber.log.Timber
+import org.piramalswasthya.stoptb.model.DiagnosticOrderType
+import org.piramalswasthya.stoptb.model.OrderAction
 
 data class ButtonConfig(
     val text: String,
     val colorRes: Int,
-    val action: String,
-    val type: String
+    val action: OrderAction,
+    val type: DiagnosticOrderType?
 )
 
-private fun String?.isMissingOrderId(): Boolean =
+internal fun String?.isMissingOrderId(): Boolean =
     isNullOrBlank() || equals("N/A", ignoreCase = true)
 
 // How long after a screening is saved a camp hub that creates referral orders may still be
@@ -116,6 +124,26 @@ class BenListAdapter(
         // Referral even if no data changes in the meantime. Posted on its own handler rather than
         // the view, so it can still be cancelled when the holder is rebound while detached.
         private val refreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+        /**
+         * The diagnostic order / result block is a ViewStub: only lists that show it build its ~40
+         * views. [vital] builds it on first use; [vitalOrNull] is for resets, which have nothing
+         * to reset while it was never built.
+         */
+        private val vitalOrNull: RvItemBenVitalActionBinding?
+            get() = binding.vitalAction.binding as? RvItemBenVitalActionBinding
+        private val addSpouseOrNull: RvItemBenAddSpouseBinding?
+            get() = binding.addSpouseStub.binding as? RvItemBenAddSpouseBinding
+        private val addSpouse: RvItemBenAddSpouseBinding
+            get() {
+                if (!binding.addSpouseStub.isInflated) binding.addSpouseStub.viewStub?.inflate()
+                return binding.addSpouseStub.binding as RvItemBenAddSpouseBinding
+            }
+        private val vital: RvItemBenVitalActionBinding
+            get() {
+                if (!binding.vitalAction.isInflated) binding.vitalAction.viewStub?.inflate()
+                return binding.vitalAction.binding as RvItemBenVitalActionBinding
+            }
         private var hubOrderRefresh: Runnable? = null
 
         private fun scheduleHubOrderRefresh(delayMs: Long) {
@@ -136,16 +164,6 @@ class BenListAdapter(
             }
         }
 
-        // Approximate number of message characters shown before truncation and "See more" is appended.
-        private val ERROR_MSG_COLLAPSED_BODY_LENGTH = 30
-
-        private fun compactAge(age: String): String {
-            val years = Regex("\\d+\\s+Years?", RegexOption.IGNORE_CASE).find(age)
-            val months = Regex("\\d+\\s+Months?", RegexOption.IGNORE_CASE).find(age)
-            val days = Regex("\\d+\\s+Days?", RegexOption.IGNORE_CASE).find(age)
-            return years?.value ?: months?.value ?: days?.value ?: age
-        }
-
         private fun formatDenialReason(reason: String?, other: String?): String {
             if (reason.isNullOrBlank()) return ""
             return reason.split("|").joinToString("\n") { r ->
@@ -157,18 +175,16 @@ class BenListAdapter(
             }
         }
 
-        private fun normalizedName(name: String): String =
-            name.trim().replace(Regex("\\s+"), " ").lowercase(java.util.Locale.ROOT)
-
         private fun bindErrorMsg(text: String?) {
             if (text.isNullOrBlank()) {
-                binding.tvErrorMsg.visibility = View.GONE
-                binding.tvErrorMsg.movementMethod = null
+                val block = vitalOrNull ?: return
+                block.tvErrorMsg.visibility = View.GONE
+                block.tvErrorMsg.movementMethod = null
                 return
             }
-            binding.tvErrorMsg.visibility = View.VISIBLE
-            binding.tvErrorMsg.highlightColor = Color.TRANSPARENT
-            binding.tvErrorMsg.movementMethod = LinkMovementMethod.getInstance()
+            vital.tvErrorMsg.visibility = View.VISIBLE
+            vital.tvErrorMsg.highlightColor = Color.TRANSPARENT
+            vital.tvErrorMsg.movementMethod = LinkMovementMethod.getInstance()
             renderErrorMsg(text, expanded = false)
         }
 
@@ -192,10 +208,10 @@ class BenListAdapter(
             )
 
             if (expanded) {
-                binding.tvErrorMsg.maxLines = Int.MAX_VALUE
+                vital.tvErrorMsg.maxLines = Int.MAX_VALUE
                 builder.append(text)
             } else {
-                binding.tvErrorMsg.maxLines = 2
+                vital.tvErrorMsg.maxLines = 2
                 builder.append(if (isTruncated) text.take(ERROR_MSG_COLLAPSED_BODY_LENGTH).trimEnd() + "…" else text)
             }
 
@@ -218,14 +234,14 @@ class BenListAdapter(
                     toggleStart, builder.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                 )
             }
-            binding.tvErrorMsg.text = builder
+            vital.tvErrorMsg.text = builder
         }
 
         private fun bindPillAndCaptions(
             status: String?,
             orderId: String?,
             benId: Long,
-            testType: String,
+            testType: DiagnosticOrderType,
             pref: PreferenceDao?,
             isPendingManualResultSync: Boolean,
             pillContainer: View,
@@ -235,7 +251,8 @@ class BenListAdapter(
             lastCheckedCaption: android.widget.TextView,
             pollingStoppedCaption: View,
             messageCaptionTitle: android.widget.TextView,
-            messageCaptionText: android.widget.TextView
+            messageCaptionText: android.widget.TextView,
+            waitingText: String? = null
         ) {
             val ctx = binding.root.context
 
@@ -289,11 +306,16 @@ class BenListAdapter(
                         messageCaptionText.text = ctx.getString(R.string.order_status_hub_disconnected_desc)
                     } else {
                         setPillIcon(spinning = true, staticRes = R.drawable.ic_health_person, tintRes = android.R.color.holo_orange_dark)
-                        pillText.text = ctx.getString(R.string.order_status_fetching_from_device)
+                        pillText.text = waitingText ?: ctx.getString(R.string.order_status_fetching_from_device)
                         pillText.setTextColor(ContextCompat.getColor(ctx, android.R.color.holo_orange_dark))
 
-                        val lastChecked = pref?.getLastCheckedTime(benId, testType) ?: 0L
-                        if (lastChecked > 0L) {
+                        val lastChecked = pref?.getLastCheckedTime(benId, testType.wireValue) ?: 0L
+                        if (pref?.isChangesFeedActive() == true) {
+                            // Results arrive only through the changes feed, so there is no per-order check time to show.
+                            statusDivider.visibility = View.VISIBLE
+                            lastCheckedCaption.visibility = View.VISIBLE
+                            lastCheckedCaption.text = ctx.getString(R.string.order_status_feed_auto_update)
+                        } else if (lastChecked > 0L) {
                             statusDivider.visibility = View.VISIBLE
                             lastCheckedCaption.visibility = View.VISIBLE
                             lastCheckedCaption.text = ctx.getString(
@@ -306,6 +328,16 @@ class BenListAdapter(
                         }
                         pollingStoppedCaption.visibility = View.GONE
                     }
+                }
+                // Invalid run ("Error-2"): the machine retests the same order; a manual result is still allowed.
+                status.equals(OrderStatus.INVALID.name, ignoreCase = true) -> {
+                    pillContainer.visibility = View.VISIBLE
+                    setPillIcon(spinning = false, staticRes = R.drawable.ic_exclamation_circle, tintRes = android.R.color.holo_orange_dark)
+                    pillText.text = ctx.getString(R.string.order_status_invalid_retest)
+                    pillText.setTextColor(ContextCompat.getColor(ctx, android.R.color.holo_orange_dark))
+                    statusDivider.visibility = View.GONE
+                    lastCheckedCaption.visibility = View.GONE
+                    pollingStoppedCaption.visibility = View.GONE
                 }
                 status.equals(OrderStatus.MANUAL_ENTRY.name, ignoreCase = true) -> {
                     pillContainer.visibility = View.VISIBLE
@@ -332,189 +364,194 @@ class BenListAdapter(
             tbDiag: TbDiagnosticsCardFields?,
             canActOnReferral: Boolean,
             pref: PreferenceDao?,
-            retryingBenIds: List<Long>,
+            retryingBenIds: Collection<Long>,
             clickListener: BenClickListener?
         ) {
             val ctx = binding.root.context
-            binding.llRifBlock.visibility = View.VISIBLE
+            vital.llRifBlock.visibility = View.VISIBLE
             val status = tbDiag?.rifOrderStatus
 
             // Reset per-bind (RecyclerView recycling).
-            binding.btnRifPrimary.visibility = View.GONE
-            binding.btnRifSecondary.visibility = View.GONE
-            binding.llRifSummaryStrip.visibility = View.GONE
-            binding.tvRifErrorMsg.visibility = View.GONE
-            binding.tvRifOrderStatus.visibility = View.GONE
-            binding.llRifOrderStatusPill.visibility = View.GONE
-            binding.tvRifLastCheckedCaption.visibility = View.GONE
-            binding.llRifPollingStoppedCaption.visibility = View.GONE
-            binding.btnRifPrimary.icon = null
-            binding.btnRifSecondary.icon = null
+            vital.btnRifPrimary.visibility = View.GONE
+            vital.btnRifSecondary.visibility = View.GONE
+            vital.llRifSummaryStrip.visibility = View.GONE
+            vital.tvRifErrorMsg.visibility = View.GONE
+            vital.tvRifOrderStatus.visibility = View.GONE
+            vital.llRifOrderStatusPill.visibility = View.GONE
+            vital.tvRifLastCheckedCaption.visibility = View.GONE
+            vital.llRifPollingStoppedCaption.visibility = View.GONE
+            vital.btnRifPrimary.icon = null
+            vital.btnRifSecondary.icon = null
 
+            val orderStatus = tbDiag?.trueNatOrderStatus
+            val rifDisplay = DiagnosticResultLabels.rif(ctx, tbDiag?.trueNatRifResult)
+            val rifReason = formatDenialReason(tbDiag?.reasonNotConductedRif, tbDiag?.reasonNotConductedRifOther)
+
+            fun bindRifPill(pillStatus: String?, pendingSync: Boolean) = bindPillAndCaptions(
+                pillStatus, tbDiag?.trueNatOrderId, item.benId, DiagnosticOrderType.SPUTUM_TRUENAT, pref, pendingSync,
+                vital.llRifOrderStatusPill, vital.ivRifOrderStatusPillIcon, vital.tvRifOrderStatusPillText,
+                vital.viewRifOrderStatusDivider, vital.tvRifLastCheckedCaption, vital.llRifPollingStoppedCaption,
+                vital.tvRifPollingStoppedCaptionTitle, vital.tvRifPollingStoppedCaptionText,
+                waitingText = ctx.getString(R.string.order_status_waiting_rif)
+            )
+
+            // RIF has no order of its own, so no Retry Referral / Create New Order here;
+            // a new MTB order (main button) brings a new RIF.
             when {
-                tbDiag?.rifManualResultPendingSync == true -> {
-                    binding.tvRifOrderStatus.visibility = View.GONE
-                    bindPillAndCaptions(
-                        status, tbDiag?.rifOrderId, item.benId, "MDR_RIF", pref, true,
-                        binding.llRifOrderStatusPill, binding.ivRifOrderStatusPillIcon, binding.tvRifOrderStatusPillText,
-                        binding.viewRifOrderStatusDivider, binding.tvRifLastCheckedCaption, binding.llRifPollingStoppedCaption,
-                        binding.tvRifPollingStoppedCaptionTitle, binding.tvRifPollingStoppedCaptionText
+                tbDiag?.rifManualResultPendingSync == true -> bindRifPill(orderStatus, pendingSync = true)
+                rifDisplay != null -> {
+                    vital.llRifSummaryStrip.visibility = View.VISIBLE
+                    vital.tvRifSummaryText.text = withDeviceUpdateNote(
+                        ctx.getString(R.string.order_status_rif_result, rifDisplay),
+                        DiagnosticResultLabels.replacedByDevice(
+                            "MDR_RIF", pref?.getManualEnteredResult(item.benId, "MDR_RIF"), tbDiag?.trueNatRifResult
+                        )
                     )
-                }
-                status.equals(OrderStatus.FAILED.name, ignoreCase = true) -> {
-                    if (!tbDiag?.errorMsgRif.isNullOrBlank()) {
-                        binding.tvRifErrorMsg.visibility = View.VISIBLE
-                        binding.tvRifErrorMsg.text = ctx.getString(R.string.error_message) + tbDiag?.errorMsgRif
-                    }
-                    binding.btnRifPrimary.visibility = View.VISIBLE
-                    binding.btnRifPrimary.text = ctx.getString(R.string.order_status_retry_referral)
-                    binding.btnRifPrimary.setBackgroundTintList(ContextCompat.getColorStateList(ctx, android.R.color.holo_red_dark))
-                    val enabled = canActOnReferral && !retryingBenIds.contains(item.benId)
-                    binding.btnRifPrimary.isEnabled = enabled
-                    binding.btnRifPrimary.alpha = if (enabled) 1.0f else 0.5f
-                    binding.btnRifPrimary.setOnClickListener {
-                        clickListener?.onClickOrderAction(item, "RETRY_PUSH", "MDR_RIF")
+                    vital.btnViewRifResult.setOnClickListener {
+                        clickListener?.onClickOrderAction(item, OrderAction.VIEW_RIF, DiagnosticOrderType.MDR_RIF)
                     }
                 }
-                status.equals(OrderStatus.COMPLETED.name, ignoreCase = true) -> {
-                    binding.llRifSummaryStrip.visibility = View.VISIBLE
-                    val standardized = RifResult.fromResultText(tbDiag?.trueNatRifResult)
-                    val displayVal = standardized?.displayValue ?: tbDiag?.trueNatRifResult ?: "Available"
-                    binding.tvRifSummaryText.text = "RIF Result: $displayVal"
-                    binding.btnViewRifResult.setOnClickListener {
-                        clickListener?.onClickOrderAction(item, "VIEW_RIF", "MDR_RIF")
-                    }
-                }
-                status.equals(OrderStatus.CLOSED.name, ignoreCase = true) -> {
-                    binding.tvRifOrderStatus.visibility = View.VISIBLE
-                    val reasonStr = formatDenialReason(tbDiag?.reasonNotConductedRif, tbDiag?.reasonNotConductedRifOther)
-                    binding.tvRifOrderStatus.text = if (reasonStr.isNotBlank()) {
-                        "Order Status: Closed — Not Conducted\nReason: $reasonStr"
+                rifReason.isNotBlank() || status.equals(OrderStatus.CLOSED.name, ignoreCase = true) -> {
+                    vital.tvRifOrderStatus.visibility = View.VISIBLE
+                    vital.tvRifOrderStatus.text = if (rifReason.isNotBlank()) {
+                        ctx.getString(R.string.order_status_rif_not_conducted, rifReason)
                     } else {
-                        "Order Status: Closed — Expired (Result not entered)"
-                    }
-                    binding.btnRifPrimary.visibility = View.VISIBLE
-                    binding.btnRifPrimary.text = ctx.getString(R.string.order_status_create_new_order)
-                    binding.btnRifPrimary.setBackgroundTintList(ContextCompat.getColorStateList(ctx, android.R.color.holo_blue_dark))
-                    val reorderEnabled = canActOnReferral && !retryingBenIds.contains(item.benId)
-                    binding.btnRifPrimary.isEnabled = reorderEnabled
-                    binding.btnRifPrimary.alpha = if (reorderEnabled) 1.0f else 0.5f
-                    binding.btnRifPrimary.setOnClickListener {
-                        clickListener?.onClickOrderAction(item, "REORDER", "MDR_RIF")
+                        ctx.getString(R.string.order_status_rif_closed)
                     }
                 }
-                // A missing order id on its own does NOT mean the referral failed. Every
-                // status this app stores for these three tests comes from the backend's own
-                // getBeneficiariesByStatus, which only ever reports beneficiaries that already
-                // HAVE an order - awaitingProviderResult, completed, awaitingManualEntry, failed
-                // and closed all imply one exists. A beneficiary referred from the registrar tab
-                // therefore arrives on the nurse tab with a real backend order, a status of
-                // PENDING or MANUAL_ENTRY, and no local order id yet, because that sweep carries
-                // benRegIds only. Offering "Retry Referral" there invites a duplicate order for
-                // a referral that already succeeded.
-                //
-                // A genuine failure is already caught by the FAILED branch above, so the only
-                // case left for retry is the one with no backend evidence at all: no status and
-                // no id, i.e. a referral this device never managed to push.
-                status.isNullOrBlank() && tbDiag?.rifOrderId.isMissingOrderId() -> {
-                    clickListener?.onClickOrderAction(item, "CHECK_PUSH_ACTIVE", "MDR_RIF")
-                    if (!tbDiag?.errorMsgRif.isNullOrBlank()) {
-                        binding.tvRifErrorMsg.visibility = View.VISIBLE
-                        binding.tvRifErrorMsg.text = ctx.getString(R.string.error_message) + tbDiag?.errorMsgRif
-                    }
-                    binding.btnRifPrimary.visibility = View.VISIBLE
-                    binding.btnRifPrimary.text = ctx.getString(R.string.order_status_retry_referral)
-                    binding.btnRifPrimary.setBackgroundTintList(ContextCompat.getColorStateList(ctx, android.R.color.holo_red_dark))
-                    val enabled = canActOnReferral && !retryingBenIds.contains(item.benId)
-                    binding.btnRifPrimary.isEnabled = enabled
-                    binding.btnRifPrimary.alpha = if (enabled) 1.0f else 0.5f
-                    binding.btnRifPrimary.setOnClickListener {
-                        clickListener?.onClickOrderAction(item, "RETRY_PUSH", "MDR_RIF")
+                // MTB Detected was saved here but has not reached the server yet; RIF can only
+                // be entered after it has.
+                tbDiag?.trueNatManualResultPendingSync == true -> bindRifPill(orderStatus, pendingSync = true)
+                // The vendor gave MTB Detected and completed the order without a RIF result
+                // (its RIF report is still to come); the server takes no manual RIF on it.
+                orderStatus.equals(OrderStatus.COMPLETED.name, ignoreCase = true) ->
+                    bindRifPill(OrderStatus.PENDING.name, pendingSync = false)
+                // The vendor reported the RIF test FAILED. The server takes a hand-entered RIF on a
+                // FAILED order (but no reasonToCloseRif), so only Enter RIF Result is offered.
+                orderStatus.equals(OrderStatus.FAILED.name, ignoreCase = true) -> {
+                    vital.tvRifErrorMsg.visibility = View.VISIBLE
+                    vital.tvRifErrorMsg.text = ctx.getString(R.string.order_status_rif_failed) +
+                            (tbDiag?.errorMsgTrueNat?.takeIf { it.isNotBlank() }?.let { " — $it" } ?: "")
+                    vital.btnRifPrimary.visibility = View.VISIBLE
+                    vital.btnRifPrimary.text = ctx.getString(R.string.order_status_enter_rif_result)
+                    vital.btnRifPrimary.icon = ContextCompat.getDrawable(ctx, R.drawable.ic_pencil)
+                    vital.btnRifPrimary.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
+                    vital.btnRifPrimary.setBackgroundTintList(ContextCompat.getColorStateList(ctx, android.R.color.holo_red_dark))
+                    vital.btnRifPrimary.isEnabled = canActOnReferral
+                    vital.btnRifPrimary.alpha = if (canActOnReferral) 1.0f else 0.5f
+                    vital.btnRifPrimary.setOnClickListener {
+                        clickListener?.onClickOrderAction(item, OrderAction.COMPLETE_RIF, DiagnosticOrderType.MDR_RIF)
                     }
                 }
-                else -> {
-                    binding.tvRifOrderStatus.visibility = View.GONE
-                    bindPillAndCaptions(
-                        status, tbDiag?.rifOrderId, item.benId, "MDR_RIF", pref, tbDiag?.rifManualResultPendingSync == true,
-                        binding.llRifOrderStatusPill, binding.ivRifOrderStatusPillIcon, binding.tvRifOrderStatusPillText,
-                        binding.viewRifOrderStatusDivider, binding.tvRifLastCheckedCaption, binding.llRifPollingStoppedCaption,
-                        binding.tvRifPollingStoppedCaptionTitle, binding.tvRifPollingStoppedCaptionText
-                    )
+                // PENDING (vendor running RIF), MANUAL_ENTRY (no vendor) or INVALID (RIF run was
+                // invalid, the machine retests): RIF can be entered or closed by hand.
+                orderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) ||
+                        orderStatus.equals(OrderStatus.MANUAL_ENTRY.name, ignoreCase = true) ||
+                        orderStatus.equals(OrderStatus.INVALID.name, ignoreCase = true) -> {
+                    bindRifPill(orderStatus, pendingSync = false)
 
-                    binding.btnRifPrimary.visibility = View.VISIBLE
-                    binding.btnRifPrimary.text = ctx.getString(R.string.order_status_enter_result)
-                    binding.btnRifPrimary.icon = ContextCompat.getDrawable(ctx, R.drawable.ic_pencil)
-                    binding.btnRifPrimary.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
-                    binding.btnRifPrimary.setBackgroundTintList(ContextCompat.getColorStateList(ctx, android.R.color.holo_red_dark))
-                    binding.btnRifPrimary.isEnabled = canActOnReferral
-                    binding.btnRifPrimary.alpha = if (canActOnReferral) 1.0f else 0.5f
-                    binding.btnRifPrimary.setOnClickListener {
-                        clickListener?.onClickOrderAction(item, "COMPLETE_RIF", "MDR_RIF")
+                    vital.btnRifPrimary.visibility = View.VISIBLE
+                    vital.btnRifPrimary.text = ctx.getString(R.string.order_status_enter_rif_result)
+                    vital.btnRifPrimary.icon = ContextCompat.getDrawable(ctx, R.drawable.ic_pencil)
+                    vital.btnRifPrimary.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
+                    vital.btnRifPrimary.setBackgroundTintList(ContextCompat.getColorStateList(ctx, android.R.color.holo_red_dark))
+                    vital.btnRifPrimary.isEnabled = canActOnReferral
+                    vital.btnRifPrimary.alpha = if (canActOnReferral) 1.0f else 0.5f
+                    vital.btnRifPrimary.setOnClickListener {
+                        clickListener?.onClickOrderAction(item, OrderAction.COMPLETE_RIF, DiagnosticOrderType.MDR_RIF)
                     }
 
-                    binding.btnRifSecondary.visibility = View.VISIBLE
-                    binding.btnRifSecondary.text = ctx.getString(R.string.order_status_not_conducted)
-                    binding.btnRifSecondary.icon = ContextCompat.getDrawable(ctx, R.drawable.ic_block)
-                    binding.btnRifSecondary.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
-                    binding.btnRifSecondary.setBackgroundTintList(ContextCompat.getColorStateList(ctx, android.R.color.holo_orange_dark))
-                    binding.btnRifSecondary.isEnabled = canActOnReferral
-                    binding.btnRifSecondary.alpha = if (canActOnReferral) 1.0f else 0.5f
-                    binding.btnRifSecondary.setOnClickListener {
-                        clickListener?.onClickOrderAction(item, "NOT_CONDUCTED", "MDR_RIF")
+                    vital.btnRifSecondary.visibility = View.VISIBLE
+                    vital.btnRifSecondary.text = ctx.getString(R.string.order_status_rif_not_conducted_button)
+                    vital.btnRifSecondary.icon = ContextCompat.getDrawable(ctx, R.drawable.ic_block)
+                    vital.btnRifSecondary.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
+                    vital.btnRifSecondary.setBackgroundTintList(ContextCompat.getColorStateList(ctx, android.R.color.holo_orange_dark))
+                    vital.btnRifSecondary.isEnabled = canActOnReferral
+                    vital.btnRifSecondary.alpha = if (canActOnReferral) 1.0f else 0.5f
+                    vital.btnRifSecondary.setOnClickListener {
+                        clickListener?.onClickOrderAction(item, OrderAction.NOT_CONDUCTED, DiagnosticOrderType.MDR_RIF)
                     }
                 }
+                else -> Unit
             }
         }
+        /** "MTB: MTB Detected · Updated by device" when a vendor result replaced the manual one. */
+        private fun withDeviceUpdateNote(text: String, replaced: Boolean): String =
+            if (replaced) binding.root.context.getString(R.string.order_status_updated_by_device_suffix, text) else text
+
         private fun bindOrderStatusExtras(
             item: BenBasicDomain,
             source: Int,
             tbDiag: TbDiagnosticsCardFields?,
             canActOnReferral: Boolean,
             pref: PreferenceDao?,
-            retryingBenIds: List<Long>,
+            retryingBenIds: Collection<Long>,
             clickListener: BenClickListener?
         ) {
             val ctx = binding.root.context
-            binding.llOrderStatusPill.visibility = View.GONE
-            binding.tvLastCheckedCaption.visibility = View.GONE
-            binding.llPollingStoppedCaption.visibility = View.GONE
-            binding.llMtbSummaryStrip.visibility = View.GONE
-            binding.viewRifDivider.visibility = View.GONE
-            binding.llRifBlock.visibility = View.GONE
+            vital.llOrderStatusPill.visibility = View.GONE
+            vital.tvLastCheckedCaption.visibility = View.GONE
+            vital.llPollingStoppedCaption.visibility = View.GONE
+            vital.llMtbSummaryStrip.visibility = View.GONE
+            vital.viewRifDivider.visibility = View.GONE
+            vital.llRifBlock.visibility = View.GONE
 
             when (source) {
                 6 -> {
                     val status = tbDiag?.xrayOrderStatus
                     bindPillAndCaptions(
-                        status, tbDiag?.xrayOrderId, item.benId, "XRAY_CHEST", pref, tbDiag?.xrayManualResultPendingSync == true,
-                        binding.llOrderStatusPill, binding.ivOrderStatusPillIcon, binding.tvOrderStatusPillText,
-                        binding.viewOrderStatusDivider, binding.tvLastCheckedCaption, binding.llPollingStoppedCaption,
-                        binding.tvPollingStoppedCaptionTitle, binding.tvPollingStoppedCaptionText
+                        status, tbDiag?.xrayOrderId, item.benId, DiagnosticOrderType.XRAY_CHEST, pref, tbDiag?.xrayManualResultPendingSync == true,
+                        vital.llOrderStatusPill, vital.ivOrderStatusPillIcon, vital.tvOrderStatusPillText,
+                        vital.viewOrderStatusDivider, vital.tvLastCheckedCaption, vital.llPollingStoppedCaption,
+                        vital.tvPollingStoppedCaptionTitle, vital.tvPollingStoppedCaptionText
                     )
+                    // A vendor X-ray result replaced the one entered by hand.
+                    if (status.equals(OrderStatus.COMPLETED.name, ignoreCase = true) &&
+                        tbDiag?.xrayManualResultPendingSync != true &&
+                        DiagnosticResultLabels.replacedByDevice(
+                            "XRAY_CHEST", pref?.getManualEnteredResult(item.benId, "XRAY_CHEST"), tbDiag?.chestXRayResult
+                        )
+                    ) {
+                        vital.llOrderStatusPill.visibility = View.VISIBLE
+                        (vital.ivOrderStatusPillIcon.drawable as? androidx.swiperefreshlayout.widget.CircularProgressDrawable)?.stop()
+                        vital.ivOrderStatusPillIcon.setImageResource(R.drawable.ic_health_person)
+                        vital.ivOrderStatusPillIcon.imageTintList = ContextCompat.getColorStateList(ctx, android.R.color.holo_blue_dark)
+                        vital.tvOrderStatusPillText.text = ctx.getString(
+                            R.string.order_status_xray_updated_by_device, DiagnosticResultLabels.xray(tbDiag?.chestXRayResult)
+                        )
+                        vital.tvOrderStatusPillText.setTextColor(ContextCompat.getColor(ctx, android.R.color.holo_blue_dark))
+                    }
                 }
                 7 -> {
                     val status = tbDiag?.trueNatOrderStatus
-                    val isMtbCompleted = status.equals(OrderStatus.COMPLETED.name, ignoreCase = true)
                     val isPendingTrueNatSync = tbDiag?.trueNatManualResultPendingSync == true
-                    if (isMtbCompleted && !isPendingTrueNatSync) {
-                        binding.llMtbSummaryStrip.visibility = View.VISIBLE
-                        binding.tvMtbSummaryText.text = "MTB Test Completed"
-                        binding.btnViewMtbResult.setOnClickListener {
-                            clickListener?.onClickOrderAction(item, "VIEW", "SPUTUM_TRUENAT")
+                    val mtbDisplay = DiagnosticResultLabels.mtb(ctx, tbDiag?.naatResult)
+                    // The MTB result shows as soon as it is known, even while the order waits for RIF.
+                    if (mtbDisplay != null && !isPendingTrueNatSync) {
+                        vital.llMtbSummaryStrip.visibility = View.VISIBLE
+                        vital.tvMtbSummaryText.text = withDeviceUpdateNote(
+                            ctx.getString(R.string.order_status_mtb_result, mtbDisplay),
+                            DiagnosticResultLabels.replacedByDevice(
+                                "SPUTUM_TRUENAT", pref?.getManualEnteredResult(item.benId, "SPUTUM_TRUENAT"), tbDiag?.naatResult
+                            )
+                        )
+                        vital.btnViewMtbResult.setOnClickListener {
+                            clickListener?.onClickOrderAction(item, OrderAction.VIEW, DiagnosticOrderType.SPUTUM_TRUENAT)
                         }
                     } else {
                         bindPillAndCaptions(
-                            status, tbDiag?.trueNatOrderId, item.benId, "SPUTUM_TRUENAT", pref, isPendingTrueNatSync,
-                            binding.llOrderStatusPill, binding.ivOrderStatusPillIcon, binding.tvOrderStatusPillText,
-                            binding.viewOrderStatusDivider, binding.tvLastCheckedCaption, binding.llPollingStoppedCaption,
-                            binding.tvPollingStoppedCaptionTitle, binding.tvPollingStoppedCaptionText
+                            status, tbDiag?.trueNatOrderId, item.benId, DiagnosticOrderType.SPUTUM_TRUENAT, pref, isPendingTrueNatSync,
+                            vital.llOrderStatusPill, vital.ivOrderStatusPillIcon, vital.tvOrderStatusPillText,
+                            vital.viewOrderStatusDivider, vital.tvLastCheckedCaption, vital.llPollingStoppedCaption,
+                            vital.tvPollingStoppedCaptionTitle, vital.tvPollingStoppedCaptionText
                         )
                     }
 
-                    val isMtbPositive = isMtbCompleted &&
-                            MtbResult.fromResultText(tbDiag?.naatResult) == MtbResult.TB_POSITIVE
+                    // The RIF block's only condition: MTB Detected. A later server result that
+                    // replaces it (e.g. a vendor MTB Not Detected) hides the block again on its own.
+                    val isMtbPositive = MtbResult.fromResultText(tbDiag?.naatResult) == MtbResult.TB_POSITIVE
                     if (isMtbPositive) {
-                        binding.viewRifDivider.visibility = View.VISIBLE
+                        vital.viewRifDivider.visibility = View.VISIBLE
                         bindRifBlock(item, tbDiag, canActOnReferral, pref, retryingBenIds, clickListener)
                     }
                 }
@@ -532,21 +569,22 @@ class BenListAdapter(
             isSoftDeleteEnabled: Boolean,
             pref: PreferenceDao?,
             context: FragmentActivity,
-            benIdList: List<Long>,
-            tbScreeningBenIds: List<Long> = emptyList(),
-            generalOpdBenIds: List<Long> = emptyList(),
-            anthropometryBenIds: List<Long> = emptyList(),
-            unsyncedVitalBenIds: List<Long> = emptyList(),
-            unsyncedTbScreeningBenIds: List<Long> = emptyList(),
-            unsyncedGeneralOpdBenIds: List<Long> = emptyList(),
-            syncingVitalBenIds: List<Long> = emptyList(),
-            syncingTbScreeningBenIds: List<Long> = emptyList(),
-            syncingGeneralOpdBenIds: List<Long> = emptyList(),
-            tbSuspectedBenIds: List<Long> = emptyList(),
-            contactFollowUpDoneBenIds: List<Long> = emptyList(),
-            tptFollowUpDoneBenIds: List<Long> = emptyList(),
-            tptEligibleBenIds: List<Long> = emptyList(),
+            benIdList: Collection<Long>,
+            tbScreeningBenIds: Collection<Long> = emptyList(),
+            generalOpdBenIds: Collection<Long> = emptyList(),
+            anthropometryBenIds: Collection<Long> = emptyList(),
+            unsyncedVitalBenIds: Collection<Long> = emptyList(),
+            unsyncedTbScreeningBenIds: Collection<Long> = emptyList(),
+            unsyncedGeneralOpdBenIds: Collection<Long> = emptyList(),
+            syncingVitalBenIds: Collection<Long> = emptyList(),
+            syncingTbScreeningBenIds: Collection<Long> = emptyList(),
+            syncingGeneralOpdBenIds: Collection<Long> = emptyList(),
+            tbSuspectedBenIds: Collection<Long> = emptyList(),
+            contactFollowUpDoneBenIds: Collection<Long> = emptyList(),
+            tptFollowUpDoneBenIds: Collection<Long> = emptyList(),
+            tptEligibleBenIds: Collection<Long> = emptyList(),
             childCountMap: Map<Long, Int> = emptyMap(),
+            tptRegistrationDoneBenIds: Collection<Long> = emptyList(),
             showActionButtons: Boolean = true,
             showResultButton: Boolean = false,
             showAnthropometryButton: Boolean = false,
@@ -559,7 +597,7 @@ class BenListAdapter(
             tbDiagnosticsLoaded: Boolean = false,
             tbScreeningMap: Map<Long, TbScreeningSymptoms> = emptyMap(),
             source: Int = 0,
-            retryingBenIds: List<Long> = emptyList(),
+            retryingBenIds: Collection<Long> = emptyList(),
             showContactTracingForms: Boolean = false,
             roleManager: RoleManager? = null,
             showRedesignedCard: Boolean = false,
@@ -577,8 +615,6 @@ class BenListAdapter(
             binding.showActionButtons = showActionButtons
             binding.showAddMemberButton = showAddMemberButton
             binding.showRegistrationDate = showRegistrationDate
-            binding.registrationDate.visibility =
-                if (showRegistrationDate) View.VISIBLE else View.INVISIBLE
             binding.hasAbha = !item.abhaId.isNullOrEmpty()
             binding.role = role
 
@@ -618,15 +654,11 @@ class BenListAdapter(
             val hasDiagnosis = tbSuspectedBenIds.contains(item.benId)
             val hasContactFollowUpDone = contactFollowUpDoneBenIds.contains(item.benId)
             val hasTptFollowUpDone = tptFollowUpDoneBenIds.contains(item.benId)
+            val hasTptRegistrationDone = tptRegistrationDoneBenIds.contains(item.benId)
             val isTptEligible = tptEligibleBenIds.contains(item.benId)
             binding.isGeneralOpdDone = hasGeneralOpd
             binding.isAnthropometryDone = hasAnthropometry
 
-            binding.btnAbove30.text = if (isMatched) {
-                binding.root.context.getString(R.string.view_edit_eye_surgery)
-            } else {
-                binding.root.context.getString(R.string.add_eye_surgery)
-            }
             val isNonHH = item.isNonHH
             val isHeadOfFamily = if (isNonHH) false else item.relToHeadId == 19
             val householdHeadName = householdHeadNameMap[item.hhId]
@@ -638,8 +670,15 @@ class BenListAdapter(
             binding.tvAgeGender.text = "${item.gender.replaceFirstChar { it.titlecase() }} | ${compactAge(item.age)}"
             binding.llRedesignedDetails.visibility = if (showRedesignedCard) View.VISIBLE else View.GONE
             binding.ncdHofName.visibility = if (showRedesignedCard) View.GONE else View.VISIBLE
-            binding.llBenDetails.visibility = if (showRedesignedCard) View.GONE else View.VISIBLE
-            binding.llBenDetails2.visibility = if (showRedesignedCard) View.GONE else View.VISIBLE
+            // The classic details are a ViewStub: built only for lists using the classic card. The
+            // variables reach it at executePendingBindings() below.
+            if (!showRedesignedCard && !binding.classicDetails.isInflated) {
+                binding.classicDetails.viewStub?.inflate()
+            }
+            binding.classicDetails.root?.visibility = if (showRedesignedCard) View.GONE else View.VISIBLE
+            val classicDetails = binding.classicDetails.binding as? RvItemBenClassicDetailsBinding
+            classicDetails?.registrationDate?.visibility =
+                if (showRegistrationDate) View.VISIBLE else View.INVISIBLE
             binding.detailsDivider.visibility = if (showRedesignedCard) View.GONE else View.VISIBLE
             if (showRedesignedCard) {
                 val fatherName = item.fatherName
@@ -671,7 +710,7 @@ class BenListAdapter(
                 binding.tvRedesignNikshayId.text = item.nikshayIdDisplay
                 binding.tvRedesignMobileNumber.text = if (item.isPlaceholderMobileNo) "N/A" else item.mobileNoDisplay
             }
-            binding.HOF.visibility = View.GONE
+            classicDetails?.HOF?.visibility = View.GONE
             if (isNonHH) {
                 binding.ivIsHead.visibility = View.VISIBLE
                 binding.ivIsHead.setImageResource(R.drawable.icon_non_household)
@@ -689,19 +728,21 @@ class BenListAdapter(
             } else {
                 View.GONE
             }
-            binding.btnAbove30.visibility = View.GONE
-            binding.btnVitalScreen.visibility = when {
-                showResultButton && !item.isDeath && !item.isDeactivate -> View.VISIBLE
-                else -> View.GONE
+            if (showResultButton && !item.isDeath && !item.isDeactivate) {
+                vital.btnVitalScreen.visibility = View.VISIBLE
+            } else {
+                vitalOrNull?.btnVitalScreen?.visibility = View.GONE
             }
             // Reset per bind to prevent recycled views from showing a previous row's error message.
             bindErrorMsg(null)
-            binding.llOrderStatusPill.visibility = View.GONE
-            binding.tvLastCheckedCaption.visibility = View.GONE
-            binding.llPollingStoppedCaption.visibility = View.GONE
-            binding.llMtbSummaryStrip.visibility = View.GONE
-            binding.viewRifDivider.visibility = View.GONE
-            binding.llRifBlock.visibility = View.GONE
+            vitalOrNull?.apply {
+                llOrderStatusPill.visibility = View.GONE
+                tvLastCheckedCaption.visibility = View.GONE
+                llPollingStoppedCaption.visibility = View.GONE
+                llMtbSummaryStrip.visibility = View.GONE
+                viewRifDivider.visibility = View.GONE
+                llRifBlock.visibility = View.GONE
+            }
 
             binding.btnGeneralOpd.visibility = View.GONE
             binding.llGeneralOpdRow.visibility = View.GONE
@@ -735,17 +776,6 @@ class BenListAdapter(
                 binding.tvSymptomsStatus.text = if (hasTbScreening) "Screened" else "Unscreened"
                 binding.tvSymptomsStatus.visibility = View.GONE
 
-                fun formatScreeningResult(value: String?): String {
-                    val displayValue = value?.trim()?.takeUnless {
-                        it.isEmpty() || it.equals("N/A", ignoreCase = true)
-                    }
-                    return if (displayValue == null) {
-                        context.getString(R.string.ben_card_result_title)
-                    } else {
-                        context.getString(R.string.ben_card_result, displayValue)
-                    }
-                }
-
                 val context = binding.root.context
 
                 val symptomsResultText = when (isPresumptive) {
@@ -754,7 +784,7 @@ class BenListAdapter(
                     null -> ""
                 }
 
-                binding.tvSymptomsResult.text = formatScreeningResult(symptomsResultText)
+                binding.tvSymptomsResult.text = context.formatScreeningResult(symptomsResultText)
                 binding.tvSymptomsResult.visibility =
                     if (showRedesignedCard) View.VISIBLE else View.GONE
 
@@ -770,7 +800,14 @@ class BenListAdapter(
                         xrayResult.equals("Normal", ignoreCase = true)
 
                 binding.llXrayTile.visibility = if (isPregnantFemale) View.GONE else View.VISIBLE
-                binding.llTruenatTile.visibility = if (isNegativeXray) View.GONE else View.VISIBLE
+                // Symptomatic beneficiaries get TrueNat whatever the X-ray result, so a Normal X-ray hides the
+                // TrueNat tile only for an asymptomatic, unreferred beneficiary with no MTB order or result.
+                val hasTrueNat = isPresumptive == true || isPregnantFemale ||
+                        tbDiagForStatus?.isReferredForSputum == true ||
+                        !tbDiagForStatus?.trueNatOrderId.isMissingOrderId() ||
+                        !tbDiagForStatus?.trueNatOrderStatus.isNullOrBlank() ||
+                        !tbDiagForStatus?.naatResult.isNullOrBlank()
+                binding.llTruenatTile.visibility = if (isNegativeXray && !hasTrueNat) View.GONE else View.VISIBLE
 
                 // Clinical Assessment tile removed from the card — the same referral criteria is
                 // already surfaced via the dedicated Clinical Assessment line listing.
@@ -779,14 +816,15 @@ class BenListAdapter(
                 binding.llScreeningStatus.weightSum = listOf(
                     true, // TB Symptoms tile is always visible
                     !isPregnantFemale,
-                    !isNegativeXray
+                    // Must match the TrueNat tile's visibility above, or a shown tile gets no width.
+                    !isNegativeXray || hasTrueNat
                 ).count { it }.toFloat()
                 binding.ivXray.setImageResource(
                     if (!xrayResult.isNullOrBlank()) R.drawable.circle_check else R.drawable.circle_uncheck
                 )
                 binding.tvXrayStatus.text = if (xrayResult.isNullOrBlank()) "Unscreened" else "Screened"
                 binding.tvXrayStatus.visibility = View.GONE
-                binding.tvXrayResult.text = formatScreeningResult(xrayResult)
+                binding.tvXrayResult.text = context.formatScreeningResult(xrayResult)
                 binding.tvXrayResult.visibility = if (showRedesignedCard) View.VISIBLE else View.GONE
 
                 // ---------------------------------------------------------
@@ -799,7 +837,10 @@ class BenListAdapter(
                 )
                 binding.tvTruenatStatus.text = if (truenatResult.isNullOrBlank()) "Unscreened" else "Screened"
                 binding.tvTruenatStatus.visibility = View.GONE
-                binding.tvTruenatResult.text = formatScreeningResult(truenatResult)
+                // The app's wording ("MTB Detected"), not the server's ("TB Positive").
+                binding.tvTruenatResult.text = context.formatScreeningResult(
+                    DiagnosticResultLabels.mtb(binding.root.context, truenatResult) ?: truenatResult
+                )
                 binding.tvTruenatResult.visibility = if (showRedesignedCard) View.VISIBLE else View.GONE
             } else {
                 binding.detailsDivider.visibility = View.GONE
@@ -808,7 +849,7 @@ class BenListAdapter(
             }
 
 
-            if (binding.btnVitalScreen.visibility == View.VISIBLE) {
+            if (vitalOrNull?.btnVitalScreen?.visibility == View.VISIBLE) {
                 if (showResultButton) {
                     val tbDiag = tbDiagnosticsByBenId[item.benId]
                     // Legacy, kept for reference:
@@ -816,13 +857,12 @@ class BenListAdapter(
 //                    val isCounsellingOfficer = pref?.getLoggedInUser()?.role.isCounsellingOfficerRole()
 //                    val canActOnReferral = isNurse || isCounsellingOfficer
                     val canActOnReferral = roleManager?.privilegesUnion()?.canActOnReferral == true
-                    Timber.d("RoleManager: canActOnReferral=$canActOnReferral")
                     val hubOrderWait = hubOrderWindowRemaining(tbDiag, pref)
                     val config = when (source) {
                         6 -> {
                             val status = tbDiag?.xrayOrderStatus.withoutHubPlaceholder(tbDiag?.xrayOrderId, pref)
                             val referred = tbDiag?.isReferredForDigitalChestXray
-                            binding.btnVitalScreenSecondary.visibility = View.GONE
+                            vital.btnVitalScreenSecondary.visibility = View.GONE
 
                             when {
                                 // The decoration map is filled by a separate flow and starts
@@ -833,20 +873,20 @@ class BenListAdapter(
                                 // CHECK_PUSH_ACTIVE and offers an action that raises a second
                                 // order for a referral that already succeeded.
                                 tbDiag == null && !tbDiagnosticsLoaded -> {
-                                    ButtonConfig(context.getString(R.string.order_status_checking), android.R.color.darker_gray, "NONE", "XRAY_CHEST")
+                                    ButtonConfig(context.getString(R.string.order_status_checking), android.R.color.darker_gray, OrderAction.NONE, DiagnosticOrderType.XRAY_CHEST)
                                 }
                                 referred == false -> {
-                                    ButtonConfig("TEST REFUSED", android.R.color.darker_gray, "NONE", "XRAY_CHEST")
+                                    ButtonConfig("TEST REFUSED", android.R.color.darker_gray, OrderAction.NONE, DiagnosticOrderType.XRAY_CHEST)
                                 }
                                 status.equals(OrderStatus.FAILED.name, ignoreCase = true) -> {
                                     bindErrorMsg(tbDiag?.errorMsgXray)
-                                    ButtonConfig(context.getString(R.string.order_status_retry_referral), android.R.color.holo_red_dark, "RETRY_PUSH", "XRAY_CHEST")
+                                    ButtonConfig(context.getString(R.string.order_status_retry_referral), android.R.color.holo_red_dark, OrderAction.RETRY_PUSH, DiagnosticOrderType.XRAY_CHEST)
                                 }
                                 status.equals(OrderStatus.COMPLETED.name, ignoreCase = true) -> {
-                                    ButtonConfig("VIEW RESULT", android.R.color.holo_green_dark, "VIEW", "XRAY_CHEST")
+                                    ButtonConfig("VIEW RESULT", android.R.color.holo_green_dark, OrderAction.VIEW, DiagnosticOrderType.XRAY_CHEST)
                                 }
                                 status.equals(OrderStatus.CLOSED.name, ignoreCase = true) -> {
-                                    ButtonConfig("Create New X-Ray Order", android.R.color.holo_blue_dark, "REORDER", "XRAY_CHEST")
+                                    ButtonConfig("Create New X-Ray Order", android.R.color.holo_blue_dark, OrderAction.REORDER, DiagnosticOrderType.XRAY_CHEST)
                                 }
                                 // See the note in bindRifBlock: a backend-reported status means
                                 // the order exists, so a missing local id is "not fetched yet",
@@ -855,36 +895,36 @@ class BenListAdapter(
                                 // before offering Retry Referral.
                                 status.isNullOrBlank() && tbDiag?.xrayOrderId.isMissingOrderId() && hubOrderWait > 0 -> {
                                     scheduleHubOrderRefresh(hubOrderWait)
-                                    ButtonConfig(context.getString(R.string.order_status_being_created), android.R.color.darker_gray, "NONE", "XRAY_CHEST")
+                                    ButtonConfig(context.getString(R.string.order_status_being_created), android.R.color.darker_gray, OrderAction.NONE, DiagnosticOrderType.XRAY_CHEST)
                                 }
                                 status.isNullOrBlank() && tbDiag?.xrayOrderId.isMissingOrderId() -> {
-                                    clickListener?.onClickOrderAction(item, "CHECK_PUSH_ACTIVE", "XRAY_CHEST")
+                                    clickListener?.onClickOrderAction(item, OrderAction.CHECK_PUSH_ACTIVE, DiagnosticOrderType.XRAY_CHEST)
                                     bindErrorMsg(tbDiag?.errorMsgXray)
-                                    ButtonConfig(context.getString(R.string.order_status_retry_referral), android.R.color.holo_red_dark, "RETRY_PUSH", "XRAY_CHEST")
+                                    ButtonConfig(context.getString(R.string.order_status_retry_referral), android.R.color.holo_red_dark, OrderAction.RETRY_PUSH, DiagnosticOrderType.XRAY_CHEST)
                                 }
                                 else -> {
-                                    binding.btnVitalScreenSecondary.visibility = View.VISIBLE
-                                    binding.btnVitalScreenSecondary.text = context.getString(R.string.order_status_not_conducted)
-                                    binding.btnVitalScreenSecondary.setBackgroundTintList(
+                                    vital.btnVitalScreenSecondary.visibility = View.VISIBLE
+                                    vital.btnVitalScreenSecondary.text = context.getString(R.string.order_status_not_conducted)
+                                    vital.btnVitalScreenSecondary.setBackgroundTintList(
                                         ContextCompat.getColorStateList(binding.root.context, android.R.color.holo_orange_dark)
                                     )
-                                    binding.btnVitalScreenSecondary.isEnabled = canActOnReferral
-                                    binding.btnVitalScreenSecondary.alpha = if (canActOnReferral) 1.0f else 0.5f
-                                    binding.btnVitalScreenSecondary.icon = ContextCompat.getDrawable(binding.root.context, R.drawable.ic_block)
-                                    binding.btnVitalScreenSecondary.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
-                                    binding.btnVitalScreenSecondary.setOnClickListener {
-                                        clickListener?.onClickOrderAction(item, "NOT_CONDUCTED", "XRAY_CHEST")
+                                    vital.btnVitalScreenSecondary.isEnabled = canActOnReferral
+                                    vital.btnVitalScreenSecondary.alpha = if (canActOnReferral) 1.0f else 0.5f
+                                    vital.btnVitalScreenSecondary.icon = ContextCompat.getDrawable(binding.root.context, R.drawable.ic_block)
+                                    vital.btnVitalScreenSecondary.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
+                                    vital.btnVitalScreenSecondary.setOnClickListener {
+                                        clickListener?.onClickOrderAction(item, OrderAction.NOT_CONDUCTED, DiagnosticOrderType.XRAY_CHEST)
                                     }
-                                    ButtonConfig(context.getString(R.string.order_status_enter_result), android.R.color.holo_red_dark, "COMPLETE", "XRAY_CHEST")
+                                    ButtonConfig(context.getString(R.string.order_status_enter_result), android.R.color.holo_red_dark, OrderAction.COMPLETE, DiagnosticOrderType.XRAY_CHEST)
                                 }
                             }
                         }
                         7 -> {
                             val status = tbDiag?.trueNatOrderStatus.withoutHubPlaceholder(tbDiag?.trueNatOrderId, pref)
                             val referredForSputum = tbDiag?.isReferredForSputum
-                            binding.btnVitalScreenSecondary.visibility = View.GONE
-                            binding.btnVitalScreen.visibility = View.VISIBLE
-                            binding.llMtbSummaryStrip.visibility = View.GONE
+                            vital.btnVitalScreenSecondary.visibility = View.GONE
+                            vital.btnVitalScreen.visibility = View.VISIBLE
+                            vital.llMtbSummaryStrip.visibility = View.GONE
 
                             when {
                                 // The decoration map is filled by a separate flow and starts
@@ -895,122 +935,128 @@ class BenListAdapter(
                                 // CHECK_PUSH_ACTIVE and offers an action that raises a second
                                 // order for a referral that already succeeded.
                                 tbDiag == null && !tbDiagnosticsLoaded -> {
-                                    ButtonConfig(context.getString(R.string.order_status_checking), android.R.color.darker_gray, "NONE", "SPUTUM_TRUENAT")
+                                    ButtonConfig(context.getString(R.string.order_status_checking), android.R.color.darker_gray, OrderAction.NONE, DiagnosticOrderType.SPUTUM_TRUENAT)
                                 }
                                 referredForSputum == false -> {
-                                    ButtonConfig("TEST REFUSED", android.R.color.darker_gray, "NONE", "SPUTUM_TRUENAT")
+                                    ButtonConfig("TEST REFUSED", android.R.color.darker_gray, OrderAction.NONE, DiagnosticOrderType.SPUTUM_TRUENAT)
                                 }
-                                status.equals(OrderStatus.FAILED.name, ignoreCase = true) -> {
+                                // A FAILED order whose MTB is already Detected failed in its RIF test:
+                                // the RIF block offers Enter RIF Result instead.
+                                status.equals(OrderStatus.FAILED.name, ignoreCase = true) &&
+                                        MtbResult.fromResultText(tbDiag?.naatResult) != MtbResult.TB_POSITIVE -> {
                                     bindErrorMsg(tbDiag?.errorMsgTrueNat)
-                                    ButtonConfig(context.getString(R.string.order_status_retry_referral), android.R.color.holo_red_dark, "RETRY_PUSH", "SPUTUM_TRUENAT")
+                                    ButtonConfig(context.getString(R.string.order_status_retry_referral), android.R.color.holo_red_dark, OrderAction.RETRY_PUSH, DiagnosticOrderType.SPUTUM_TRUENAT)
                                 }
-                                status.equals(OrderStatus.COMPLETED.name, ignoreCase = true) -> {
-                                    // Collapses to the compact one-line summary strip (bound
-                                    // below) — deliberately quiet, no pill, no full-size button,
-                                    // so it doesn't compete with the RIF block once RIF is active.
-                                    binding.btnVitalScreen.visibility = View.GONE
-                                    ButtonConfig("", android.R.color.holo_green_dark, "NONE", "SPUTUM_TRUENAT")
+                                // Once MTB has a result (even only saved locally), the MTB part collapses to the strip
+                                // and any RIF action is in the RIF block, even while the order still waits for RIF.
+                                status.equals(OrderStatus.COMPLETED.name, ignoreCase = true) ||
+                                        (!tbDiag?.naatResult.isNullOrBlank() &&
+                                                !status.equals(OrderStatus.CLOSED.name, ignoreCase = true)) -> {
+                                    vital.btnVitalScreen.visibility = View.GONE
+                                    ButtonConfig("", android.R.color.holo_green_dark, OrderAction.NONE, DiagnosticOrderType.SPUTUM_TRUENAT)
                                 }
                                 status.equals(OrderStatus.CLOSED.name, ignoreCase = true) -> {
-                                    ButtonConfig("Create New Order", android.R.color.holo_blue_dark, "REORDER", "SPUTUM_TRUENAT")
+                                    ButtonConfig("Create New Order", android.R.color.holo_blue_dark, OrderAction.REORDER, DiagnosticOrderType.SPUTUM_TRUENAT)
                                 }
                                 // See the note in bindRifBlock: a backend-reported status means
                                 // the order exists, so a missing local id is "not fetched yet",
                                 // not "referral failed".
                                 status.isNullOrBlank() && tbDiag?.trueNatOrderId.isMissingOrderId() && hubOrderWait > 0 -> {
                                     scheduleHubOrderRefresh(hubOrderWait)
-                                    ButtonConfig(context.getString(R.string.order_status_being_created), android.R.color.darker_gray, "NONE", "SPUTUM_TRUENAT")
+                                    ButtonConfig(context.getString(R.string.order_status_being_created), android.R.color.darker_gray, OrderAction.NONE, DiagnosticOrderType.SPUTUM_TRUENAT)
                                 }
                                 status.isNullOrBlank() && tbDiag?.trueNatOrderId.isMissingOrderId() -> {
-                                    clickListener?.onClickOrderAction(item, "CHECK_PUSH_ACTIVE", "SPUTUM_TRUENAT")
+                                    clickListener?.onClickOrderAction(item, OrderAction.CHECK_PUSH_ACTIVE, DiagnosticOrderType.SPUTUM_TRUENAT)
                                     bindErrorMsg(tbDiag?.errorMsgTrueNat)
-                                    ButtonConfig(context.getString(R.string.order_status_retry_referral), android.R.color.holo_red_dark, "RETRY_PUSH", "SPUTUM_TRUENAT")
+                                    ButtonConfig(context.getString(R.string.order_status_retry_referral), android.R.color.holo_red_dark, OrderAction.RETRY_PUSH, DiagnosticOrderType.SPUTUM_TRUENAT)
                                 }
                                 else -> {
                                     // PENDING / MANUAL_ENTRY (or no order status yet) —
                                     // same standing-actions pattern as Chest X-Ray.
-                                    binding.btnVitalScreenSecondary.visibility = View.VISIBLE
-                                    binding.btnVitalScreenSecondary.text = context.getString(R.string.order_status_not_conducted)
-                                    binding.btnVitalScreenSecondary.setBackgroundTintList(
+                                    vital.btnVitalScreenSecondary.visibility = View.VISIBLE
+                                    vital.btnVitalScreenSecondary.text = context.getString(R.string.order_status_not_conducted)
+                                    vital.btnVitalScreenSecondary.setBackgroundTintList(
                                         ContextCompat.getColorStateList(binding.root.context, android.R.color.holo_orange_dark)
                                     )
-                                    binding.btnVitalScreenSecondary.isEnabled = canActOnReferral
-                                    binding.btnVitalScreenSecondary.alpha = if (canActOnReferral) 1.0f else 0.5f
-                                    binding.btnVitalScreenSecondary.icon = ContextCompat.getDrawable(binding.root.context, R.drawable.ic_block)
-                                    binding.btnVitalScreenSecondary.setOnClickListener {
-                                        clickListener?.onClickOrderAction(item, "NOT_CONDUCTED", "SPUTUM_TRUENAT")
+                                    vital.btnVitalScreenSecondary.isEnabled = canActOnReferral
+                                    vital.btnVitalScreenSecondary.alpha = if (canActOnReferral) 1.0f else 0.5f
+                                    vital.btnVitalScreenSecondary.icon = ContextCompat.getDrawable(binding.root.context, R.drawable.ic_block)
+                                    vital.btnVitalScreenSecondary.setOnClickListener {
+                                        clickListener?.onClickOrderAction(item, OrderAction.NOT_CONDUCTED, DiagnosticOrderType.SPUTUM_TRUENAT)
                                     }
-                                    ButtonConfig(context.getString(R.string.order_status_enter_result), android.R.color.holo_red_dark, "COMPLETE", "SPUTUM_TRUENAT")
+                                    ButtonConfig(context.getString(R.string.order_status_enter_result), android.R.color.holo_red_dark, OrderAction.COMPLETE, DiagnosticOrderType.SPUTUM_TRUENAT)
                                 }
                             }
                         }
                         8 -> {
+                            // Once submitted, this is view-only — results take 40-45 days and
+                            // aren't meant to be re-edited from here, so no "/EDIT" in the label.
                             val hasLc = !tbDiag?.liquidCultureResult.isNullOrBlank()
                             if (hasLc) {
-                                ButtonConfig("VIEW/EDIT RESULT", android.R.color.holo_green_dark, "VIEW_LC", "LIQUID_CULTURE")
+                                ButtonConfig("VIEW RESULT", android.R.color.holo_green_dark, OrderAction.VIEW_LC, DiagnosticOrderType.LIQUID_CULTURE)
                             } else {
-                                ButtonConfig("ENTER RESULT", android.R.color.holo_red_dark, "ENTER_LC", "LIQUID_CULTURE")
+                                ButtonConfig("ENTER RESULT", android.R.color.holo_red_dark, OrderAction.ENTER_LC, DiagnosticOrderType.LIQUID_CULTURE)
                             }
                         }
-                        else -> ButtonConfig("RESULT", android.R.color.holo_green_dark, "VIEW", "")
+                        else -> ButtonConfig("RESULT", android.R.color.holo_green_dark, OrderAction.VIEW, null)
                     }
 
-                    binding.btnVitalScreen.text = config.text
-                    binding.btnVitalScreen.setBackgroundTintList(
+                    vital.btnVitalScreen.text = config.text
+                    vital.btnVitalScreen.setBackgroundTintList(
                         ContextCompat.getColorStateList(binding.root.context, config.colorRes)
                     )
-                    binding.btnVitalScreen.setTextColor(
+                    vital.btnVitalScreen.setTextColor(
                         ContextCompat.getColor(binding.root.context, android.R.color.white)
                     )
 
-                    val isViewAction = config.action == "VIEW" || config.action == "VIEW_LC" || config.action == "ENTER_LC"
-                    if (config.action == "POLL" || config.action == "NO_RESULT" || config.action == "NONE") {
-                        binding.btnVitalScreen.isEnabled = false
-                        binding.btnVitalScreen.alpha = 0.5f
+                    val isViewAction = config.action == OrderAction.VIEW || config.action == OrderAction.VIEW_LC || config.action == OrderAction.ENTER_LC
+                    if (config.action == OrderAction.POLL || config.action == OrderAction.NO_RESULT || config.action == OrderAction.NONE) {
+                        vital.btnVitalScreen.isEnabled = false
+                        vital.btnVitalScreen.alpha = 0.5f
                     } else if (!canActOnReferral && !isViewAction) {
-                        binding.btnVitalScreen.isEnabled = false
-                        binding.btnVitalScreen.alpha = 0.5f
+                        vital.btnVitalScreen.isEnabled = false
+                        vital.btnVitalScreen.alpha = 0.5f
                     } else {
-                        binding.btnVitalScreen.isEnabled = true
-                        binding.btnVitalScreen.alpha = 1.0f
+                        vital.btnVitalScreen.isEnabled = true
+                        vital.btnVitalScreen.alpha = 1.0f
                     }
 
-                    val isRetryPushInFlight = (config.action == "RETRY_PUSH" || config.action == "REORDER") &&
+                    val isRetryPushInFlight = (config.action == OrderAction.RETRY_PUSH || config.action == OrderAction.REORDER) &&
                             retryingBenIds.contains(item.benId)
                     if (isRetryPushInFlight) {
-                        binding.btnVitalScreen.isEnabled = false
-                        binding.btnVitalScreen.alpha = 1.0f
-                        binding.btnVitalScreen.icon = androidx.swiperefreshlayout.widget.CircularProgressDrawable(binding.root.context).apply {
+                        vital.btnVitalScreen.isEnabled = false
+                        vital.btnVitalScreen.alpha = 1.0f
+                        vital.btnVitalScreen.icon = androidx.swiperefreshlayout.widget.CircularProgressDrawable(binding.root.context).apply {
                             setStyle(androidx.swiperefreshlayout.widget.CircularProgressDrawable.DEFAULT)
                             setColorSchemeColors(android.graphics.Color.WHITE)
                             start()
                         }
-                        binding.btnVitalScreen.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
+                        vital.btnVitalScreen.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
                     } else {
-                        (binding.btnVitalScreen.icon as? androidx.swiperefreshlayout.widget.CircularProgressDrawable)?.stop()
-                        binding.btnVitalScreen.icon = if (config.action == "COMPLETE")
+                        (vital.btnVitalScreen.icon as? androidx.swiperefreshlayout.widget.CircularProgressDrawable)?.stop()
+                        vital.btnVitalScreen.icon = if (config.action == OrderAction.COMPLETE)
                             ContextCompat.getDrawable(binding.root.context, R.drawable.ic_pencil) else null
-                        binding.btnVitalScreen.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
+                        vital.btnVitalScreen.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
                     }
 
-                    val isSecondaryRetryInFlight = binding.btnVitalScreenSecondary.visibility == View.VISIBLE &&
-                            binding.btnVitalScreenSecondary.text == "Retry Referral" &&
+                    val isSecondaryRetryInFlight = vital.btnVitalScreenSecondary.visibility == View.VISIBLE &&
+                            vital.btnVitalScreenSecondary.text == "Retry Referral" &&
                             retryingBenIds.contains(item.benId)
                     if (isSecondaryRetryInFlight) {
-                        binding.btnVitalScreenSecondary.isEnabled = false
-                        binding.btnVitalScreenSecondary.alpha = 1.0f
-                        binding.btnVitalScreenSecondary.icon = androidx.swiperefreshlayout.widget.CircularProgressDrawable(binding.root.context).apply {
+                        vital.btnVitalScreenSecondary.isEnabled = false
+                        vital.btnVitalScreenSecondary.alpha = 1.0f
+                        vital.btnVitalScreenSecondary.icon = androidx.swiperefreshlayout.widget.CircularProgressDrawable(binding.root.context).apply {
                             setStyle(androidx.swiperefreshlayout.widget.CircularProgressDrawable.DEFAULT)
                             setColorSchemeColors(android.graphics.Color.WHITE)
                             start()
                         }
-                        binding.btnVitalScreenSecondary.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
+                        vital.btnVitalScreenSecondary.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
                     } else {
-                        (binding.btnVitalScreenSecondary.icon as? androidx.swiperefreshlayout.widget.CircularProgressDrawable)?.stop()
+                        (vital.btnVitalScreenSecondary.icon as? androidx.swiperefreshlayout.widget.CircularProgressDrawable)?.stop()
                         // "Mark Test Not Conducted" block icon was already set inline above for
                         // the standing-actions case (Chest X-Ray/MTB Pending) — don't clobber it.
-                        if (binding.btnVitalScreenSecondary.text != context.getString(R.string.order_status_not_conducted)) {
-                            binding.btnVitalScreenSecondary.icon = null
+                        if (vital.btnVitalScreenSecondary.text != context.getString(R.string.order_status_not_conducted)) {
+                            vital.btnVitalScreenSecondary.icon = null
                         }
                     }
 
@@ -1082,6 +1128,9 @@ class BenListAdapter(
                                             "Order Status: Closed — Declined\nReason: $declineReasonStr"
                                         notConductedReasonStr.isNotBlank() ->
                                             "Order Status: Closed — Not Conducted\nReason: $notConductedReasonStr"
+                                        // Closed after a result (MTB Invalid/Error, or RIF closed / invalid): the MTB strip and
+                                        // the RIF block say why; it did not expire.
+                                        !tbDiag?.naatResult.isNullOrBlank() -> "Order Status: Closed"
                                         else ->
                                             "Order Status: Closed — Expired (Result not entered)"
                                     }
@@ -1101,10 +1150,10 @@ class BenListAdapter(
                     }
 
                     if (statusText != null) {
-                        binding.tvOrderStatus.text = statusText
-                        binding.tvOrderStatus.visibility = View.VISIBLE
+                        vital.tvOrderStatus.text = statusText
+                        vital.tvOrderStatus.visibility = View.VISIBLE
                     } else {
-                        binding.tvOrderStatus.visibility = View.GONE
+                        vital.tvOrderStatus.visibility = View.GONE
                     }
                     val orderId = when (source) {
                         6 -> tbDiag?.xrayOrderId?.takeIf { it.isNotBlank() && !it.equals("N/A", ignoreCase = true) }
@@ -1139,36 +1188,36 @@ class BenListAdapter(
                         }
                         val orderIdDisplayText = listOfNotNull(mainOrderLine, rifOrderLine).joinToString("\n")
                         if (orderIdDisplayText.isNotEmpty()) {
-                            binding.tvOrderID.visibility = View.VISIBLE
-                            binding.tvOrderID.text = orderIdDisplayText
+                            vital.tvOrderID.visibility = View.VISIBLE
+                            vital.tvOrderID.text = orderIdDisplayText
                         } else {
-                            binding.tvOrderID.visibility = View.GONE
+                            vital.tvOrderID.visibility = View.GONE
                         }
                     } else {
-                        binding.tvOrderID.visibility = View.GONE
+                        vital.tvOrderID.visibility = View.GONE
                     }
 
                     // Additive-only order-status pill/captions/MTB summary strip/RIF block —
                     // see bindOrderStatusExtras for the approved-mockup design language.
                     bindOrderStatusExtras(item, source, tbDiag, canActOnReferral, pref, retryingBenIds, clickListener)
 
-                    binding.btnVitalScreen.setOnClickListener {
+                    vital.btnVitalScreen.setOnClickListener {
                         clickListener?.onClickOrderAction(item, config.action, config.type)
                     }
                 } else {
-                    binding.tvOrderStatus.visibility = View.GONE
-                    binding.btnVitalScreen.text = binding.root.context.getString(R.string.vital_screen)
+                    vital.tvOrderStatus.visibility = View.GONE
+                    vital.btnVitalScreen.text = binding.root.context.getString(R.string.vital_screen)
                     val hasVitals = benIdList.contains(item.benId)
-                    binding.btnVitalScreen.setBackgroundTintList(
+                    vital.btnVitalScreen.setBackgroundTintList(
                         ContextCompat.getColorStateList(
                             binding.root.context,
                             if (hasVitals) android.R.color.holo_green_dark else android.R.color.holo_red_dark
                         )
                     )
-                    binding.btnVitalScreen.setTextColor(
+                    vital.btnVitalScreen.setTextColor(
                         ContextCompat.getColor(binding.root.context, android.R.color.white)
                     )
-                    binding.btnVitalScreen.setOnClickListener {
+                    vital.btnVitalScreen.setOnClickListener {
                         clickListener?.onClickVitalScreen(item)
                     }
                 }
@@ -1200,9 +1249,10 @@ class BenListAdapter(
             // Registrar: Anthropometry + TB Screening
             // Nurse: Diagnosis hidden, so total stays 4
             // Counselling Officer: Anthropometry + TB Screening + Contact Follow Up are always required (total = 3);
-            // TPT Follow Up becomes a 4th required item (total = 4) only when this beneficiary's
-            // ClinicalScreeningStatus answer is TPT_ELIGIBLE (see IContactTracingRepository.observeTptEligibleBenIds) ?
-            // otherwise FULL_TREATMENT/NO_TREATMENT beneficiaries would incorrectly get stuck at x/4.
+            // Start TPT (TPT registration) and TPT Follow Up become the 4th and 5th required items (total = 5)
+            // only when this beneficiary's ClinicalScreeningStatus answer is TPT_ELIGIBLE (see
+            // IContactTracingRepository.observeTptEligibleBenIds) ? otherwise FULL_TREATMENT/NO_TREATMENT
+            // beneficiaries would incorrectly get stuck at x/5.
             // Others: all 5 forms
             // Legacy, kept for reference:
 //            val currentRole = pref?.getLoggedInUser()?.role
@@ -1262,7 +1312,7 @@ class BenListAdapter(
                 ExamineDenominatorRule.COUNSELLING_DYNAMIC -> {
                     if (showContactTracingForms) {
                         val requiredItems = if (isTptEligible) {
-                            listOf(hasAnthropometry, hasTbScreening, hasContactFollowUpDone, hasTptFollowUpDone)
+                            listOf(hasAnthropometry, hasTbScreening, hasContactFollowUpDone, hasTptRegistrationDone, hasTptFollowUpDone)
                         } else {
                             listOf(hasAnthropometry, hasTbScreening, hasContactFollowUpDone)
                         }
@@ -1292,7 +1342,6 @@ class BenListAdapter(
                     Pair(filled, 4)
                 }
             }
-            Timber.d("RoleManager: denominatorRule=$examineDenominatorRule, filled=$examineFilledCount/$examineTotal")
 
             binding.btnExamine.text = binding.root.context.getString(
                 R.string.btn_examine_count_ben,
@@ -1301,54 +1350,44 @@ class BenListAdapter(
             )
 
 
-            val isExamineFilled = examineFilledCount > 0
+            // Red → none filled, Orange → partially filled, Green → all filled
+            val examineTint = when {
+                examineFilledCount <= 0 -> android.R.color.holo_red_dark
+                examineFilledCount >= examineTotal -> android.R.color.holo_green_dark
+                else -> android.R.color.holo_orange_dark
+            }
             binding.btnExamine.setBackgroundTintList(
-                ContextCompat.getColorStateList(
-                    binding.root.context,
-                    if (isExamineFilled) android.R.color.holo_green_dark else android.R.color.holo_red_dark
-                )
+                ContextCompat.getColorStateList(binding.root.context, examineTint)
             )
             binding.btnExamine.setTextColor(
                 ContextCompat.getColor(binding.root.context, android.R.color.white)
             )
             binding.btnExamine.visibility = if (showExamineButton) View.VISIBLE else View.GONE
 
-            binding.llBenDetails4.visibility = View.GONE
-            binding.btnAddChildren.visibility = View.GONE
-
-            // Register Wife / Register Husband ? Registrar tab only (hidden when on Nurse or Counselling tab,
-            // or in TPT/Referral workflows)
+            // Register Wife / Register Husband: Registrar tab only (hidden on the Nurse and
+            // Counselling tabs and in TPT/Referral workflows). Add Children is not used. The
+            // buttons are a ViewStub, built only for a row that shows one.
             val showRegisterSpouseButtons =
                 roleManager?.privilegesForActiveRole()?.showRegisterSpouseButtons == true &&
                 !showContactTracingForms &&
                 source !in 5..8
-            Timber.d("RoleManager: showRegisterSpouseButtons=$showRegisterSpouseButtons")
-            when {
-//                !isNurseRole && !isCounsellingOfficer && !item.isNonHH && item.gender == "MALE" && item.isMarried && !item.isSpouseAdded
-//                        && !item.isDeath && !item.isDeactivate -> {
-                showRegisterSpouseButtons && !item.isNonHH && item.gender == "MALE" && item.isMarried && !item.isSpouseAdded
-                        && !item.isDeath && !item.isDeactivate -> {
-                    binding.llAddSpouseBtn.visibility = View.VISIBLE
-                    binding.btnAddSpouse.visibility = View.VISIBLE
-                    binding.btnAddSpouse.text = context.getString(R.string.add_wife)
-                    binding.btnAddSpouse.setOnClickListener {
-                        clickListener?.onClickedWifeBen(item)
-                    }
-                }
-//                (!isNurseRole && !isCounsellingOfficer) && !item.isNonHH && item.gender == "FEMALE" && item.isMarried && !item.isSpouseAdded
-//                        && !item.isDeath && !item.isDeactivate -> {
-                showRegisterSpouseButtons && !item.isNonHH && item.gender == "FEMALE" && item.isMarried && !item.isSpouseAdded
-                        && !item.isDeath && !item.isDeactivate -> {
-                    binding.llAddSpouseBtn.visibility = View.VISIBLE
-                    binding.btnAddSpouse.visibility = View.VISIBLE
-                    binding.btnAddSpouse.text = context.getString(R.string.add_husband)
-                    binding.btnAddSpouse.setOnClickListener {
-                        clickListener?.onClickedHusbandBen(item)
-                    }
-                }
-                else -> {
-                    binding.llAddSpouseBtn.visibility = View.GONE
-                    binding.btnAddSpouse.visibility = View.GONE
+            val canAddSpouse = showRegisterSpouseButtons && !item.isNonHH && item.isMarried &&
+                !item.isSpouseAdded && !item.isDeath && !item.isDeactivate
+            val addSpouseLabel = when {
+                canAddSpouse && item.gender == "MALE" -> R.string.add_wife
+                canAddSpouse && item.gender == "FEMALE" -> R.string.add_husband
+                else -> null
+            }
+            if (addSpouseLabel == null) {
+                addSpouseOrNull?.llAddSpouseBtn?.visibility = View.GONE
+            } else {
+                addSpouse.llAddSpouseBtn.visibility = View.VISIBLE
+                addSpouse.btnAddChildren.visibility = View.GONE
+                addSpouse.btnAddSpouse.visibility = View.VISIBLE
+                addSpouse.btnAddSpouse.text = context.getString(addSpouseLabel)
+                addSpouse.btnAddSpouse.setOnClickListener {
+                    if (item.gender == "MALE") clickListener?.onClickedWifeBen(item)
+                    else clickListener?.onClickedHusbandBen(item)
                 }
             }
             binding.ivSoftDelete.visibility = View.GONE
@@ -1467,6 +1506,7 @@ class BenListAdapter(
     private val contactFollowUpDoneIds = mutableListOf<Long>()
     private val tptFollowUpDoneIds     = mutableListOf<Long>()
     private val tptEligibleIds         = mutableListOf<Long>()
+    private val tptRegistrationDoneIds = mutableListOf<Long>()
     private val tbDiagnosticsList = mutableListOf<TbDiagnosticsCardFields>()
 
     /**
@@ -1480,6 +1520,27 @@ class BenListAdapter(
 
     /** Set by [submitTBDiagnostics]; until then a missing row means "not loaded yet". */
     private var tbDiagnosticsLoaded = false
+
+    /**
+     * The benIds the latest diagnostics snapshot was read for, when the screen reads them per
+     * loaded row ([LoadedRowBadges]); null for a whole-table list. A row outside it is "not
+     * loaded yet" even after the first snapshot - see [isTbDiagnosticsLoadedFor].
+     */
+    private var tbDiagnosticsCoveredBenIds: Set<Long>? = null
+
+    private fun isTbDiagnosticsLoadedFor(benId: Long): Boolean =
+        tbDiagnosticsLoaded && (tbDiagnosticsCoveredBenIds?.contains(benId) ?: true)
+
+    /**
+     * Per-row snapshot from [LoadedRowBadges]: rows whose benId the snapshot just started
+     * covering are rebound, so they leave the "Checking" placeholder even when they have no
+     * diagnostics row at all.
+     */
+    fun submitTBDiagnostics(snapshot: TbDiagnosticsSnapshot) {
+        val previouslyCovered = tbDiagnosticsCoveredBenIds.orEmpty()
+        tbDiagnosticsCoveredBenIds = snapshot.coveredBenIds
+        submitTBDiagnostics(snapshot.rows, newlyCovered = snapshot.coveredBenIds - previouslyCovered)
+    }
 
     private val tbScreeningMap = mutableMapOf<Long, TbScreeningSymptoms>()
     private val householdMemberCountMap = mutableMapOf<Long, Int>()
@@ -1514,12 +1575,13 @@ class BenListAdapter(
             contactFollowUpDoneIds,
             tptFollowUpDoneIds,
             tptEligibleIds,
+            tptRegistrationDoneBenIds = tptRegistrationDoneIds,
             showActionButtons = showActionButtons,
             showResultButton = showResultButton,
             showAnthropometryButton = showAnthropometryButton,
             showScreeningStatus = showScreeningStatus,
             tbDiagnosticsByBenId = tbDiagnosticsByBenId,
-            tbDiagnosticsLoaded = tbDiagnosticsLoaded,
+            tbDiagnosticsLoaded = isTbDiagnosticsLoadedFor(item.benId),
             tbScreeningMap = tbScreeningMap,
             showRedesignedCard = showRedesignedCard,
             householdMemberCountMap = householdMemberCountMap,
@@ -1548,7 +1610,7 @@ class BenListAdapter(
         }
     }
 
-    fun submitTBDiagnostics(list: List<TbDiagnosticsCardFields>) {
+    fun submitTBDiagnostics(list: List<TbDiagnosticsCardFields>, newlyCovered: Set<Long> = emptySet()) {
         // Diff instead of notifyDataSetChanged() — a blanket refresh here rebinds every visible
         // row (including its click listeners) on every emission, which was the root cause of
         // cards needing multiple taps to register.
@@ -1570,6 +1632,7 @@ class BenListAdapter(
         }
         val changedBenIds = (oldByBenId.keys + newByBenId.keys)
             .filterTo(mutableSetOf()) { benId -> oldByBenId[benId] != newByBenId[benId] }
+        changedBenIds += newlyCovered
         if (changedBenIds.isNotEmpty() || firstLoad) {
             currentList.forEachIndexed { index, item ->
                 if (item.benId in changedBenIds || (firstLoad && item.benId !in newByBenId)) {
@@ -1606,6 +1669,7 @@ class BenListAdapter(
     fun submitContactFollowUpDoneBenIds(list: List<Long>) = applyIdList(contactFollowUpDoneIds, list)
     fun submitTptFollowUpDoneBenIds(list: List<Long>)      = applyIdList(tptFollowUpDoneIds, list)
     fun submitTptEligibleBenIds(list: List<Long>)          = applyIdList(tptEligibleIds, list)
+    fun submitTptRegistrationDoneBenIds(list: List<Long>)  = applyIdList(tptRegistrationDoneIds, list)
 
     fun submitHouseholdMemberCounts(map: Map<Long, Int>) {
         val old = householdMemberCountMap.toMap()
@@ -1631,6 +1695,32 @@ class BenListAdapter(
         }
     }
 
+    companion object {
+
+        // Approximate number of message characters shown before truncation and "See more" is appended.
+        const val ERROR_MSG_COLLAPSED_BODY_LENGTH = 30
+        fun compactAge(age: String): String {
+            val years = Regex("\\d+\\s+Years?", RegexOption.IGNORE_CASE).find(age)
+            val months = Regex("\\d+\\s+Months?", RegexOption.IGNORE_CASE).find(age)
+            val days = Regex("\\d+\\s+Days?", RegexOption.IGNORE_CASE).find(age)
+            return years?.value ?: months?.value ?: days?.value ?: age
+        }
+
+        fun normalizedName(name: String): String =
+            name.trim().replace(Regex("\\s+"), " ").lowercase(java.util.Locale.ROOT)
+
+        fun Context.formatScreeningResult(value: String?): String {
+            val displayValue = value?.trim()?.takeUnless {
+                it.isEmpty() || it.equals("N/A", ignoreCase = true)
+            }
+            return if (displayValue == null) {
+                getString(R.string.ben_card_result_title)
+            } else {
+                getString(R.string.ben_card_result, displayValue)
+            }
+        }
+    }
+
     class BenClickListener(
         private val clickedBen: (item: BenBasicDomain, hhId: Long, benId: Long, relToHeadId: Int) -> Unit,
         private val clickedWifeBen: (item: BenBasicDomain, hhId: Long, benId: Long, relToHeadId: Int) -> Unit,
@@ -1643,7 +1733,7 @@ class BenListAdapter(
         private val softDeleteBen: (ben: BenBasicDomain) -> Unit,
         private val clickedVitalScreen: (item: BenBasicDomain, benId: Long, hhId: Long) -> Unit = { _, _, _ -> },
         private val clickedResult: (item: BenBasicDomain, benId: Long, hhId: Long) -> Unit = { _, _, _ -> },
-        private val clickedOrderAction: (item: BenBasicDomain, action: String, orderType: String) -> Unit = { _, _, _ -> },
+        private val clickedOrderAction: (item: BenBasicDomain, action: OrderAction, orderType: DiagnosticOrderType?) -> Unit = { _, _, _ -> },
         private val clickedGeneralOpd: (item: BenBasicDomain, benId: Long, hhId: Long, viewOnly: Boolean) -> Unit = { _, _, _, _ -> },
         private val clickedAnthropometry: (item: BenBasicDomain, benId: Long, hhId: Long, viewOnly: Boolean) -> Unit = { _, _, _, _ -> },
         private val clickedExamine: (item: BenBasicDomain, benId: Long) -> Unit = { _, _ -> },
@@ -1688,7 +1778,7 @@ class BenListAdapter(
             clickedVitalScreen(item, item.benId, item.hhId)
         fun onClickResult(item: BenBasicDomain) =
             clickedResult(item, item.benId, item.hhId)
-        fun onClickOrderAction(item: BenBasicDomain, action: String, orderType: String) =
+        fun onClickOrderAction(item: BenBasicDomain, action: OrderAction, orderType: DiagnosticOrderType?) =
             clickedOrderAction(item, action, orderType)
         fun onClickGeneralOpd(item: BenBasicDomain, viewOnly: Boolean) =
             clickedGeneralOpd(item, item.benId, item.hhId, viewOnly)

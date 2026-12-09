@@ -183,7 +183,7 @@ abstract class Dataset(context: Context, val currentLanguage: Languages) {
 //                newList[updateIndex] = list[updateIndex].cloneForm()
 //                updateUIForCurrentElement = false
 //            }
-                Timber.d("Emitting ${newList}}")
+                Timber.d("Emitting ${newList.size} form elements")
 //            _listFlow.emit(emptyList())
                 _listFlow.emit(newList)
             }
@@ -938,6 +938,7 @@ abstract class Dataset(context: Context, val currentLanguage: Languages) {
                 R.string.form_input_missing_entry_error,
                 formElement.etMaxLength
             )
+            value.startsWith('0') -> resources.getString(R.string.form_input_invalid_pincode)
             else -> null
         }
 

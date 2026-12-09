@@ -78,6 +78,50 @@ data class GetDataPaginatedRequests(
 )
 
 @JsonClass(generateAdapter = true)
+data class GetMissingDataBenResponse(
+    val status: String? = null,
+    val message: String? = null,
+    val data: List<MissingDataBenDto>? = null,
+    val pagination: PaginationDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MissingDataBenDto(
+    val beneficiaryId: Long,
+    val isUpdated: Boolean = false,
+    val reason: List<String>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class PaginationDto(
+    val page: Int = 0,
+    val size: Int = 10,
+    val totalElements: Int = 0,
+    val totalPages: Int = 0,
+    val hasNext: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class UpdateNikshaySyncStatusRequest(
+    val beneficiaryId: Long,
+    val isUpdated: Boolean
+)
+
+@JsonClass(generateAdapter = true)
+data class UpdateNikshaySyncStatusResponse(
+    val status: String?,
+    val message: String?,
+    val data: NikshayUpdateData?
+)
+
+@JsonClass(generateAdapter = true)
+data class NikshayUpdateData(
+    val beneficiaryId: Long,
+    val isUpdated: Boolean,
+    val recordsUpdated: Int
+)
+
+@JsonClass(generateAdapter = true)
 data class NurseWorklistRequest(
     val providerServiceMapID: Int,
     val villageId: Int,
@@ -385,6 +429,7 @@ data class TBScreeningSaveRequest(
     val failureToGainWeightInChildren: Boolean?,
     val decreasedActivityOrPlayfulnessInChildren: Boolean?,
     val otherSymptoms: Boolean?,
+    val otherSymptomsDetails: String? = null,
     val contactWithTBPatient: Boolean?,
     val symptomatic: String?,
     val referredForDigitalChestXray: Boolean?,
@@ -421,6 +466,7 @@ data class TBScreeningSaveRequest(
                 failureToGainWeightInChildren = cache.failureToGainWeightInChildren,
                 decreasedActivityOrPlayfulnessInChildren = cache.decreasedActivityOrPlayfulnessInChildren,
                 otherSymptoms = cache.otherSymptoms,
+                otherSymptomsDetails = cache.otherSymptomsDetails,
                 contactWithTBPatient = cache.contactWithTBPatient,
                 symptomatic = cache.sympotomatic ?: cache.asymptomatic,
                 referredForDigitalChestXray = cache.referredForDigitalChestXray,
@@ -456,22 +502,29 @@ data class DiagnosticOrderPushRequest(
     val providerServiceMapID: Int,
     val orderType: String,
     val orderEvent: String = "STOP_TB_REFERRAL",
-    // Real backend field name (confirmed against the API doc's own order/push close/refuse
-    // example) — presence of this field is what makes order/push close/refuse the order instead
-    // of pushing it, per the documented contract.
-    val reasonToClose: String? = null,
+    // A reason for the order's test (X-ray or MTB) makes order/push close the order
+    // (beneficiary declined) instead of pushing it to the vendor.
+    val reasonToCloseXray: String? = null,
+    val reasonToCloseMTB: String? = null,
     val patient: PatientRequest
 )
 
+/**
+ * order/manualResult, one test per call:
+ *  - X-ray: [resultSummary] or [reasonToCloseXray]
+ *  - MTB:   [resultSummary] or [reasonToCloseMTB]
+ *  - RIF:   [mdrRifResult] or [reasonToCloseRif], on the same MTB order ([orderType] "MTB"),
+ *    only after the MTB result is TB Positive on the server.
+ * The server rejects more than one reasonToClose* in a call. Null fields are left out of the JSON.
+ */
 data class DiagnosticManualResultRequest(
     val beneficiaryId: Long,
     val orderType: String,
-    // Null when this call represents a "Not Conducted" closure rather than an actual result
-    // (see reasonToClose below) — Chest X-Ray order lifecycle redesign.
     val resultSummary: String? = null,
-    // Real backend field name (confirmed directly against the backend, not just the written API
-    // doc) — sent for the "Not Conducted" closure path only.
-    val reasonToClose: String? = null
+    val mdrRifResult: String? = null,
+    val reasonToCloseXray: String? = null,
+    val reasonToCloseMTB: String? = null,
+    val reasonToCloseRif: String? = null
 )
 
 // Real, confirmed `getBeneficiariesByStatus` response shape — exactly these 5 buckets.
@@ -508,6 +561,7 @@ data class TBDiagnosticsSaveRequest(
     val reasonForDenialSputum: String?,
     val reasonForDenialSputumOther: String?,
     val sputumSubmittedAt: String?,
+    val sputumCollectionDate: Long? = null,
     // NAAT / TrueNAT
     val isTruenatConducted: Boolean?,
     val reasonNotConductedNaat: String?,
@@ -542,6 +596,7 @@ data class TBDiagnosticsSaveRequest(
                 reasonForDenialSputum = cache.reasonForDenialSputum,
                 reasonForDenialSputumOther = cache.reasonForDenialSputumOther,
                 sputumSubmittedAt = cache.sputumSubmittedAt,
+                sputumCollectionDate = cache.sputumCollectionDate,
                 isTruenatConducted = cache.isNaatConducted,
                 reasonNotConductedNaat = cache.reasonNotConductedNaat,
                 reasonNotConductedNaatOther = cache.reasonNotConductedNaatOther,
@@ -595,6 +650,7 @@ data class TBScreeningDTO(
     var failureToGainWeightInChildren: Boolean? = null,
     var decreasedActivityOrPlayfulnessInChildren: Boolean? = null,
     var otherSymptoms: Boolean? = null,
+    var otherSymptomsDetails: String? = null,
     var age: Boolean? = null, var diabetic: Boolean? = null,
     var tobaccoUser: Boolean? = null, var bmi: Boolean? = null,
     var contactWithTBPatient: Boolean? = null, var historyOfTBInLastFiveYrs: Boolean? = null,
@@ -618,6 +674,7 @@ data class TBScreeningDTO(
         failureToGainWeightInChildren = failureToGainWeightInChildren,
         decreasedActivityOrPlayfulnessInChildren = decreasedActivityOrPlayfulnessInChildren,
         otherSymptoms = otherSymptoms, age = age,
+        otherSymptomsDetails = otherSymptomsDetails,
         diabetic = diabetic, tobaccoUser = tobaccoUser, bmi = bmi,
         contactWithTBPatient = contactWithTBPatient, historyOfTBInLastFiveYrs = historyOfTBInLastFiveYrs,
         referredForDigitalChestXray = referredForDigitalChestXray,
@@ -718,10 +775,11 @@ data class TBConfirmedTreatmentDTO(
     val id: Long, val benId: Long, val regimenType: String?,
     val treatmentStartDate: String?, val expectedTreatmentCompletionDate: String?,
     val followUpDate: String?, val monthlyFollowUpDone: String?,
-    val adherenceToMedicines: String?, val anyDiscomfort: Boolean?,
+    val anyDiscomfort: Boolean?, val sideEffects: List<String>?,
     val treatmentCompleted: Boolean?, val actualTreatmentCompletionDate: String?,
     val treatmentOutcome: String?, val dateOfDeath: String?,
     val placeOfDeath: String?, val reasonForDeath: String?, val reasonForNotCompleting: String?,
+    val remarks: String? = null,
     val updateDate: String? = null
 ) {
     fun toCache(): TBConfirmedTreatmentCache = TBConfirmedTreatmentCache(
@@ -729,10 +787,12 @@ data class TBConfirmedTreatmentDTO(
         treatmentStartDate = getLongFromDateMultipleSupport(treatmentStartDate) ?: System.currentTimeMillis(),
         expectedTreatmentCompletionDate = getLongFromDateMultipleSupport(expectedTreatmentCompletionDate),
         followUpDate = getLongFromDateMultipleSupport(followUpDate),
-        monthlyFollowUpDone = monthlyFollowUpDone, adherenceToMedicines = adherenceToMedicines,
-        anyDiscomfort = anyDiscomfort, treatmentCompleted = treatmentCompleted,
+        monthlyFollowUpDone = monthlyFollowUpDone,
+        anyDiscomfort = anyDiscomfort,
+        sideEffects = sideEffects?.takeIf { it.isNotEmpty() }?.joinToString("|"),
+        treatmentCompleted = treatmentCompleted,
         actualTreatmentCompletionDate = getLongFromDateMultipleSupport(actualTreatmentCompletionDate),
-        treatmentOutcome = treatmentOutcome, dateOfDeath = getLongFromDateMultipleSupport(dateOfDeath),
+        treatmentOutcome = treatmentOutcome, remarks = remarks, dateOfDeath = getLongFromDateMultipleSupport(dateOfDeath),
         placeOfDeath = placeOfDeath, reasonForDeath = reasonForDeath ?: "Tuberculosis",
         reasonForNotCompleting = reasonForNotCompleting,
         serverUpdatedDate = getLongFromDateMultipleSupport(updateDate),
@@ -765,6 +825,7 @@ data class TBDiagnosticsDTO(
     val reasonForDenialSputum: String? = null,
     val reasonForDenialSputumOther: String? = null,
     val sputumSubmittedAt: String? = null,
+    val sputumCollectionDate: Long? = null,
     // NAAT / TrueNAT
     val isNaatConducted: Boolean? = null,
     val reasonNotConductedNaat: String? = null,
@@ -805,6 +866,7 @@ data class TBDiagnosticsDTO(
         reasonForDenialSputum = reasonForDenialSputum,
         reasonForDenialSputumOther = reasonForDenialSputumOther,
         sputumSubmittedAt = sputumSubmittedAt,
+        sputumCollectionDate = sputumCollectionDate,
         isNaatConducted = isNaatConducted,
         reasonNotConductedNaat = reasonNotConductedNaat,
         reasonNotConductedNaatOther = reasonNotConductedNaatOther,

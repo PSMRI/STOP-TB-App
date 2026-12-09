@@ -62,6 +62,12 @@ class PullTBFromAmritWorker @AssistedInject constructor(
     override suspend fun getForegroundInfo(): ForegroundInfo = createForegroundInfo("Syncing data...")
 
     override suspend fun doWork(): Result {
+        return org.piramalswasthya.stoptb.helpers.SyncDiagnostics.worker(
+            applicationContext, inputData, name, id, runAttemptCount, "PULL"
+        ) { doLoggedWork() }
+    }
+
+    private suspend fun doLoggedWork(): Result {
         val triggerSource = inputData.getString(WorkerUtils.pullTriggerSourceKey) ?: "DIRECT"
         val startedAt = inputData.getLong(WorkerUtils.pullStartedAtKey, SystemClock.elapsedRealtime())
         // Set by PullFromAmritWorker when the changes feed already brought these datasets up to date.
@@ -114,6 +120,13 @@ class PullTBFromAmritWorker @AssistedInject constructor(
                             .toTypedArray()
                     )
 
+                    try {
+                        tbRepo.applyKnownTbContactRiskFactors()
+                    } catch (e: Exception) {
+                        Timber.e(e, "Could not select Contact of Known TB Patients for household members")
+                    }
+                    tbRepo.backfillNikshayIdsOnce()
+
                     val endTime = System.currentTimeMillis()
                     val timeTaken = TimeUnit.MILLISECONDS.toSeconds(endTime - startTime)
                     Timber.d(
@@ -123,8 +136,7 @@ class PullTBFromAmritWorker @AssistedInject constructor(
                     )
 
                     if (result1.all { it }) {
-                        // Order statuses and results come from the feed when it was applied.
-                        if (!feedApplied) syncDiagnosticOrderStatuses()
+                        // Order statuses and results come only from the changes feed.
                         return@withContext Result.success()
                     }
                     // Some TB datasets failed (network or server): try again with
@@ -324,23 +336,6 @@ class PullTBFromAmritWorker @AssistedInject constructor(
                 Timber.e(e, "Error pre-fetching contact follow-up / TPT responses in PullTBFromAmritWorker")
             }
             true
-        }
-    }
-    private suspend fun syncDiagnosticOrderStatuses() {
-        withContext(Dispatchers.IO) {
-            try {
-                // 1. Fetch statuses for all orders first (populates all local cache entries)
-                tbRepo.fetchBeneficiariesByStatus("XRAY_CHEST", fetchResult = false)
-                tbRepo.fetchBeneficiariesByStatus("SPUTUM_TRUENAT", fetchResult = false)
-                tbRepo.fetchBeneficiariesByStatus("MDR_RIF", fetchResult = false)
-
-                // 2. Fetch results for completed orders (safely references populated caches to avoid duplicate pushes)
-                tbRepo.fetchBeneficiariesByStatus("XRAY_CHEST", fetchResult = true)
-                tbRepo.fetchBeneficiariesByStatus("SPUTUM_TRUENAT", fetchResult = true)
-                tbRepo.fetchBeneficiariesByStatus("MDR_RIF", fetchResult = true)
-            } catch (e: Exception) {
-                Timber.e(e, "syncDiagnosticOrderStatuses failed")
-            }
         }
     }
 

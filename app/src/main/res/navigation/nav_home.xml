@@ -123,6 +123,10 @@
             android:name="fromContactTracing"
             android:defaultValue="false"
             app:argType="boolean" />
+        <argument
+            android:name="excludeBenId"
+            android:defaultValue="0L"
+            app:argType="long" />
         <action
             android:id="@+id/action_householdMembersFragment_to_newBenRegFragment"
             app:destination="@id/newBenRegFragment" />
@@ -276,6 +280,10 @@
             android:defaultValue="@null"
             app:nullable="true"
             app:argType="string" />
+        <argument
+            android:name="isEditModeUp"
+            android:defaultValue="false"
+            app:argType="boolean" />
         <action
             android:id="@+id/action_newBenRegFragment_self"
             app:destination="@id/newBenRegFragment"

@@ -18,13 +18,8 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Toast
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.FileOutputStream
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.core.content.FileProvider
@@ -46,8 +41,10 @@ import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.configuration.LinkHouseholdAgeRules
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.adapters.FormInputAdapter
 import org.piramalswasthya.stoptb.contracts.SpeechToTextContract
@@ -55,6 +52,7 @@ import org.piramalswasthya.stoptb.databinding.AlertConsentBinding
 import org.piramalswasthya.stoptb.databinding.FragmentNewBenRegBinding
 import org.piramalswasthya.stoptb.databinding.LayoutViewMediaBinding
 import org.piramalswasthya.stoptb.helpers.GpsDiagnostics
+import org.piramalswasthya.stoptb.helpers.ImageUtils
 import org.piramalswasthya.stoptb.helpers.Konstants
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.ui.home_activity.HomeActivity
@@ -109,6 +107,9 @@ class NewBenRegFragment : Fragment() {
     private var activeLocationListener: LocationListener? = null
     private var fusedLocationClient: FusedLocationProviderClient? = null
     private var activeCancellationTokenSource: CancellationTokenSource? = null
+
+    private var suppressRadioCallbacks = false
+    private var fetchTimeoutJob: Job? = null
 
     private val requestLocationPermission =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -179,13 +180,10 @@ class NewBenRegFragment : Fragment() {
 
         // Location section
         binding.cardLocation.visibility = View.VISIBLE
-        if (viewModel.isStandalone) {
-            setupLocationSection()
-            if (viewModel.recordExists.value == false && viewModel.getIsConsentAgreed()) {
-                captureLocationSilently()
-            }
-        } else {
-            setupLinkedLocationSection()
+        setupLocationSection()
+        if (viewModel.isStandalone && viewModel.recordExists.value == false
+            && !viewModel.isEditingExisting && viewModel.getIsConsentAgreed()) {
+            captureLocationSilently()
         }
 
         // Submit button
@@ -231,6 +229,8 @@ class NewBenRegFragment : Fragment() {
                     else -> {
                         viewModel.updateListOnValueChanged(formId, index)
                         hardCodedListUpdate(formId)
+                        if (formId == 1060) onUpdateLocationToggled(index)
+
                     }
                 }
             },
@@ -272,11 +272,10 @@ class NewBenRegFragment : Fragment() {
             binding.btnSubmit.visibility = if (recordExists) View.GONE else View.VISIBLE
             binding.btnLinkHousehold.visibility = if (!recordExists && viewModel.showLinkHouseholdButton) View.VISIBLE else View.GONE
             adapter.isEnabled = !recordExists
-            if (viewModel.isStandalone) {
-                binding.btnRefreshLocation.isEnabled = !recordExists
-                binding.cbGpsUnavailable.isEnabled = !recordExists
-                binding.acvReason.isEnabled = !recordExists
-            }
+            updateLocationControls()
+            updateCampSiteBox()
+            updateCampSiteBox()
+            updateSubmitButtonState()
             if (!recordExists && !viewModel.getIsConsentAgreed()) consentAlert.show()
         }
 
@@ -291,9 +290,13 @@ class NewBenRegFragment : Fragment() {
                 State.SAVE_SUCCESS -> {
                     binding.llContent.visibility = View.VISIBLE
                     binding.pbForm.visibility = View.GONE
-                    Toast.makeText(context, resources.getString(R.string.registration_successful), Toast.LENGTH_LONG).show()
+                    val toastMessageResId =
+                        if (viewModel.isDataUpdateFlow) R.string.data_update_successful else R.string.registration_successful
+                    Toast.makeText(context, resources.getString(toastMessageResId), Toast.LENGTH_LONG).show()
                     try {
-                        WorkerUtils.triggerAmritPushWorker(requireContext())
+                        if (viewModel.isDataUpdateFlow.not()) {
+                            WorkerUtils.triggerAmritPushWorker(requireContext(), "DIRECT_SAVE")
+                        }
                         if (viewModel.isNonHHArg) {
                             val popped = findNavController().popBackStack(R.id.nonHHFragment, false)
                             if (!popped) findNavController().navigateUp()
@@ -315,13 +318,36 @@ class NewBenRegFragment : Fragment() {
 
         // Edit FAB
         binding.fabEdit.setOnClickListener {
-            viewModel.setRecordExist(false)
-            viewModel.enableEditMode()
-            binding.fabEdit.visibility = View.GONE
-            binding.btnSubmit.visibility = View.VISIBLE
+            fabEditClickEvent()
             adapter.isEnabled = true
             adapter.notifyDataSetChanged()
         }
+
+        // Also runs for a view recreated mid-edit: the session lives in the ViewModel, so this
+        // only restores the controls and keeps a location update already in progress.
+        if (viewModel.isDataUpdateFlow || viewModel.isEditingExisting) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                viewModel.isLoading.first { !it }
+                fabEditClickEvent()
+                adapter.isEnabled = true
+                adapter.notifyDataSetChanged()
+            }
+        }
+    }
+
+    private fun fabEditClickEvent() {
+        viewModel.startEditSession()
+
+        suppressRadioCallbacks = true
+        if (viewModel.locationOverridden) binding.rbUpdateYes.isChecked = true
+        else binding.rbUpdateNo.isChecked = true
+        // Equals the original camp-site choice until the user picks "update = Yes" and changes it
+        binding.rgCampSite.check(if (viewModel.isCampSite.value) R.id.rb_camp_yes else R.id.rb_camp_no)
+        suppressRadioCallbacks = false
+        viewModel.setRecordExist(false)
+        viewModel.enableEditMode()
+        binding.fabEdit.visibility = View.GONE
+        binding.btnSubmit.visibility = View.VISIBLE
     }
 
     // Both fabEdit observers must call this rather than recompute their own check — isDeath
@@ -337,146 +363,158 @@ class NewBenRegFragment : Fragment() {
 
     // ─── Location section setup (standalone only) ─────────────────────────
     private fun setupLocationSection() {
-        val reasons = resources.getStringArray(R.array.loc_gps_unavailable_reasons)
-        val reasonAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, reasons)
-        binding.acvReason.setAdapter(reasonAdapter)
-        binding.acvReason.setOnItemClickListener { _, _, position, _ ->
-            viewModel.onGpsUnavailableReasonSelected(reasons[position])
-            binding.tilReason.error = null
-        }
-
         binding.btnRefreshLocation.setOnClickListener { refreshLocation() }
 
-        binding.cbGpsUnavailable.setOnCheckedChangeListener { _, isChecked ->
-            viewModel.onGpsUnavailableToggled(isChecked)
-            binding.llGpsReason.visibility = if (isChecked) View.VISIBLE else View.GONE
-            toggleGpsFields(!isChecked)
-            if (!isChecked) {
-                binding.acvReason.setText("", false)
-                captureLocationSilently()
-            }
+        binding.rgUpdateLocation.setOnCheckedChangeListener { _, checkedId ->
+            if (!suppressRadioCallbacks) onUpdateLocationChanged(checkedId == R.id.rb_update_yes)
+        }
+        binding.rgCampSite.setOnCheckedChangeListener { _, checkedId ->
+            if (!suppressRadioCallbacks) onCampSiteChoiceChanged(checkedId == R.id.rb_camp_yes)
         }
 
-        // Observe location state
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.locationState.collect { state -> updateLocationUI(state) }
         }
-
-        // Observe location diagnostic detail — why the status above is what it is
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.locationDetail.collect { detail -> updateLocationDetailText(detail) }
         }
-
-        // Observe GPS unavailable toggle
         viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.isGpsUnavailable.collect { unavailable ->
-                binding.cbGpsUnavailable.isChecked = unavailable
-                binding.llGpsReason.visibility = if (unavailable) View.VISIBLE else View.GONE
-                toggleGpsFields(!unavailable)
+            viewModel.isCampSite.collect {
+                updateCampSiteBox()
+                updateLocationControls()
+                updateSubmitButtonState()
             }
         }
-
-        // Observe GPS unavailable reason
         viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.gpsUnavailableReason.collect { reason ->
-                if (!reason.isNullOrBlank() && binding.acvReason.text.toString() != reason) {
-                    binding.acvReason.setText(reason, false)
-                }
-            }
+            viewModel.gpsUnavailableReason.collect { updateCampSiteBox() }
         }
     }
 
-    private fun setupLinkedLocationSection() {
-        // Disable refresh button, GPS capture, DIGIPIN generation, and GPS unavailable checkbox
-        binding.btnRefreshLocation.visibility = View.GONE
-        binding.cbGpsUnavailable.isEnabled = false
-        binding.acvReason.isEnabled = false
 
-        // Observe location state to populate fields read-only
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.locationState.collect { state ->
-                updateLocationUI(state)
-                binding.btnRefreshLocation.visibility = View.GONE
-                binding.cbGpsUnavailable.isEnabled = false
-                binding.acvReason.isEnabled = false
-            }
-        }
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.locationDetail.collect { detail -> updateLocationDetailText(detail) }
-        }
-
-        // Observe GPS unavailable toggle to set checkbox & hide/show fields
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.isGpsUnavailable.collect { unavailable ->
-                binding.cbGpsUnavailable.isChecked = unavailable
-                binding.llGpsReason.visibility = if (unavailable) View.VISIBLE else View.GONE
-                toggleGpsFields(!unavailable)
-                binding.btnRefreshLocation.visibility = View.GONE
-                binding.cbGpsUnavailable.isEnabled = false
-                binding.acvReason.isEnabled = false
-            }
-        }
-
-        // Observe GPS unavailable reason
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.gpsUnavailableReason.collect { reason ->
-                if (!reason.isNullOrBlank() && binding.acvReason.text.toString() != reason) {
-                    binding.acvReason.setText(reason, false)
-                }
-            }
+    // Shows the "registration done at camp site" box instead of the DIGIPIN section when the
+    // record has no GPS (camp site / unavailable) and the user is not actively editing it.
+    private fun updateCampSiteBox() {
+        if (_binding == null) return
+        val showBox = viewModel.isCampSite.value
+        binding.llGpsSection.visibility = if (showBox) View.GONE else View.VISIBLE
+        binding.llCampSite.visibility = if (showBox) View.VISIBLE else View.GONE
+        if (showBox) {
+            binding.tvCampSiteMsg.text = viewModel.gpsUnavailableReason.value
+                ?.takeIf { it.isNotBlank() }
+                ?: getString(R.string.loc_camp_site_msg)
         }
     }
+
+    private fun isLocationEditable(): Boolean {
+        if (viewModel.recordExists.value != false) return false
+        return if (viewModel.isEditingExisting) viewModel.locationOverridden && !viewModel.isCampSite.value
+        else viewModel.isStandalone
+    }
+
+    private fun updateLocationControls() {
+        if (_binding == null) return
+        val editing = viewModel.recordExists.value == false
+        binding.llUpdateLocation.visibility =
+            if (editing && viewModel.isEditingExisting) View.VISIBLE else View.GONE
+        binding.llCampSiteChoice.visibility =
+            if (editing && viewModel.isEditingExisting && viewModel.locationOverridden) View.VISIBLE else View.GONE
+        // A new member of a household inherits the household location, so no refresh there
+        binding.btnRefreshLocation.visibility =
+            if (viewModel.isStandalone || viewModel.isEditingExisting) View.VISIBLE else View.GONE
+        binding.btnRefreshLocation.isEnabled =
+            isLocationEditable() && viewModel.locationState.value !is LocationState.Fetching
+    }
+
+    private fun updateSubmitButtonState() {
+        if (_binding == null) return
+        val locationOk = when {
+            viewModel.isEditingExisting && !viewModel.locationOverridden -> true
+            viewModel.isStandalone || viewModel.isEditingExisting -> viewModel.isLocationValid()
+            else -> true
+        }
+        binding.btnSubmit.isEnabled = locationOk
+    }
+
+    private fun onUpdateLocationToggled(index: Int) {
+        onUpdateLocationChanged(index == 0)
+    }
+
+    private fun cancelLocationFetch() {
+        gpsWatchdogJob?.cancel()
+        fetchTimeoutJob?.cancel()
+        stopListeningForLocation()
+    }
+
+    private fun onUpdateLocationChanged(yes: Boolean) {
+        if (yes == viewModel.locationOverridden) return
+        viewModel.setLocationOverridden(yes)
+        if (yes) {
+            suppressRadioCallbacks = true
+            binding.rgCampSite.check(
+                if (viewModel.isCampSite.value) R.id.rb_camp_yes else R.id.rb_camp_no
+            )
+            suppressRadioCallbacks = false
+            if (!viewModel.isCampSite.value) captureLocationSilently()
+        } else {
+            cancelLocationFetch()
+            viewModel.onCampSiteChanged(viewModel.originalCampSite)
+            viewModel.originalLocationState?.let { viewModel.restoreLocationState(it) }
+        }
+        updateCampSiteBox()
+        updateLocationControls()
+        updateSubmitButtonState()
+    }
+
+    private fun onCampSiteChoiceChanged(camp: Boolean) {
+        if (camp == viewModel.isCampSite.value) return
+        viewModel.onCampSiteChanged(camp)
+        if (camp) {
+            cancelLocationFetch()
+        } else {
+            val s = viewModel.locationState.value
+            if (s !is LocationState.Captured && s !is LocationState.Fetching) captureLocationSilently()
+        }
+        updateCampSiteBox()
+        updateLocationControls()
+        updateSubmitButtonState()
+    }
+
+
 
     // ─── Location UI updates ─────────────────────────────────────────────
     private fun updateLocationUI(state: LocationState) {
-        val isEditMode = viewModel.recordExists.value == false
+        binding.pbLocation.visibility = if (state is LocationState.Fetching) View.VISIBLE else View.GONE
+        updateLocationControls()
+
         when (state) {
-            is LocationState.Idle -> setStatusText("", "#FF9800")
+            is LocationState.Idle -> {
+                setStatusText("", "#FF9800")
+                binding.etDigipin.setText("")
+            }
             is LocationState.Fetching -> {
                 setStatusText(getString(R.string.loc_status_fetching), "#FF9800")
-                binding.btnRefreshLocation.isEnabled = false
+                binding.etDigipin.setText("")
             }
             is LocationState.Captured -> {
-                binding.btnRefreshLocation.isEnabled = isEditMode
                 setStatusText(getString(R.string.loc_status_captured), "#4CAF50")
-                binding.etLatitude.setText(String.format(java.util.Locale.ENGLISH, "%.6f", state.lat))
-                binding.etLongitude.setText(String.format(java.util.Locale.ENGLISH, "%.6f", state.lon))
                 binding.etDigipin.setText(formatDigiPin(state.digipin))
-                binding.etTimestamp.setText(formatEpochToDateTime(state.timestamp))
             }
-            is LocationState.Failed.PermissionDenied -> {
-                binding.btnRefreshLocation.isEnabled = isEditMode
-                setStatusText(getString(R.string.loc_status_permission_denied), "#F44336")
-                clearLocationFields()
-            }
-            is LocationState.Failed.GpsDisabled -> {
-                binding.btnRefreshLocation.isEnabled = isEditMode
-                setStatusText(getString(R.string.loc_status_gps_disabled), "#F44336")
-                clearLocationFields()
-            }
-            is LocationState.Failed.NoSignal -> {
-                binding.btnRefreshLocation.isEnabled = isEditMode
-                setStatusText(getString(R.string.loc_status_failed), "#F44336")
-                clearLocationFields()
-            }
+            is LocationState.Failed.PermissionDenied -> failedUi(getString(R.string.loc_status_permission_denied))
+            is LocationState.Failed.GpsDisabled -> failedUi(getString(R.string.loc_status_gps_disabled))
+            is LocationState.Failed.NoSignal -> failedUi(getString(R.string.loc_status_failed))
             is LocationState.Failed.OutsideIndia -> {
-                binding.btnRefreshLocation.isEnabled = isEditMode
-                setStatusText(getString(R.string.loc_status_failed), "#F44336")
-                clearLocationFields()
+                failedUi(getString(R.string.loc_status_failed))
                 Toast.makeText(context, getString(R.string.loc_msg_outside_india), Toast.LENGTH_LONG).show()
             }
-            is LocationState.Failed.NoGpsProvider -> {
-                binding.btnRefreshLocation.isEnabled = isEditMode
-                setStatusText(getString(R.string.loc_status_no_gps_provider), "#F44336")
-                clearLocationFields()
-            }
-            is LocationState.Failed.Timeout -> {
-                binding.btnRefreshLocation.isEnabled = isEditMode
-                setStatusText(getString(R.string.loc_status_timeout), "#F44336")
-                clearLocationFields()
-            }
+            is LocationState.Failed.NoGpsProvider -> failedUi(getString(R.string.loc_status_no_gps_provider))
+            is LocationState.Failed.Timeout -> failedUi(getString(R.string.loc_status_timeout))
         }
+        updateSubmitButtonState()
+    }
+
+    private fun failedUi(text: String) {
+        setStatusText(text, "#F44336")
+        binding.etDigipin.setText("")
     }
 
     private fun updateLocationDetailText(detail: String?) {
@@ -513,23 +551,6 @@ class NewBenRegFragment : Fragment() {
         catch (_: Exception) {}
     }
 
-    private fun clearLocationFields() {
-        binding.etLatitude.setText("")
-        binding.etLongitude.setText("")
-        binding.etDigipin.setText("")
-        binding.etTimestamp.setText("")
-    }
-
-    private fun toggleGpsFields(visible: Boolean) {
-        val v = if (visible) View.VISIBLE else View.GONE
-        binding.btnRefreshLocation.visibility = v
-        binding.tvLocationStatus.visibility = v
-        binding.tilLatitude.visibility = v
-        binding.tilLongitude.visibility = v
-        binding.tilDigipin.visibility = v
-        binding.tilTimestamp.visibility = v
-    }
-
     // ─── Location capture ─────────────────────────────────────────────────
     private fun captureLocationSilently() {
         if (!hasLocationPermission()) {
@@ -552,6 +573,8 @@ class NewBenRegFragment : Fragment() {
     }
 
     private fun checkSettingsAndFetch() {
+        // A new capture replaces any legacy "GPS unavailable" state so the captured location is saved.
+        viewModel.onGpsUnavailableToggled(false)
         viewModel.setFetching()
         GpsDiagnostics.logPreflight(requireContext(), "NewBenRegFragment")
 
@@ -598,8 +621,8 @@ class NewBenRegFragment : Fragment() {
             if (viewModel.locationState.value !is LocationState.Fetching) return@launch
             Timber.tag(GpsDiagnostics.TAG).e(
                 "GPS watchdog fired — no terminal state after ${GpsDiagnostics.MASTER_TIMEOUT_MS}ms. " +
-                    "Forcing UI out of Fetching (likely an OEM battery/background-process throttle, " +
-                    "or a hung Play Services task on the fused fast path)."
+                        "Forcing UI out of Fetching (likely an OEM battery/background-process throttle, " +
+                        "or a hung Play Services task on the fused fast path)."
             )
             viewModel.onLocationFailed(LocationState.Failed.Timeout, getString(R.string.loc_detail_watchdog_timeout))
         }
@@ -641,6 +664,8 @@ class NewBenRegFragment : Fragment() {
             stopListeningForLocation()
             resolveWithCachedLocation(fetchStartElapsed)
         }
+        fetchTimeoutJob = fetchCancelJob
+
 
         try {
             client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
@@ -707,7 +732,7 @@ class NewBenRegFragment : Fragment() {
             delay(GpsDiagnostics.FETCH_TIMEOUT_MS)
             Timber.tag(GpsDiagnostics.TAG).w(
                 "GPS fetch exceeded ${GpsDiagnostics.FETCH_TIMEOUT_MS}ms with no fix — removing listener. " +
-                    "Offline cold fixes can legitimately take this long without A-GPS assistance data."
+                        "Offline cold fixes can legitimately take this long without A-GPS assistance data."
             )
             stopListeningForLocation()
             resolveWithCachedLocation(fetchStartElapsed)
@@ -784,7 +809,7 @@ class NewBenRegFragment : Fragment() {
 
     private fun hasLocationPermission(): Boolean =
         ActivityCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-        ActivityCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                ActivityCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     // Deliberately stricter than hasLocationPermission(): COARSE-only is enough to reach this
     // screen without a system permission prompt, but not enough to guarantee an offline-capable
@@ -810,13 +835,8 @@ class NewBenRegFragment : Fragment() {
     // ─── Location validation (standalone only) ───────────────────────────
     private fun validateLocationSection(): Boolean {
         if (viewModel.isLocationValid()) return true
-        if (viewModel.isGpsUnavailable.value && viewModel.gpsUnavailableReason.value.isNullOrBlank()) {
-            binding.tilReason.error = getString(R.string.loc_err_reason_required)
-            binding.nestedScroll.post { binding.nestedScroll.smoothScrollTo(0, binding.cardLocation.top) }
-        } else {
-            Toast.makeText(context, getString(R.string.loc_err_location_required), Toast.LENGTH_LONG).show()
-            binding.nestedScroll.post { binding.nestedScroll.smoothScrollTo(0, binding.cardLocation.top) }
-        }
+        Toast.makeText(context, getString(R.string.loc_err_location_required), Toast.LENGTH_LONG).show()
+        binding.nestedScroll.post { binding.nestedScroll.smoothScrollTo(0, binding.cardLocation.top) }
         return false
     }
 
@@ -825,6 +845,7 @@ class NewBenRegFragment : Fragment() {
         super.onStart()
         val isNonHH = viewModel.isNonHHArg || (viewModel.benIdFromArgs != 0L && viewModel.showLinkHouseholdButton)
         val title = when {
+            viewModel.isDataUpdateFlow -> getString(R.string.beneficiary_details)
             isNonHH                     -> getString(R.string.title_new_non_hh_reg)
             viewModel.relToHeadId == 18 -> getString(R.string.title_new_ben_reg_hof)
             viewModel.relToHeadId > 0   -> getString(R.string.title_new_ben_reg_non_hof)
@@ -862,7 +883,7 @@ class NewBenRegFragment : Fragment() {
             if (alertBinding.checkBox.isChecked) {
                 viewModel.setConsentAgreed()
                 alertDialog.dismiss()
-                if (viewModel.isStandalone && viewModel.recordExists.value == false) {
+                if (viewModel.isStandalone && viewModel.recordExists.value == false && !viewModel.isEditingExisting) {
                     captureLocationSilently()
                 }
             } else {
@@ -880,7 +901,9 @@ class NewBenRegFragment : Fragment() {
             .setCancelable(false)
             .setPositiveButton(getString(R.string.discard)) { dialog, _ ->
                 dialog.dismiss()
-                if (isAdded) {
+                if (viewModel.isDataUpdateFlow) {
+                    findNavController().popBackStack()
+                } else if (isAdded) {
                     val popped = findNavController().popBackStack(R.id.homeFragment, false)
                     if (!popped) {
                         findNavController().popBackStack(R.id.volunteerHomeFragment, false)
@@ -952,6 +975,7 @@ class NewBenRegFragment : Fragment() {
                 115  -> notifyDataSetChanged()
                 12   -> notifyDataSetChanged()
                 1052 -> notifyDataSetChanged()
+                1040 -> notifyDataSetChanged() // village → Pincode / Residential Area reset (may switch locked/editable)
             }
         }
     }
@@ -980,8 +1004,9 @@ class NewBenRegFragment : Fragment() {
         detector.process(image)
             .addOnSuccessListener { faces ->
                 if (faces.isNotEmpty()) {
+                    val context = requireContext()
                     viewLifecycleOwner.lifecycleScope.launch {
-                        val finalUri = withContext(Dispatchers.Default) { compressPhoto(uri) } ?: uri
+                        val finalUri = withContext(Dispatchers.IO) { compressPhoto(context, uri) } ?: uri
                         viewModel.setImageUriToFormElement(finalUri)
                         binding.form.rvInputForm.adapter?.notifyItemChanged(0)
                         if (continuePreviewAfterPhoto) {
@@ -1016,45 +1041,14 @@ class NewBenRegFragment : Fragment() {
     }
 
 
-    /** Resizes to max 1024px on the long side and re-encodes as JPEG (~100-250 KB). Returns null on failure. */
-    private fun compressPhoto(uri: Uri, maxDim: Int = 1024, quality: Int = 70): Uri? {
-        return try {
-            val resolver = requireContext().contentResolver
-
-            // 1. Read size only
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-            // 2. Decode a downsampled bitmap
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) sample *= 2
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            var bmp = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
-
-            // 3. Keep the correct orientation
-            val rotation = resolver.openInputStream(uri)?.use {
-                when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-            } ?: 0f
-
-            // 4. Final scale to maxDim (and rotate if needed)
-            val scale = minOf(1f, maxDim.toFloat() / maxOf(bmp.width, bmp.height))
-            val m = Matrix().apply { postScale(scale, scale); postRotate(rotation) }
-            val out = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-            if (out !== bmp) bmp.recycle()
-
-            // 5. Write the compressed JPEG
-            val file = File.createTempFile(Konstants.tempBenImagePrefix, ".jpg", requireActivity().cacheDir)
-            FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.JPEG, quality, it) }
-            out.recycle()
-            FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.provider", file)
-        } catch (e: Exception) {
-            Timber.e(e, "Photo compression failed")
+    /** Shrinks a camera photo to at most 400 KB without stretching it. Returns null on failure. */
+    private fun compressPhoto(context: Context, uri: Uri): Uri? {
+        val file = File.createTempFile(Konstants.tempBenImagePrefix, ".jpg", context.cacheDir)
+        return if (ImageUtils.compressToJpeg(context, uri, file)) {
+            FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        } else {
+            file.delete()
+            Timber.e("Photo compression failed")
             null
         }
     }
@@ -1103,13 +1097,23 @@ class NewBenRegFragment : Fragment() {
                 if (which == 0) {
                     showExistingHouseholdSelectionDialog(benId)
                 } else {
-                    findNavController().navigate(
-                        NewBenRegFragmentDirections.actionNewBenRegFragmentToNewHouseholdFragment(
-                            hhId = 0L,
-                            isAshaFamily = "No",
-                            linkBenId = benId
+                    lifecycleScope.launch {
+                        val ben = viewModel.getBenFromId(benId) ?: return@launch
+                        if (!LinkHouseholdAgeRules.canBeHeadOfFamily(LinkHouseholdAgeRules.knownDob(ben.dob))) {
+                            MaterialAlertDialogBuilder(requireContext())
+                                .setMessage(R.string.link_hh_hof_min_age)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show()
+                            return@launch
+                        }
+                        findNavController().navigate(
+                            NewBenRegFragmentDirections.actionNewBenRegFragmentToNewHouseholdFragment(
+                                hhId = 0L,
+                                isAshaFamily = "No",
+                                linkBenId = benId
+                            )
                         )
-                    )
+                    }
                 }
             }
             .show()
@@ -1195,8 +1199,8 @@ class NewBenRegFragment : Fragment() {
                     } else {
                         searchItems.filter { item ->
                             item.headName.contains(query, ignoreCase = true) ||
-                            item.famName.contains(query, ignoreCase = true) ||
-                            item.hhId.toString().contains(query, ignoreCase = true)
+                                    item.famName.contains(query, ignoreCase = true) ||
+                                    item.hhId.toString().contains(query, ignoreCase = true)
                         }
                     }
                     arrayAdapter.clear()
@@ -1231,65 +1235,20 @@ class NewBenRegFragment : Fragment() {
             val ben = viewModel.getBenFromId(benId) ?: return@launch
             val isFemale = ben.genderId == 2 || ben.gender?.name?.equals("FEMALE", ignoreCase = true) == true
 
-            val relations = if (isFemale) {
-                arrayOf(
-                    "Mother",
-                    "Sister",
-                    "Wife",
-                    "Niece",
-                    "Daughter",
-                    "Grand Mother",
-                    "Mother in Law",
-                    "Grand Daughter",
-                    "Daughter in Law",
-                    "Sister in Law",
-                    "Other"
-                )
-            } else {
-                arrayOf(
-                    "Father",
-                    "Brother",
-                    "Husband",
-                    "Nephew",
-                    "Son",
-                    "Grand Father",
-                    "Father in Law",
-                    "Grand Son",
-                    "Son in Law",
-                    "Other"
-                )
-            }
+            val (hof, hofSpouse) = LinkHouseholdAgeRules.headAndSpouse(viewModel.getHouseholdMembers(hhId))
+            // Relations the beneficiary's age doesn't fit are hidden; "Other" is always offered.
+            val relations = LinkHouseholdAgeRules.allowedRelations(isFemale, LinkHouseholdAgeRules.knownDob(ben.dob), hof, hofSpouse)
 
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle("Select Relationship to HOF")
-                .setItems(relations, android.content.DialogInterface.OnClickListener { dialog, index ->
+                .setItems(relations.map { it.label }.toTypedArray(), android.content.DialogInterface.OnClickListener { dialog, index ->
                     dialog.dismiss()
-                    val selectedRelation = relations[index]
-                    val (relationPos, relationName) = when (selectedRelation) {
-                        "Mother" -> Pair(1, "Mother")
-                        "Father" -> Pair(2, "Father")
-                        "Brother" -> Pair(3, "Brother")
-                        "Sister" -> Pair(4, "Sister")
-                        "Wife" -> Pair(5, "Wife")
-                        "Husband" -> Pair(6, "Husband")
-                        "Nephew" -> Pair(7, "Nephew")
-                        "Niece" -> Pair(8, "Niece")
-                        "Son" -> Pair(9, "Son")
-                        "Daughter" -> Pair(10, "Daughter")
-                        "Grand Father" -> Pair(11, "Grand Father")
-                        "Grand Mother" -> Pair(12, "Grand Mother")
-                        "Father in Law" -> Pair(13, "Father in Law")
-                        "Mother in Law" -> Pair(14, "Mother in Law")
-                        "Grand Son" -> Pair(15, "Grand Son")
-                        "Grand Daughter" -> Pair(16, "Grand Daughter")
-                        "Son in Law" -> Pair(17, "Son in Law")
-                        "Daughter in Law" -> Pair(18, "Daughter in Law")
-                        "Sister in Law" -> Pair(20, "Sister in Law")
-                        else -> Pair(21, "Other")
-                    }
+                    val selected = relations[index]
+                    val relationPos = selected.relationPos
+                    val relationName = selected.label
                     viewModel.linkBenToHousehold(hhId, relationPos, relationName)
                     Toast.makeText(requireContext(), "Linked to household successfully", Toast.LENGTH_SHORT).show()
-                    org.piramalswasthya.stoptb.work.WorkerUtils.triggerAmritPushWorker(requireContext())
+                    org.piramalswasthya.stoptb.work.WorkerUtils.triggerAmritPushWorker(requireContext(), "DIRECT_SAVE")
                     findNavController().navigateUp()
                 })
                 .show()

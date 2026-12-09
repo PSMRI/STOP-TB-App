@@ -3,6 +3,7 @@ package org.piramalswasthya.stoptb.helpers
 import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.text.Editable
 import android.text.InputFilter
@@ -10,17 +11,24 @@ import android.text.Spannable
 import android.text.SpannableString
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import com.google.android.material.R
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.RadioButton
 import android.widget.TextView
+import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.google.android.flexbox.FlexboxLayout
 import com.google.android.material.textfield.TextInputLayout
 import org.piramalswasthya.stoptb.databinding.ItemCounsellingDateBinding
@@ -48,6 +56,8 @@ object QuestionRenderer {
     private const val NUMBER_PICKER_PROBE_MAX = 5000
     // Matches both OCT_AREA_OF_SHARED_SPACE (Occupational) and CCT_AREA_OF_SHARED_SPACE_* (per relationship).
     private const val AREA_OF_SHARED_SPACE_UUID_PART = "AREA_OF_SHARED_SPACE"
+    // DROPDOWN_MULTI fields whose picker gets a search box; every other one keeps the plain checkbox dialog.
+    private val SEARCHABLE_MULTI_SELECT_UUIDS = setOf("TFU_ADR")
 
     fun showLabel(tvQuestion: TextView, question: CounsellingQuestionDto, prefix: String = "") {
         tvQuestion.text = buildLabel(question, prefix)
@@ -233,6 +243,10 @@ object QuestionRenderer {
     }
 
 
+    private fun showDisabledOptionHint(context: Context, @StringRes hintRes: Int) {
+        Toast.makeText(context, hintRes, Toast.LENGTH_SHORT).show()
+    }
+
     // ?? Radio (single-select)
     fun showRadio(
         binding: ItemCounsellingRadioBinding,
@@ -255,7 +269,7 @@ object QuestionRenderer {
                 text = opt.optionLabel
                 tag = opt.optionValue
                 isChecked = question.value == opt.optionValue
-                isEnabled = isEditable
+                isEnabled = isEditable && opt.enabled
                 layoutParams = FlexboxLayout.LayoutParams(
                     FlexboxLayout.LayoutParams.WRAP_CONTENT,
                     FlexboxLayout.LayoutParams.WRAP_CONTENT
@@ -263,7 +277,7 @@ object QuestionRenderer {
                     lp.setMargins(0, 0, marginEndPx, marginBottomPx)
                 }
                 setOnClickListener {
-                    if (!isEditable) return@setOnClickListener
+                    if (!isEditable || !opt.enabled) return@setOnClickListener
                     // Deselect every sibling, then mark this one checked
                     for (i in 0 until container.childCount) {
                         (container.getChildAt(i) as? RadioButton)?.isChecked = false
@@ -272,8 +286,17 @@ object QuestionRenderer {
                     question.value = opt.optionValue
                     onValueChanged(question)
                 }
+                // A disabled view swallows taps; let a hinted disabled option's tap reach the container.
+                if (isEditable && !opt.enabled && question.disabledOptionHintRes != null) isClickable = false
             }
             container.addView(rb)
+        }
+        // Reset first: the container is recycled across questions.
+        container.setOnClickListener(null)
+        container.isClickable = false
+        val hintRes = question.disabledOptionHintRes
+        if (isEditable && hintRes != null && question.options.orEmpty().any { !it.enabled }) {
+            container.setOnClickListener { showDisabledOptionHint(it.context, hintRes) }
         }
         if (!question.errorMessage.isNullOrEmpty()) {
             binding.tvError.text = question.errorMessage
@@ -348,6 +371,7 @@ object QuestionRenderer {
                 binding.llCheckboxes.addView(cb)
             }
         }
+        showHelperText(binding.tvHelperText, question)
         if (!question.errorMessage.isNullOrEmpty()) {
             binding.tvError.text = question.errorMessage
             binding.tvError.visibility = View.VISIBLE
@@ -515,6 +539,7 @@ object QuestionRenderer {
             }
 
             dpd.show()
+            dpd.spaceOutActionButtons()
             }
         }
         binding.tvError.visibility = View.GONE
@@ -555,6 +580,16 @@ object QuestionRenderer {
                 val latestValues = (question.value as? List<*>)?.filterIsInstance<String>() ?: emptyList()
                 val checkedItems = BooleanArray(options.size) { i -> options[i].optionValue in latestValues }
 
+                if (question.questionUuid in SEARCHABLE_MULTI_SELECT_UUIDS) {
+                    showSearchableMultiSelectDialog(binding.root.context, buildLabel(question, prefix), options, checkedItems) {
+                        val selected = options.filterIndexed { i, _ -> checkedItems[i] }
+                        question.value = selected.map { it.optionValue }
+                        binding.actDropdown.setText(selected.joinToString(", ") { it.optionLabel }, false)
+                        onValueChanged(question)
+                    }
+                    return@setOnClickListener
+                }
+
                 AlertDialog.Builder(binding.root.context)
                     .setTitle(buildLabel(question, prefix))
                     .setMultiChoiceItems(options.map { it.optionLabel }.toTypedArray(), checkedItems) { _, which, checked ->
@@ -573,6 +608,9 @@ object QuestionRenderer {
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
             }
+            // The ExposedDropdownMenu arrow only toggles its (empty) popup list here, so route it to
+            // the same dialog the text field opens.
+            binding.tilDropdown.setEndIconOnClickListener { binding.actDropdown.performClick() }
         } else {
             binding.actDropdown.setOnClickListener(null)
 
@@ -587,6 +625,15 @@ object QuestionRenderer {
             binding.actDropdown.setOnItemClickListener { _, _, position, _ ->
                 if (!isEditable) return@setOnItemClickListener
                 val opt = options[position]
+                val hintRes = question.disabledOptionHintRes
+                if (!opt.enabled && hintRes != null) {
+                    // Keep the previous selection on screen and explain why this one can't be picked.
+                    binding.actDropdown.setText(
+                        options.firstOrNull { it.optionValue == question.value }?.optionLabel ?: "", false
+                    )
+                    showDisabledOptionHint(binding.root.context, hintRes)
+                    return@setOnItemClickListener
+                }
                 question.value = opt.optionValue
                 onValueChanged(question)
             }
@@ -596,6 +643,67 @@ object QuestionRenderer {
         binding.tvError.visibility = View.GONE
 
         showDropdownInlineTargets(binding, question, options, allQuestions, isEditable, onValueChanged)
+    }
+
+    /** Multi-select dialog with a search box above the checkbox list (same pattern as the village picker).
+     * Ticks are kept in [checkedItems] by original index, so they survive filtering; [onOk] runs on OK only. */
+    private fun showSearchableMultiSelectDialog(
+        context: Context,
+        title: CharSequence,
+        options: List<CounsellingOptionDto>,
+        checkedItems: BooleanArray,
+        onOk: () -> Unit
+    ) {
+        val density = context.resources.displayMetrics.density
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * density).toInt(), (8 * density).toInt(), (20 * density).toInt(), 0)
+        }
+        val searchInput = EditText(context).apply {
+            hint = context.getString(org.piramalswasthya.stoptb.R.string.household_search)
+            setSingleLine(true)
+        }
+        val listView = ListView(context).apply { choiceMode = ListView.CHOICE_MODE_MULTIPLE }
+        container.addView(
+            searchInput,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        )
+        // Fixed share of the screen so the OK/Cancel buttons stay visible however long the list is.
+        container.addView(
+            listView,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (context.resources.displayMetrics.heightPixels * 0.5f).toInt()
+            )
+        )
+
+        var filteredIndices = options.indices.toList()
+        fun refreshList(query: String) {
+            filteredIndices = options.indices.filter { options[it].optionLabel.contains(query.trim(), ignoreCase = true) }
+            listView.adapter = ArrayAdapter(
+                context,
+                android.R.layout.simple_list_item_multiple_choice,
+                filteredIndices.map { options[it].optionLabel }
+            )
+            filteredIndices.forEachIndexed { position, index -> listView.setItemChecked(position, checkedItems[index]) }
+        }
+        refreshList("")
+
+        listView.setOnItemClickListener { _, _, position, _ ->
+            checkedItems[filteredIndices[position]] = listView.isItemChecked(position)
+        }
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = refreshList(s?.toString().orEmpty())
+        })
+
+        AlertDialog.Builder(context)
+            .setTitle(title)
+            .setView(container)
+            .setPositiveButton(android.R.string.ok) { _, _ -> onOk() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     // DROPDOWN_MULTI counterpart of showMCQ's inline rows: the adapter keeps CCT_RELATIONSHIP's dependants out of the
@@ -802,6 +910,17 @@ object QuestionRenderer {
         }
     }
 
+    // Shows the question's helper-text bullets (e.g. the NPY / DOTS guidance in Counselling Section C).
+    private fun showHelperText(tvHelperText: TextView, question: CounsellingQuestionDto) {
+        if (question.helperText.isEmpty()) {
+            tvHelperText.text = null
+            tvHelperText.visibility = View.GONE
+            return
+        }
+        tvHelperText.text = question.helperText.joinToString("\n") { bullet -> "\u2022 $bullet" }
+        tvHelperText.visibility = View.VISIBLE
+    }
+
     // Shows the question's UNIT validation param (e.g. "sq. m.") after the value, once a value is present.
     private fun applyNumberPickerUnit(binding: ItemCtNumberPickerBinding, question: CounsellingQuestionDto) {
         val unit = question.validations
@@ -850,4 +969,51 @@ object QuestionRenderer {
             if (matches.isEmpty()) 0 to 100 else matches.first() to matches.last()
         }
     }
+
+    /**
+     * The app theme styles dialog buttons as filled/outlined 52dp Material buttons with no gap,
+     * so Cancel and OK overlap in the date picker. Render them as text buttons with spacing,
+     * the same way FormInputAdapter's dialogs do. Call after show().
+     *
+     * The filled background is swapped for the theme's selectableItemBackground (not removed),
+     * so the buttons keep a visible focused/pressed state, and the label uses a colour state
+     * list so the disabled state still dims it.
+     */
+    private fun DatePickerDialog.spaceOutActionButtons() {
+        val buttonPadding = (16 * context.resources.displayMetrics.density).toInt()
+        val primary = ContextCompat.getColor(
+            context,
+            org.piramalswasthya.stoptb.R.color.md_theme_light_primary
+        )
+        val actionTextColors = ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(ColorUtils.setAlphaComponent(primary, DISABLED_TEXT_ALPHA), primary)
+        )
+        val selectableBackgroundRes = TypedValue().let { value ->
+            if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)) {
+                value.resourceId
+            } else 0
+        }
+        listOf(DatePickerDialog.BUTTON_NEGATIVE, DatePickerDialog.BUTTON_POSITIVE).forEach { which ->
+            getButton(which)?.apply {
+                // Each button needs its own drawable instance for independent state.
+                background = if (selectableBackgroundRes != 0) {
+                    ContextCompat.getDrawable(context, selectableBackgroundRes)
+                } else null
+                minWidth = 0
+                minimumWidth = 0
+                setTextColor(actionTextColors)
+                setPadding(buttonPadding, 0, buttonPadding, 0)
+            }
+        }
+        getButton(DatePickerDialog.BUTTON_NEGATIVE)?.let { negative ->
+            (negative.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
+                params.marginEnd = buttonPadding
+                negative.layoutParams = params
+            }
+        }
+    }
+
+    /** Material disabled-content alpha (38%). */
+    private const val DISABLED_TEXT_ALPHA = 97
 }

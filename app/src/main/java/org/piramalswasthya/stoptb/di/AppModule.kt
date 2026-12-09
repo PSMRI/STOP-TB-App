@@ -17,6 +17,7 @@ import org.piramalswasthya.stoptb.database.room.dao.AesDao
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.BeneficiaryIdsAvailDao
 import org.piramalswasthya.stoptb.database.room.dao.CbacDao
+import org.piramalswasthya.stoptb.database.room.dao.DataMissingBenInfoDao
 import org.piramalswasthya.stoptb.database.room.dao.FilariaDao
 import org.piramalswasthya.stoptb.database.room.dao.HouseholdDao
 import org.piramalswasthya.stoptb.database.room.dao.KalaAzarDao
@@ -29,6 +30,8 @@ import org.piramalswasthya.stoptb.database.room.dao.dynamicSchemaDao.FormRespons
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.helpers.AnalyticsHelper
 import org.piramalswasthya.stoptb.helpers.ApiAnalyticsInterceptor
+import org.piramalswasthya.stoptb.helpers.SyncApiPayloadInterceptor
+import org.piramalswasthya.stoptb.helpers.SyncHttpCallFactory
 import org.piramalswasthya.stoptb.helpers.TokenExpiryManager
 import org.piramalswasthya.stoptb.network.AbhaApiService
 import org.piramalswasthya.stoptb.network.AmritApiService
@@ -44,12 +47,20 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.converter.moshi.MoshiConverterFactory
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import javax.inject.Named
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+
+    @ApplicationScope
+    @Singleton
+    @Provides
+    fun provideApplicationScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // Named qualifiers
     const val AUTH_CLIENT = "authClient"
@@ -97,6 +108,7 @@ object AppModule {
     @Provides
     @Named(UAT_CLIENT)
     fun provideUatHttpClient(
+        syncApiPayloadInterceptor: SyncApiPayloadInterceptor,
         apiAnalyticsInterceptor: ApiAnalyticsInterceptor,
         tokenInsertTmcInterceptor: TokenInsertTmcInterceptor,
         tokenAuthenticator: TokenAuthenticator,
@@ -109,6 +121,7 @@ object AppModule {
             .addInterceptor(tokenInsertTmcInterceptor)
             .addInterceptor(apiAnalyticsInterceptor)
             .addInterceptor(campModeUrlInterceptor)
+            .addInterceptor(syncApiPayloadInterceptor)
             .addInterceptor(loggingInterceptor)
             .addInterceptor(accountDeactivationInterceptor)
             .authenticator(tokenAuthenticator) // attach authenticator for 401 handling
@@ -124,7 +137,7 @@ object AppModule {
         return Retrofit.Builder()
             .baseUrl(KeyUtils.baseTMCUrl())
             .addConverterFactory(MoshiConverterFactory.create(moshi))
-            .client(httpClient)
+            .callFactory(SyncHttpCallFactory(httpClient))
             .build()
             .create(AmritApiService::class.java)
     }
@@ -214,7 +227,7 @@ object AppModule {
         return Retrofit.Builder()
             .addConverterFactory(GsonConverterFactory.create()) // ✅ Only for this API
             .baseUrl(KeyUtils.baseTMCUrl())
-            .client(httpClient)
+            .callFactory(SyncHttpCallFactory(httpClient))
             .build()
             .create(AmritApiService::class.java)
     }
@@ -255,6 +268,10 @@ object AppModule {
     @Singleton
     @Provides
     fun provideBenDao(database: InAppDb): BenDao = database.benDao
+
+    @Singleton
+    @Provides
+    fun provideDataMissingBenInfoDao(database: InAppDb): DataMissingBenInfoDao = database.dataMissingBenInfoDao
 
     @Singleton
     @Provides

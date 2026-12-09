@@ -14,6 +14,8 @@ import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.findNavController
 import androidx.paging.LoadState
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import org.piramalswasthya.stoptb.ui.loadedIds
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.repositories.BenRepo
@@ -50,6 +53,8 @@ import org.piramalswasthya.stoptb.utils.callPhoneNumber
 import org.piramalswasthya.stoptb.work.WorkerUtils
 import timber.log.Timber
 import javax.inject.Inject
+import org.piramalswasthya.stoptb.model.OrderAction
+import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 
 @AndroidEntryPoint
 class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
@@ -182,7 +187,15 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         // lifecycleScope they would NOT be cancelled, and a fragment returning from the back
         // stack would accumulate another 17 Room Flow subscriptions per view creation.
         rowDecorationsStarted = false
+        // The add-member dialog is built per view (buildAddMemberDialog in onViewCreated) and
+        // holds that view's inflated layout: release it with the view, not the fragment.
+        addMemberAlert?.dismiss()
+        addMemberAlert = null
+        addMemberAlertBinding = null
         super.onDestroyView()
+        // A new adapter and binding are created per view; don't keep the old view tree alive
+        // while the fragment sits on the back stack.
+        _binding = null
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -327,73 +340,75 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 clickedOrderAction = { item, action, orderType ->
                     if (!showResultButton) return@BenClickListener
                     when (action) {
-                        "REFER" -> {
+                        OrderAction.REFER -> {
                             findNavController().navigate(
                                 AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
                                     benId = item.benId,
                                     viewOnly = false,
-                                    referralType = if (orderType == "XRAY_CHEST") 6 else 7
+                                    referralType = if (orderType == DiagnosticOrderType.XRAY_CHEST) 6 else 7
                                 )
                             )
                         }
-                        "COMPLETE" -> {
+                        OrderAction.COMPLETE -> {
                             findNavController().navigate(
                                 AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
                                     benId = item.benId,
                                     viewOnly = false,
-                                    referralType = if (orderType == "XRAY_CHEST") 6 else 7,
-                                    manualEntryAction = "COMPLETE"
+                                    referralType = if (orderType == DiagnosticOrderType.XRAY_CHEST) 6 else 7,
+                                    manualEntryAction = OrderAction.COMPLETE.name
                                 )
                             )
                         }
-                        "NOT_CONDUCTED" -> {
+                        OrderAction.NOT_CONDUCTED -> {
                             findNavController().navigate(
                                 AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
                                     benId = item.benId,
                                     viewOnly = false,
-                                    referralType = if (orderType == "XRAY_CHEST") 6 else 7,
-                                    manualEntryAction = "NOT_CONDUCTED"
+                                    referralType = if (orderType == DiagnosticOrderType.XRAY_CHEST) 6 else 7,
+                                    manualEntryAction = OrderAction.NOT_CONDUCTED.name
                                 )
                             )
                         }
-                        "REORDER" -> {
-                            viewModel.createNewOrder(item.benId, orderType, requireContext())
+                        OrderAction.REORDER -> {
+                            viewModel.createNewOrder(item.benId, orderType ?: return@BenClickListener, requireContext())
                         }
-                        "COMPLETE_RIF" -> {
+                        // "Enter RIF Result" opens the same TrueNat form with MTB locked and only RIF open
+                        // (TBSuspectedQuickDataset.canEnterRif); "RIF Not Conducted" goes through NOT_CONDUCTED.
+                        OrderAction.COMPLETE_RIF -> {
                             findNavController().navigate(
                                 AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
                                     benId = item.benId,
                                     viewOnly = false,
                                     referralType = 7,
-                                    manualEntryAction = "COMPLETE"
+                                    manualEntryAction = OrderAction.COMPLETE.name
                                 )
                             )
                         }
-                        "POLL" -> {
-                            viewModel.pollOrderResult(item.benId, orderType)
+                        OrderAction.POLL -> {
+                            viewModel.pollOrderResult(item.benId, orderType ?: return@BenClickListener)
                         }
-                        "RETRY_POLL" -> {
-                            viewModel.retryResultFetch(item.benId, orderType, requireContext())
+                        OrderAction.RETRY_POLL -> {
+                            viewModel.retryResultFetch(item.benId, orderType ?: return@BenClickListener, requireContext())
                         }
-                        "RETRY_PUSH" -> {
-                            viewModel.retryTest(item.benId, orderType, requireContext())
+                        OrderAction.RETRY_PUSH -> {
+                            viewModel.retryTest(item.benId, orderType ?: return@BenClickListener, requireContext())
                         }
-                        "CHECK_PUSH_ACTIVE" -> {
+                        OrderAction.CHECK_PUSH_ACTIVE -> {
                             viewModel.checkAndTrackInFlightPush(item.benId, requireContext())
                         }
-                        "RETRY_RIF_POLL" -> {
-                            viewModel.retryResultFetch(item.benId, "MDR_RIF", requireContext())
+                        OrderAction.RETRY_RIF_POLL -> {
+                            viewModel.retryResultFetch(item.benId, DiagnosticOrderType.MDR_RIF, requireContext())
                         }
-                        "VIEW" -> {
+                        OrderAction.VIEW -> {
                             findNavController().navigate(
                                 AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
                                     benId = item.benId,
                                     viewOnly = true,
-                                    referralType = if (orderType == "XRAY_CHEST") 6 else 7
+                                    referralType = if (orderType == DiagnosticOrderType.XRAY_CHEST) 6 else 7
                                 )
                             )
                         }
-                        "VIEW_RIF" -> {
+                        OrderAction.VIEW_RIF -> {
                             findNavController().navigate(
                                 AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
                                     benId = item.benId,
@@ -402,7 +417,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                                 )
                             )
                         }
-                        "ENTER_LC", "VIEW_LC" -> {
+                        OrderAction.ENTER_LC -> {
                             findNavController().navigate(
                                 AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
                                     benId = item.benId,
@@ -411,6 +426,17 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                                 )
                             )
                         }
+                        OrderAction.VIEW_LC -> {
+                            findNavController().navigate(
+                                AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
+                                    benId = item.benId,
+                                    viewOnly = true,
+                                    referralType = 8
+                                )
+                            )
+                        }
+                        // Disabled buttons — never clickable.
+                        OrderAction.NONE, OrderAction.NO_RESULT -> Unit
                     }
                 },
                 { item, benId, hhId, viewOnly ->
@@ -532,7 +558,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         var firstPagingDataSeen = false
         var firstRefreshSettled = false
 
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.benList.collectLatest {
                 if (!firstPagingDataSeen) {
                     firstPagingDataSeen = true
@@ -544,7 +570,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
         // TEMPORARY PERF INSTRUMENTATION - how long Paging's refresh (COUNT + page 0) takes,
         // and how many times it restarts before it settles.
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             benAdapter.loadStateFlow.collect { loadStates ->
                 if (loadStates.refresh is LoadState.NotLoading && !firstRefreshSettled) {
                     firstRefreshSettled = true
@@ -571,7 +597,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
             viewModel.expandSearchToBlock()
         }
 
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             // Settles only once the expanded search's PagingData is submitted and its refresh has completed,
             // so page updates from the previous search can't end the loading state early.
             benAdapter.onPagesUpdatedFlow.collect {
@@ -588,7 +614,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
             }
         }
 
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             // A failed refresh never produces a page update, so settle the expanded search's error here
             // instead of leaving the loader up; Retry re-runs the same refresh via benAdapter.retry().
             benAdapter.loadStateFlow.collect { loadStates ->
@@ -611,7 +637,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
             }
         }
 
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             combine(
                 benAdapter.loadStateFlow.map { it.refresh is LoadState.Loading },
                 benAdapter.loadStateFlow.map { loadStates ->
@@ -695,7 +721,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         // page data either way; the decorations land a frame later.
 
 
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.orderActionState.collectLatest { state ->
                 when (state) {
                     is AllBenViewModel.OrderActionResult.Idle -> {}
@@ -703,10 +729,10 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     is AllBenViewModel.OrderActionResult.Success -> {
                         Toast.makeText(requireContext(), state.message, Toast.LENGTH_LONG).show()
                         viewModel.resetOrderActionState()
-                        if (state.message.contains("completed", ignoreCase = true) || state.orderType.equals("MDR_RIF", ignoreCase = true)) {
-                            if (state.orderType.equals("MDR_RIF", ignoreCase = true)) {
+                        if (state.message.contains("completed", ignoreCase = true) || state.orderType == DiagnosticOrderType.MDR_RIF) {
+                            if (state.orderType == DiagnosticOrderType.MDR_RIF) {
                                 WorkerUtils.triggerRifDiagnosticResultPollWorker(requireContext())
-                            } else if (state.orderType.equals("SPUTUM_TRUENAT", ignoreCase = true)) {
+                            } else if (state.orderType == DiagnosticOrderType.SPUTUM_TRUENAT) {
                                 WorkerUtils.triggerTrueNatDiagnosticResultPollWorker(requireContext())
                             } else {
                                 WorkerUtils.triggerDiagnosticResultPollWorker(requireContext())
@@ -903,7 +929,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         super.onResume()
         updateToolbarTitle()
         viewModel.invalidateCheckedNoPushBenIds()
-        viewModel.fetchBeneficiaryStatuses()
+        // Order statuses and results arrive through the changes feed; no sweep on resume.
         
         val sh = findNavController().currentBackStackEntry?.savedStateHandle
         if (sh?.remove<Boolean>("examine_flow_done") == true) {
@@ -931,118 +957,135 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         // destroyed view would stop the next, legitimate call from ever starting them.
         if (_binding == null || rowDecorationsStarted) return
         rowDecorationsStarted = true
+        // Only while the view is STARTED: behind a dialog or with the app in the background these
+        // badge queries stopped being needed but kept running (LoadedRowBadges shares them
+        // WhileSubscribed, which never ended). One block, so they stop and restart together.
         viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.childCounts.collectLatest { countMap ->
-                benAdapter.submitChildCounts(countMap)
-            }
-        }
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // The badges below are read only for the rows the list has loaded (PR 6).
+                launch {
+                    benAdapter.loadedIds { item -> item.benId }.collect { benIds -> viewModel.onRowsLoaded(benIds) }
+                }
+                launch {
+                    viewModel.childCounts.collectLatest { countMap ->
+                        benAdapter.submitChildCounts(countMap)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.householdMemberCounts.collectLatest { countMap ->
-                benAdapter.submitHouseholdMemberCounts(countMap)
-            }
-        }
+                launch {
+                    viewModel.householdMemberCounts.collectLatest { countMap ->
+                        benAdapter.submitHouseholdMemberCounts(countMap)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.householdHeadNames.collectLatest { nameMap ->
-                benAdapter.submitHouseholdHeadNames(nameMap)
-            }
-        }
+                launch {
+                    viewModel.householdHeadNames.collectLatest { nameMap ->
+                        benAdapter.submitHouseholdHeadNames(nameMap)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.vitalBenIds.collectLatest { benIds ->
-                benAdapter.submitBenIds(benIds)
-            }
-        }
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.unsyncedVitalBenIds.collectLatest { benIds ->
-                benAdapter.submitUnsyncedVitalBenIds(benIds)
-            }
-        }
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.syncingVitalBenIds.collectLatest { benIds ->
-                benAdapter.submitSyncingVitalBenIds(benIds)
-            }
-        }
+                launch {
+                    viewModel.vitalBenIds.collectLatest { benIds ->
+                        benAdapter.submitBenIds(benIds)
+                    }
+                }
+                launch {
+                    viewModel.unsyncedVitalBenIds.collectLatest { benIds ->
+                        benAdapter.submitUnsyncedVitalBenIds(benIds)
+                    }
+                }
+                launch {
+                    viewModel.syncingVitalBenIds.collectLatest { benIds ->
+                        benAdapter.submitSyncingVitalBenIds(benIds)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.tbScreeningBenIds.collectLatest { benIds ->
-                benAdapter.submitTbScreeningBenIds(benIds)
-            }
-        }
+                launch {
+                    viewModel.tbScreeningBenIds.collectLatest { benIds ->
+                        benAdapter.submitTbScreeningBenIds(benIds)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.unsyncedTbScreeningBenIds.collectLatest { benIds ->
-                benAdapter.submitUnsyncedTbScreeningBenIds(benIds)
-            }
-        }
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.syncingTbScreeningBenIds.collectLatest { benIds ->
-                benAdapter.submitSyncingTbScreeningBenIds(benIds)
-            }
-        }
+                launch {
+                    viewModel.unsyncedTbScreeningBenIds.collectLatest { benIds ->
+                        benAdapter.submitUnsyncedTbScreeningBenIds(benIds)
+                    }
+                }
+                launch {
+                    viewModel.syncingTbScreeningBenIds.collectLatest { benIds ->
+                        benAdapter.submitSyncingTbScreeningBenIds(benIds)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.generalOpdBenIds.collectLatest { benIds ->
-                benAdapter.submitGeneralOpdBenIds(benIds)
-            }
-        }
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.unsyncedGeneralOpdBenIds.collectLatest { benIds ->
-                benAdapter.submitUnsyncedGeneralOpdBenIds(benIds)
-            }
-        }
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.syncingGeneralOpdBenIds.collectLatest { benIds ->
-                benAdapter.submitSyncingGeneralOpdBenIds(benIds)
-            }
-        }
+                launch {
+                    viewModel.generalOpdBenIds.collectLatest { benIds ->
+                        benAdapter.submitGeneralOpdBenIds(benIds)
+                    }
+                }
+                launch {
+                    viewModel.unsyncedGeneralOpdBenIds.collectLatest { benIds ->
+                        benAdapter.submitUnsyncedGeneralOpdBenIds(benIds)
+                    }
+                }
+                launch {
+                    viewModel.syncingGeneralOpdBenIds.collectLatest { benIds ->
+                        benAdapter.submitSyncingGeneralOpdBenIds(benIds)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.anthropometryFilledBenIds.collectLatest { benIds ->
-                benAdapter.submitAnthropometryBenIds(benIds)
-            }
-        }
+                launch {
+                    viewModel.anthropometryFilledBenIds.collectLatest { benIds ->
+                        benAdapter.submitAnthropometryBenIds(benIds)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.diagnosisBenIds.collectLatest { benIds ->
-                benAdapter.submitDiagnosisBenIds(benIds)
-            }
-        }
+                launch {
+                    viewModel.diagnosisBenIds.collectLatest { benIds ->
+                        benAdapter.submitDiagnosisBenIds(benIds)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.contactFollowUpDoneBenIds.collectLatest { benIds ->
-                benAdapter.submitContactFollowUpDoneBenIds(benIds)
-            }
-        }
+                launch {
+                    viewModel.contactFollowUpDoneBenIds.collectLatest { benIds ->
+                        benAdapter.submitContactFollowUpDoneBenIds(benIds)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.tptFollowUpDoneBenIds.collectLatest { benIds ->
-                benAdapter.submitTptFollowUpDoneBenIds(benIds)
-            }
-        }
+                launch {
+                    viewModel.tptFollowUpDoneBenIds.collectLatest { benIds ->
+                        benAdapter.submitTptFollowUpDoneBenIds(benIds)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.tptEligibleBenIds.collectLatest { benIds ->
-                benAdapter.submitTptEligibleBenIds(benIds)
-            }
-        }
+                launch {
+                    viewModel.tptRegistrationDoneBenIds.collectLatest { benIds ->
+                        benAdapter.submitTptRegistrationDoneBenIds(benIds)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.allTbDiagnostics.collectLatest { diagnosticsList ->
-                benAdapter.submitTBDiagnostics(diagnosticsList)
-            }
-        }
+                launch {
+                    viewModel.tptEligibleBenIds.collectLatest { benIds ->
+                        benAdapter.submitTptEligibleBenIds(benIds)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.allTbScreening.collectLatest { screeningList ->
-                benAdapter.submitTbScreeningList(screeningList)
-            }
-        }
+                launch {
+                    viewModel.allTbDiagnostics.collectLatest { diagnosticsList ->
+                        benAdapter.submitTBDiagnostics(diagnosticsList)
+                    }
+                }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.retryingBenIds.collectLatest { benIds ->
-                benAdapter.submitRetryingBenIds(benIds)
+                launch {
+                    viewModel.allTbScreening.collectLatest { screeningList ->
+                        benAdapter.submitTbScreeningList(screeningList)
+                    }
+                }
+
+                launch {
+                    viewModel.retryingBenIds.collectLatest { benIds ->
+                        benAdapter.submitRetryingBenIds(benIds)
+                    }
+                }
             }
         }
     }
@@ -1069,10 +1112,16 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 getString(R.string.icon_title_ben)
             }
 
-            val icon = if (args.source == 6) {
+            val icon = if (args.source == 5) {
+                R.drawable.ic_health_rural_post
+            } else if (args.source == 6) {
                 R.drawable.ic_health_xray
             } else if (args.source == 7) {
                 R.drawable.ic_truenat_device
+            } else if (args.source == 8) {
+                R.drawable.ic_health_test_tubes
+            } else if (args.source == 10) {
+                R.drawable.ic_clinical_assessment
             } else {
                 R.drawable.ic__ben
             }
@@ -1244,6 +1293,5 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         addMemberAlert?.dismiss()
         addMemberAlert = null
         addMemberAlertBinding = null
-        _binding = null
     }
 }

@@ -30,6 +30,7 @@ class DiagnosticOrderPushWorker @AssistedInject constructor(
         const val name = "DiagnosticOrderPushWorker"
         const val KEY_BEN_ID = "ben_id"
         const val KEY_TEST_TYPE = "test_type"
+        private const val DEVICE_CONFIG_MAX_AGE_MS = 10 * 60_000L
     }
 
     override suspend fun doWork(): Result {
@@ -41,13 +42,10 @@ class DiagnosticOrderPushWorker @AssistedInject constructor(
         }
         return try {
             withContext(Dispatchers.IO) {
-                // Refresh the cached integration flags first — they're only ever set by this
-                // call, and a stale cached "not integrated" (e.g. fresh login, or the last
-                // refresh ran while the hub was disconnected) would otherwise suppress the
-                // triggerDiagnosticResultPollWorker() call below even though the order that was
-                // just created actually is device-integrated.
-                tbRepo.refreshDeviceIntegrationConfig()
+                // The order first: the integration flags only decide whether to start the result
+                // poll afterwards, so the user doesn't wait on two vendor/health calls.
                 val response = tbRepo.createOrder(benId, testType)
+                tbRepo.refreshDeviceIntegrationConfig(maxAgeMs = DEVICE_CONFIG_MAX_AGE_MS)
                 val isIntegrated = when (testType) {
                     "XRAY_CHEST" -> tbRepo.isXrayIntegrated()
                     "SPUTUM_TRUENAT", "MDR_RIF" -> tbRepo.isTruenatIntegrated()

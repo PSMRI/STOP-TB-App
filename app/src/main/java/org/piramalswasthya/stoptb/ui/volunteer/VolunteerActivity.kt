@@ -25,6 +25,8 @@ import androidx.core.text.HtmlCompat
 import androidx.core.view.GravityCompat
 import androidx.core.view.MenuProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.NavigationUI
@@ -46,6 +48,7 @@ import org.piramalswasthya.stoptb.helpers.Languages
 import org.piramalswasthya.stoptb.helpers.MyContextWrapper
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.helpers.TapjackingProtectionHelper
+import org.piramalswasthya.stoptb.helpers.TokenExpiryManager
 import org.piramalswasthya.stoptb.model.AppRole
 import timber.log.Timber
 import org.piramalswasthya.stoptb.ui.abha_id_activity.AbhaIdActivity
@@ -62,6 +65,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+
+/** Process-wide: whether the last VolunteerActivity was destroyed for a configuration change. */
+@Volatile private var lastDestroyWasConfigChange = false
 
 @AndroidEntryPoint
 class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
@@ -70,6 +78,8 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
     private var refreshMenuItem: MenuItem? = null
     private var showQuickRefreshAction: Boolean = false
     private var quickRefreshActionEnabled: Boolean = true
+    private var hasRoleBottomNavTabs: Boolean = false
+    private var isHomeTabSelected: Boolean = true
 
     /** Mirrors the same listener in HomeActivity — see comments there. */
     private val campHubPrefListener =
@@ -79,8 +89,8 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
                     refreshCampHubOfflineBanner()
                     if (pref.isCampModeEnabled() && pref.isCampHubConnected()) {
                         syncRetryStore.resetBackoff()
-                        WorkerUtils.triggerAmritPushWorker(applicationContext)
-                        WorkerUtils.triggerCampQuickPullIfConnected(applicationContext, pref, force = true)
+                        WorkerUtils.triggerAmritPushWorker(applicationContext, "AUTO_RECONNECT")
+                        WorkerUtils.triggerCampQuickPullAsync(applicationContext, pref, force = true)
                     }
                 }
             }
@@ -108,6 +118,7 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
             campHubReconnectJob = null
             // WiFi dropped — if camp mode was active, mark disconnected at once
             if (pref.isCampModeEnabled() && pref.isCampHubConnected()) {
+                org.piramalswasthya.stoptb.helpers.CampConnectionDiagnostics.observe(applicationContext, pref.getCampHubUrl(), false, "WIFI_UNAVAILABLE", "WIFI_CALLBACK")
                 pref.setCampHubConnected(false)
                 runOnUiThread { refreshCampHubOfflineBanner() }
             }
@@ -132,6 +143,11 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
 
     @Inject
     lateinit var roleManager: RoleManager
+
+    @Inject
+    lateinit var tokenExpiryManager: TokenExpiryManager
+
+    private var sessionExpiredDialog: androidx.appcompat.app.AlertDialog? = null
 
     private var _binding: ActivityVolunteerBinding? = null
     private val binding: ActivityVolunteerBinding
@@ -227,9 +243,24 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         TapjackingProtectionHelper.applyWindowSecurity(this)
         super.onCreate(savedInstanceState)
+        if (pref.isReauthenticationRequired()) {
+            startActivity(Intent(this, LoginActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            })
+            finish()
+            return
+        }
         WorkerUtils.scheduleSyncHeartbeat(applicationContext)
         // Opening the app (including right after login) retries waiting records now.
         syncRetryStore.resetBackoff()
+        // ...and actually starts that retry: records left unsynced by an app that was killed or
+        // force-stopped otherwise waited for the next save or the 15-min heartbeat (UAT 2026-11-11).
+        // Goes through the debounced gate, which checks the hub itself. Runs on every create except
+        // the one right after a configuration change: a fresh start, a restore after the process
+        // was killed, and a restore after only the activity was destroyed all retry.
+        val recreatedForConfigChange = savedInstanceState != null && lastDestroyWasConfigChange
+        lastDestroyWasConfigChange = false
+        if (!recreatedForConfigChange) WorkerUtils.triggerAmritPushWorker(applicationContext)
         // Resolve assigned/active role for this cold start. Always resets to the first
         // assigned role — no persistence across app restarts, by design.
         roleManager.initializeFromLoggedInUser()
@@ -257,8 +288,12 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
             }
         }
 
-        // Redirect to ServiceLocationActivity if location not set (multi-village users)
-        if (pref.getLocationRecord() == null) {
+        observeTokenExpiry()
+
+        // Redirect to ServiceLocationActivity if location not set (multi-village users), or if the
+        // selected village's Pincode / Residential Area haven't been captured yet (incl. auto-set single-village users)
+        val selectedVillageId = pref.getLocationRecord()?.village?.id
+        if (selectedVillageId == null || pref.getVillageDefaults(selectedVillageId)?.isComplete != true) {
             val intent = Intent(this, ServiceLocationActivity::class.java)
             intent.putExtra("fromVolunteer", true)
             startActivity(intent)
@@ -268,9 +303,33 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
 
         // Auto-trigger sync on first launch (when full pull hasn't completed yet)
         if (!pref.isFullPullComplete) {
-            WorkerUtils.triggerAmritPullWorker(this)
+            WorkerUtils.triggerAmritPullWorkerAsync(this)
         }
-        WorkerUtils.triggerCampQuickPullIfConnected(this, pref)
+        WorkerUtils.triggerCampQuickPullAsync(this, pref)
+    }
+
+    private fun observeTokenExpiry() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                tokenExpiryManager.loginRequired.collect { required ->
+                    if (!required || sessionExpiredDialog?.isShowing == true) return@collect
+                    sessionExpiredDialog = MaterialAlertDialogBuilder(this@VolunteerActivity)
+                        .setTitle(R.string.session_expired_title)
+                        .setMessage(R.string.session_expired_message)
+                        .setCancelable(false)
+                        .setPositiveButton(R.string.ok) { dialog, _ ->
+                            dialog.dismiss()
+                            tokenExpiryManager.logoutExpiredSession()
+                            startActivity(Intent(this@VolunteerActivity, LoginActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                            })
+                            finish()
+                        }
+                        .create()
+                    sessionExpiredDialog?.show()
+                }
+            }
+        }
     }
 
     /**
@@ -279,8 +338,8 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
      * tapping a tab updates [RoleManager.activeRole], which every migrated screen already
      * reads via [RoleManager.privilegesForActiveRole].
      *
-     * Only shown on the Home screen (volunteerHomeFragment) — role switching only affects
-     * Home-screen content, and most other screens read [RoleManager.privilegesForActiveRole]
+     * Only shown on the Home page of volunteerHomeFragment — role switching only affects
+     * Home-page content, and most other screens read [RoleManager.privilegesForActiveRole]
      * once at build time rather than reactively, so leaving the bar visible elsewhere would
      * let a role switch silently go stale on whatever screen the user is looking at.
      */
@@ -293,6 +352,7 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
         )
         val itemIdToRole = roleToItemId.entries.associate { (role, id) -> id to role }
         val visibleRoles = roleManager.assignedRoles.filter { it in roleToItemId }
+        hasRoleBottomNavTabs = visibleRoles.isNotEmpty()
         Timber.d("RoleManager: bottomNav visibleTabs=$visibleRoles, activeRole=${roleManager.activeRole.value}")
 
         binding.bottomNavRole.menu.let { menu ->
@@ -300,7 +360,7 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
                 menu.findItem(id)?.isVisible = role in visibleRoles
             }
         }
-        if (visibleRoles.isEmpty()) {
+        if (!hasRoleBottomNavTabs) {
             binding.bottomNavRole.visibility = View.GONE
             return
         }
@@ -327,12 +387,30 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
             }
         }
 
-        // Visible on Home only; addOnDestinationChangedListener fires immediately with the
-        // current destination, so this also sets the correct initial state.
+        // The Home and Dashboard pages share one destination, so page selection is checked too.
+        // addOnDestinationChangedListener fires immediately for the initial destination.
         navController.addOnDestinationChangedListener { _, destination, _ ->
-            binding.bottomNavRole.visibility =
-                if (destination.id == R.id.volunteerHomeFragment) View.VISIBLE else View.GONE
+            updateRoleBottomNavVisibility(destination.id)
+            // Back on Home from any in-app module: re-check form versions, so a single-role
+            // Counselling user (who never switches tabs) still picks up a server-side upgrade.
+            if (destination.id == R.id.volunteerHomeFragment && roleManager.activeRole.value == AppRole.COUNSELING) {
+                viewModel.checkFormVersions()
+            }
         }
+    }
+
+    fun setHomeTabSelected(selected: Boolean) {
+        isHomeTabSelected = selected
+        updateRoleBottomNavVisibility()
+    }
+
+    private fun updateRoleBottomNavVisibility(destinationId: Int? = navController.currentDestination?.id) {
+        binding.bottomNavRole.visibility =
+            if (hasRoleBottomNavTabs && destinationId == R.id.volunteerHomeFragment && isHomeTabSelected) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
     }
 
     private fun askForPermissions() {
@@ -435,9 +513,9 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
                 return@setOnMenuItemClickListener true
             }
             lastClickTime = SystemClock.elapsedRealtime()
-            WorkerUtils.triggerAmritPushWorker(this)
+            WorkerUtils.triggerAmritPushWorker(this, "MANUAL_REFRESH")
             if (!pref.isFullPullComplete)
-                WorkerUtils.triggerAmritPullWorker(this)
+                WorkerUtils.triggerAmritPullWorkerAsync(this, triggerSource = "MANUAL_REFRESH")
             binding.drawerLayout.close()
             true
         }
@@ -576,6 +654,9 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
         super.onResume()
         pref.addOnPreferenceChangeListener(campHubPrefListener)
 
+        // Back from a form screen, another app or screen-off: re-check form versions for Counselling.
+        if (roleManager.activeRole.value == AppRole.COUNSELING) viewModel.checkFormVersions()
+
         // If WiFi was lost while the app was in the background, the NetworkCallback
         // couldn't fire (it was unregistered). Catch that case here on resume.
         if (pref.isCampModeEnabled() && pref.isCampHubConnected()) {
@@ -583,7 +664,10 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
                 connectivityManager.getNetworkCapabilities(it)
                     ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
             } ?: false
-            if (!hasWifi) pref.setCampHubConnected(false)
+            if (!hasWifi) {
+                org.piramalswasthya.stoptb.helpers.CampConnectionDiagnostics.observe(applicationContext, pref.getCampHubUrl(), false, "WIFI_UNAVAILABLE", "RESUME_NETWORK_CHECK")
+                pref.setCampHubConnected(false)
+            }
         }
 
         // Register WiFi callback (guard against double-registration)
@@ -604,7 +688,7 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
         window.decorView.alpha = 1f
         refreshCampHubOfflineBanner()
         refreshCampHubDrawerItem()
-        WorkerUtils.triggerCampQuickPullIfConnected(this, pref)
+        WorkerUtils.triggerCampQuickPullAsync(this, pref)
         startCampAutoPullLoop()
     }
 
@@ -612,7 +696,9 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
         if (campAutoPullJob?.isActive == true) return
         campAutoPullJob = lifecycleScope.launch {
             while (isActive) {
-                WorkerUtils.triggerCampQuickPullIfConnected(applicationContext, pref)
+                // Queries WorkManager's DB synchronously: off the main thread, and in order with
+                // the other triggers so the first-sync DIRECT pull from onCreate registers first.
+                WorkerUtils.triggerCampQuickPullInOrder(applicationContext, pref)
                 delay(WorkerUtils.campAutoPullIntervalMs)
             }
         }
@@ -696,15 +782,10 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
         )
     }
 
-    /**
-     * Tries to reach the camp hub URL over HTTP (3 s timeout).
-     * Any HTTP response (even 4xx) means the server is up.
-     * Must be called from a background thread.
-     */
     // Same reachability rule as the sign-in screen, interceptor and sync gate
     // (GET /common-api/health, 2xx). Blocking: call off the main thread.
     private fun pingCampHub(): Boolean =
-        CampHubReachability.isReachable(pref.getCampHubUrl())
+        org.piramalswasthya.stoptb.helpers.CampConnectionDiagnostics.checkReachability(applicationContext, pref.getCampHubUrl(), "RECONNECT_CHECK")
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
@@ -714,6 +795,7 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
     }
 
     override fun onDestroy() {
+        lastDestroyWasConfigChange = isChangingConfigurations
         super.onDestroy()
         _binding = null
     }
