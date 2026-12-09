@@ -37,9 +37,18 @@ class HubOrderWindowTest {
     }
 
     @Test
-    fun screeningTimeAheadOfThisClockIsCappedToTheWindow() {
+    fun screeningTimeAheadOfThisClockOffersRetry() {
+        // Otherwise the wait would stay at the full window until this clock caught up.
         val future = System.currentTimeMillis() + 60 * 60_000L
-        assertThat(hubOrderWindowRemaining(diag(future), noOutage)).isEqualTo(HUB_ORDER_CREATION_WINDOW_MS)
+        assertThat(hubOrderWindowRemaining(diag(future), noOutage)).isEqualTo(0L)
+    }
+
+    @Test
+    fun reconnectTimeAheadOfThisClockOffersRetry() {
+        val now = 1_000_000_000L
+        val screenedAt = now - 2 * 60_000L
+        val prefs = hubTimes(disconnectedAt = screenedAt - 60_000L, reconnectedAt = now + 24 * 60 * 60_000L)
+        assertThat(hubOrderWindowRemaining(diag(screenedAt), prefs, now)).isEqualTo(0L)
     }
 
     @Test

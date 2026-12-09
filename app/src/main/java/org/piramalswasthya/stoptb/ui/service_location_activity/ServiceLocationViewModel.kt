@@ -5,6 +5,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -15,12 +16,14 @@ import org.piramalswasthya.stoptb.helpers.Languages.ASSAMESE
 import org.piramalswasthya.stoptb.helpers.Languages.ENGLISH
 import org.piramalswasthya.stoptb.model.LocationEntity
 import org.piramalswasthya.stoptb.model.LocationRecord
+import org.piramalswasthya.stoptb.model.PendingDeviceOrderCounts
 import org.piramalswasthya.stoptb.model.User
 import org.piramalswasthya.stoptb.model.VillageDefaults
 import org.piramalswasthya.stoptb.repositories.tb.CampConfigResult
 import org.piramalswasthya.stoptb.repositories.tb.CampDeviceConfig
 import org.piramalswasthya.stoptb.repositories.tb.CampDeviceConfigRepo
 import org.piramalswasthya.stoptb.repositories.tb.CampDeviceModes
+import timber.log.Timber
 import javax.inject.Inject
 
 @HiltViewModel
@@ -183,7 +186,16 @@ class ServiceTypeViewModel @Inject constructor(
     suspend fun switchWarning(change: Pair<CampDeviceModes, CampDeviceModes>): SwitchWarning? {
         val (current, selected) = change
         if (CampDevicePanel.switchedToManual(current, selected) == (false to false)) return null
-        return CampDevicePanel.switchWarning(current, selected, campConfigRepo.countPendingDeviceOrders())
+        // A failed count must not stop the Submit: save without the warning.
+        val pending = try {
+            campConfigRepo.countPendingDeviceOrders()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Pending order count failed")
+            PendingDeviceOrderCounts(xray = 0, truenat = 0)
+        }
+        return CampDevicePanel.switchWarning(current, selected, pending)
     }
 
     /** Saves the picked devices on the hub. */

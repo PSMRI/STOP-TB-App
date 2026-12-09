@@ -46,6 +46,9 @@ internal fun hubOrderWindowRemaining(
     val waitedForHub = (savedDuringOutage || tbDiag.screeningNotUploaded == true || uploadedAfterReconnect) &&
         reconnectedAt > screenedAt
     val windowStart = if (waitedForHub) reconnectedAt else screenedAt
+    // A time ahead of this tablet's clock (another tablet's clock, or a corrected one) would hold
+    // the wait until the clock catches up: offer Retry instead.
+    if (windowStart > nowMs) return 0L
     return (windowStart + HUB_ORDER_CREATION_WINDOW_MS - nowMs).coerceIn(0L, HUB_ORDER_CREATION_WINDOW_MS)
 }
 
