@@ -15,6 +15,7 @@ data class TbCardCounts(
     val screened: Int = 0,
     val presumptive: Int = 0,
     val confirmed: Int = 0,
+    val att: Int = 0,
 )
 
 /** Referrals screen card counts of one village ([BenCountQueries.villageReferralCardCounts]). */

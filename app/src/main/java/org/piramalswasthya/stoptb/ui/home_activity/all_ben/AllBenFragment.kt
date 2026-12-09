@@ -62,7 +62,8 @@ import javax.inject.Inject
 class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
     private companion object {
-        val READ_ONLY_REFERRAL_SOURCES = setOf(5, 6, 7, 8, 10)
+        // ATT Beneficiaries (12) is view-only too: the list is shown, rows open nothing.
+        val READ_ONLY_REFERRAL_SOURCES = setOf(5, 6, 7, 8, 10, BenListAdapter.ATT_BENEFICIARIES_SOURCE)
     }
 
     private data class SearchUiState(
@@ -959,6 +960,8 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 getString(R.string.referral_clinical_assessment)
             } else if (args.source == BenListAdapter.VULNERABLE_POPULATION_SOURCE) {
                 getString(R.string.icon_title_vulnerable_population)
+            } else if (args.source == BenListAdapter.ATT_BENEFICIARIES_SOURCE) {
+                getString(R.string.icon_title_att_beneficiaries)
             } else {
                 getString(R.string.icon_title_ben)
             }
@@ -973,6 +976,8 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 R.drawable.ic_health_test_tubes
             } else if (args.source == 10) {
                 R.drawable.ic_clinical_assessment
+            } else if (args.source == BenListAdapter.ATT_BENEFICIARIES_SOURCE) {
+                R.drawable.ic_health_medicines
             } else {
                 R.drawable.ic__ben
             }

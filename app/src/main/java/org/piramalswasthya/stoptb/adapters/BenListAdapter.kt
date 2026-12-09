@@ -65,6 +65,9 @@ class BenListAdapter(
         /** AllBenFragment `source` for the Vulnerable Population / TPT-Eligible Groups list (STOP-771). */
         const val VULNERABLE_POPULATION_SOURCE = 11
 
+        /** AllBenFragment `source` for the ATT Beneficiaries list (history of TB or on anti-TB drugs). */
+        const val ATT_BENEFICIARIES_SOURCE = 12
+
         /** Filter value for Tribal-NPVTG / Tribal-PVTG; matches the 'TRIBAL' literal in BenDao's source 11 clause. */
         const val VULNERABILITY_TRIBAL_CODE = "TRIBAL"
 
