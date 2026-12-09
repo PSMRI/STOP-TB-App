@@ -635,7 +635,7 @@
     <string name="home_card_tb_suspected_short_subtitle">संभावित टीबी मामलों पर फॉलो-अप करें</string>
     <string name="home_card_tb_confirmed_short_subtitle">पुष्ट टीबी रोगियों को ट्रैक करें</string>
     <string name="icon_title_att_beneficiaries">एटीटी लाभार्थी</string>
-    <string name="home_card_att_beneficiaries_subtitle">टीबी का इतिहास या टीबी-रोधी दवा ले रहे</string>
+    <string name="home_card_att_beneficiaries_subtitle">वर्तमान में टीबी-रोधी दवा ले रहे</string>
     <string name="view_details">विवरण देखें</string>
     <string name="dashboard_tb_screening_subtitle">पहुंच और स्क्रीनिंग की मात्रा ट्रैक करें</string>
     <string name="dashboard_tb_suspected_subtitle">उच्च जोखिम वाले संदिग्ध मामलों पर फॉलो-अप करें</string>

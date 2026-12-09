@@ -329,7 +329,7 @@
     <string name="home_card_tb_suspected_short_subtitle">Follow up presumptive TB cases</string>
     <string name="home_card_tb_confirmed_short_subtitle">Track confirmed TB patients</string>
     <string name="icon_title_att_beneficiaries">ATT Beneficiaries</string>
-    <string name="home_card_att_beneficiaries_subtitle">History of TB or on anti-TB drugs</string>
+    <string name="home_card_att_beneficiaries_subtitle">Currently taking anti-TB drugs</string>
     <string name="view_details">View Details</string>
     <string name="update_details">Update Details</string>
     <string name="label_update">Update</string>

@@ -56,13 +56,13 @@ object BenListSql {
     const val TPT = " AND isDeath = 0 AND " + ReferralListSql.TPT
 
     /**
-     * ATT Beneficiaries (source 12): the latest TB screening answers Yes to "History of TB" or
+     * ATT Beneficiaries (source 12): the latest TB screening answers Yes to
      * "Are you currently taking anti-TB drugs". Same latest-row rule as [VULNERABLE].
      */
     const val ATT_BEN_IDS = "(SELECT ats.benId FROM TB_SCREENING ats" +
         " WHERE ats.id = (SELECT ats2.id FROM TB_SCREENING ats2 WHERE ats2.benId = ats.benId" +
         " ORDER BY ats2.visitDate DESC, ats2.id DESC LIMIT 1)" +
-        " AND (ats.historyOfTb = 1 OR ats.takingAntiTBDrugs = 1))"
+        " AND ats.takingAntiTBDrugs = 1)"
     const val ATT = " AND isDeath = 0 AND benId IN " + ATT_BEN_IDS
 
     /**
