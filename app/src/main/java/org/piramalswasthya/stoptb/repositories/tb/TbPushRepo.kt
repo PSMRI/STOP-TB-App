@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.repositories.matchesPushedSnapshot
 import org.piramalswasthya.stoptb.configuration.GeneralOpdMasterConfig
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
@@ -371,7 +372,7 @@ class TbPushRepo @Inject constructor(
                 }
             }
 
-            Timber.d("General OPD push complete: $successCount succeeded, $failCount failed out of ${opdList.size}")
+            Timber.d("General OPD push complete: $successCount acknowledged, $markedSyncedCount locally synced, $failCount failed, ${opdList.size - markedSyncedCount} remaining out of ${opdList.size}")
             logSyncModule("GENERAL_OPD", "PUSH", syncPushOutcome(opdList.size, minOf(markedSyncedCount, acknowledgedCount)),
                 "pending" to opdList.size, "sent" to sentCount,
                 "acknowledgedBatchItems" to acknowledgedCount, "locallyMarkedSynced" to markedSyncedCount,
@@ -802,7 +803,7 @@ class TbPushRepo @Inject constructor(
         database.withTransaction {
             opdList.forEach { (pushed, request) ->
                 val current = tbDao.getGeneralOpdById(pushed.id)
-                if (current != null && current == pushed) {
+                if (current != null && current.matchesPushedSnapshot(pushed)) {
                     val currentPayload = runCatching {
                         GeneralOpdSaveRequest.from(current, tbDao.getGeneralOpdPrescriptions(current.id),
                             request.beneficiaryRegID, request.providerServiceMapID, request.createdBy)
@@ -811,7 +812,11 @@ class TbPushRepo @Inject constructor(
                         tbDao.updateGeneralOpd(current.copy(syncState = SyncState.SYNCED))
                         marked++
                         markedIds.add(current.id)
+                    } else {
+                        Timber.w("General OPD id=%s acknowledged but not marked synced: current prescription payload differs or is invalid", pushed.id)
                     }
+                } else {
+                    Timber.w("General OPD id=%s acknowledged but not marked synced: local record changed or is missing", pushed.id)
                 }
             }
         }
