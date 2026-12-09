@@ -1,11 +1,9 @@
 package org.piramalswasthya.stoptb.ui.service_location_activity
 
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -15,36 +13,24 @@ import android.widget.ListView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import org.piramalswasthya.stoptb.R
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
 import dagger.hilt.android.AndroidEntryPoint
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
-import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.databinding.ActivityServiceTypeBinding
-import org.piramalswasthya.stoptb.helpers.MyContextWrapper
 import org.piramalswasthya.stoptb.helpers.TapjackingProtectionHelper
 import org.piramalswasthya.stoptb.model.VillageDefaults
+import org.piramalswasthya.stoptb.ui.BaseLocalizedActivity
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
 import timber.log.Timber
 
 @AndroidEntryPoint
-class ServiceLocationActivity : AppCompatActivity() {
+class ServiceLocationActivity : BaseLocalizedActivity() {
 
     companion object {
         const val EXTRA_FROM_HOME_SWITCH = "fromHomeSwitch"
         private const val PIN_CODE_LENGTH = 6
-    }
-
-    @EntryPoint
-    @InstallIn(SingletonComponent::class)
-    interface WrapperEntryPoint {
-        val pref: PreferenceDao
     }
 
     private var _binding: ActivityServiceTypeBinding? = null
@@ -94,30 +80,10 @@ class ServiceLocationActivity : AppCompatActivity() {
             .create()
     }
 
-    override fun attachBaseContext(newBase: Context) {
-        val pref = EntryPointAccessors.fromApplication(
-            newBase, WrapperEntryPoint::class.java
-        ).pref
-        super.attachBaseContext(
-            MyContextWrapper.wrap(
-                newBase,
-                newBase.applicationContext,
-                pref.getCurrentLanguage().symbol
-            )
-        )
-    }
-
-    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
-        return if (TapjackingProtectionHelper.isTouchAllowed(this, ev)) {
-            super.dispatchTouchEvent(ev)
-        } else {
-            false
-        }
-    }
-
+    override val tapjackingProtected: Boolean
+        get() = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        TapjackingProtectionHelper.applyWindowSecurity(this)
         super.onCreate(savedInstanceState)
         _binding = ActivityServiceTypeBinding.inflate(layoutInflater)
         setContentView(binding.root)
