@@ -2,13 +2,10 @@ package org.piramalswasthya.stoptb.ui.home_activity.non_communicable_diseases.tb
 
 import android.Manifest
 import android.app.AlertDialog
-import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
-import android.annotation.SuppressLint
 import android.text.SpannableStringBuilder
 import android.text.Spannable
 import android.text.style.ForegroundColorSpan
@@ -18,7 +15,6 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
-import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
@@ -29,8 +25,8 @@ import org.piramalswasthya.stoptb.R
 import androidx.activity.OnBackPressedCallback
 import org.piramalswasthya.stoptb.adapters.FormInputAdapter
 import org.piramalswasthya.stoptb.databinding.FragmentNewFormBinding
+import org.piramalswasthya.stoptb.helpers.LocationCaptureHelper
 import org.piramalswasthya.stoptb.helpers.applyAutoFlowBackPolicyOnResume
-import org.piramalswasthya.stoptb.helpers.blockBackNavigationInAutoFlow
 import org.piramalswasthya.stoptb.helpers.setAutoFlowBackNavigationBlocked
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
@@ -245,13 +241,8 @@ class TBScreeningFormFragment : Fragment() {
         }
     }
 
-    @SuppressLint("MissingPermission")
     private fun fetchLocation() {
-        val locationManager =
-            requireContext().getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val location = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-            ?: locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-        location?.let {
+        LocationCaptureHelper.lastKnownLocation(requireContext())?.let {
             viewModel.capturedLatitude = it.latitude
             viewModel.capturedLongitude = it.longitude
         }
