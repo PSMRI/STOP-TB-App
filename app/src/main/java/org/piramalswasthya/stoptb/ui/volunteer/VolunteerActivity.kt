@@ -13,12 +13,10 @@ import android.os.SystemClock
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
-import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.text.HtmlCompat
@@ -32,11 +30,7 @@ import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.NavigationUI
 import androidx.navigation.ui.setupWithNavController
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
 import dagger.hilt.android.AndroidEntryPoint
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
 import org.piramalswasthya.stoptb.BuildConfig
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
@@ -45,12 +39,12 @@ import org.piramalswasthya.stoptb.databinding.ActivityVolunteerBinding
 import org.piramalswasthya.stoptb.helpers.AutoFlowBackNavigationHost
 import org.piramalswasthya.stoptb.helpers.ImageUtils
 import org.piramalswasthya.stoptb.helpers.Languages
-import org.piramalswasthya.stoptb.helpers.MyContextWrapper
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.helpers.TapjackingProtectionHelper
 import org.piramalswasthya.stoptb.helpers.TokenExpiryManager
 import org.piramalswasthya.stoptb.model.AppRole
 import timber.log.Timber
+import org.piramalswasthya.stoptb.ui.BaseLocalizedActivity
 import org.piramalswasthya.stoptb.ui.abha_id_activity.AbhaIdActivity
 import org.piramalswasthya.stoptb.ui.home_activity.sync.SyncBottomSheetFragment
 import org.piramalswasthya.stoptb.ui.login_activity.LoginActivity
@@ -70,7 +64,7 @@ import kotlinx.coroutines.launch
 @Volatile private var lastDestroyWasConfigChange = false
 
 @AndroidEntryPoint
-class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
+class VolunteerActivity : BaseLocalizedActivity(), AutoFlowBackNavigationHost {
 
     private var autoFlowBackNavigationBlocked: Boolean = false
     private var refreshMenuItem: MenuItem? = null
@@ -127,12 +121,6 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
         override fun onAvailable(network: Network) {
             startCampHubReconnect()
         }
-    }
-
-    @EntryPoint
-    @InstallIn(SingletonComponent::class)
-    interface WrapperEntryPoint {
-        val pref: PreferenceDao
     }
 
     @Inject
@@ -219,29 +207,10 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
     }
     private lateinit var appBarConfiguration: AppBarConfiguration
 
-    override fun attachBaseContext(newBase: Context) {
-        val pref = EntryPointAccessors.fromApplication(
-            newBase, WrapperEntryPoint::class.java
-        ).pref
-        super.attachBaseContext(
-            MyContextWrapper.wrap(
-                newBase,
-                newBase.applicationContext,
-                pref.getCurrentLanguage().symbol
-            )
-        )
-    }
-
-    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
-        return if (TapjackingProtectionHelper.isTouchAllowed(this, ev)) {
-            super.dispatchTouchEvent(ev)
-        } else {
-            false
-        }
-    }
+    override val tapjackingProtected: Boolean
+        get() = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        TapjackingProtectionHelper.applyWindowSecurity(this)
         super.onCreate(savedInstanceState)
         if (pref.isReauthenticationRequired()) {
             startActivity(Intent(this, LoginActivity::class.java).apply {
