@@ -8,7 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
-import org.piramalswasthya.stoptb.helpers.Konstants
+import org.piramalswasthya.stoptb.helpers.LogoutManager
 import org.piramalswasthya.stoptb.repositories.dynamicRepo.ICounsellingRepository
 import org.piramalswasthya.stoptb.ui.counselling_activity.FormType
 import javax.inject.Inject
@@ -16,7 +16,8 @@ import javax.inject.Inject
 @HiltViewModel
 class VolunteerViewModel @Inject constructor(
     private val pref: PreferenceDao,
-    private val counsellingRepository: ICounsellingRepository
+    private val counsellingRepository: ICounsellingRepository,
+    private val logoutManager: LogoutManager,
 ) : ViewModel() {
 
     val currentUser = pref.getLoggedInUser()
@@ -44,15 +45,8 @@ class VolunteerViewModel @Inject constructor(
 
     fun logout() {
         viewModelScope.launch {
-            val rememberedUser = pref.getRememberedUserName()
-            val rememberedPwd = pref.getRememberedPassword()
-            val restoreUsernameOnly =
-                !rememberedUser.isNullOrBlank() && !rememberedPwd.isNullOrBlank()
-            pref.deleteForLogout()
-            pref.setLastSyncedTimeStamp(Konstants.defaultTimeStamp)
-            if (restoreUsernameOnly) {
-                pref.setRememberedUsernameOnly(rememberedUser!!.trim())
-            }
+
+            logoutManager.logout(LogoutManager.Type.USER_LOGOUT)
             _navigateToLoginPage.value = true
         }
     }
