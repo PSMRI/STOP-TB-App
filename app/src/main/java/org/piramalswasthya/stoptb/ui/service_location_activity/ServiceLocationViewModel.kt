@@ -100,6 +100,9 @@ class ServiceTypeViewModel @Inject constructor(
     private var campHubState = CampHubState.LOADING
     private var campConfig: CampDeviceModes? = null
     private var campConfigSeenAt: Long? = null
+    /** A save timed out, so the hub may hold the new value: re-read it before trusting [campConfig]. */
+    var campConfigUncertain = false
+        private set
     private var selectedCampModes: CampDeviceModes? = null
     private var governmentStates: GovernmentStates? = null
     private val _campPanel = MutableLiveData<CampPanelUi>()
@@ -152,6 +155,7 @@ class ServiceTypeViewModel @Inject constructor(
         when (result) {
             is CampConfigResult.Loaded -> {
                 campHubState = CampHubState.ONLINE
+                campConfigUncertain = false
                 campConfig = result.modes
                 campConfigSeenAt = System.currentTimeMillis()
             }
@@ -195,7 +199,18 @@ class ServiceTypeViewModel @Inject constructor(
         val result = campConfigRepo.saveConfig(current, selected)
         if (result is CampConfigResult.Loaded && selectedCampModes == selected) selectedCampModes = null
         applyCampResult(result)
+        if (result is CampConfigResult.Unavailable) {
+            campConfigUncertain = true
+            viewModelScope.launch { confirmCampConfig() }
+        }
         return result
+    }
+
+    /** Re-reads the hub after an unanswered save; false while its value is still unknown. */
+    suspend fun confirmCampConfig(): Boolean {
+        if (!campConfigUncertain) return true
+        applyCampResult(campConfigRepo.loadConfig())
+        return !campConfigUncertain
     }
 
     private val _state = MutableLiveData(State.LOADING)

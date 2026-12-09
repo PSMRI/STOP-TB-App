@@ -30,6 +30,7 @@ import org.piramalswasthya.stoptb.model.GeneralOpdCache
 import org.piramalswasthya.stoptb.model.DiagnosticResultEntry
 import org.piramalswasthya.stoptb.model.OrderResultData
 import org.piramalswasthya.stoptb.model.TBConfirmedTreatmentCache
+import org.piramalswasthya.stoptb.model.OrderStatus
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
@@ -66,6 +67,13 @@ class TbPullRepo @Inject constructor(
     private val tbPushRepo: TbPushRepo,
     private val benIdLocks: BenIdLocks
 ) {
+    private fun becamePending(before: TBDiagnosticsCache?, after: TBDiagnosticsCache): Boolean {
+        fun pending(status: String?) = status.equals(OrderStatus.PENDING.name, ignoreCase = true)
+        return (pending(after.xrayOrderStatus) && !pending(before?.xrayOrderStatus)) ||
+            (pending(after.trueNatOrderStatus) && !pending(before?.trueNatOrderStatus)) ||
+            (pending(after.rifOrderStatus) && !pending(before?.rifOrderStatus))
+    }
+
     private companion object {
         /**
          * Records per write transaction in the pull loops below.
@@ -305,6 +313,7 @@ class TbPullRepo @Inject constructor(
         // order. Rows that come out unchanged are not written at all, so a page that only
         // repeats what the tablet already holds costs no writes.
         var applied = 0
+        var newPendingOrder = false
         if (bulk.isNotEmpty()) {
             var bulkApplied = 0
             // Households of beneficiaries this page confirms. saveTBSuspected() selects "Contact of
@@ -334,6 +343,7 @@ class TbPullRepo @Inject constructor(
                         )
                         val synced = merged.copy(syncState = SyncState.SYNCED)
                         if (synced != existing) tbDao.saveTbDiagnostics(synced)
+                        if (becamePending(existing, synced)) newPendingOrder = true
                         val existingSuspected = tbDao.getTbSuspected(benId)
                         val suspected = suspectedFromDiagnostics(existingSuspected, benId, synced)
                         if (suspected != null) {
@@ -364,6 +374,10 @@ class TbPullRepo @Inject constructor(
             }
         }
         preferenceDao.removeFeedSkippedOrders(appliedSkipKeys)
+
+        // The poll worker stops when nothing is pending; a new device order (made by the hub from an
+        // uploaded screening) restarts it, so results still arrive if the feed later stops.
+        if (newPendingOrder) WorkerUtils.triggerDiagnosticResultPollWorker(context)
 
         if (applied > 0) {
             // Pushes whatever TB_SUSPECTED rows are waiting, including ones an earlier failed

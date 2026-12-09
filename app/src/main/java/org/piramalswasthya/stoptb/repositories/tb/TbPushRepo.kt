@@ -454,9 +454,14 @@ class TbPushRepo @Inject constructor(
                     markedIds.add(fresh.id)
                 }
             }
+            // Before the commit, so no card sees the screening synced without its upload time. A
+            // rollback leaves the row unsynced, and the card waits for an unsent screening anyway.
+            RecentScreeningUploads.record(
+                tbsnList.filter { pushed -> pushed.id in markedIds }.map { pushed -> pushed.benId },
+                preferenceDao,
+            )
         }
         SyncDailyStore.record("TB_SCREENING", markedIds, "PUSH", "SUCCESS")
-        RecentScreeningUploads.record(tbsnList.filter { pushed -> pushed.id in markedIds }.map { pushed -> pushed.benId })
         return markedIds.size
     }
 

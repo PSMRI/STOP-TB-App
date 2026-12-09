@@ -38,6 +38,7 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         const val CAMP_SETUP_CONFIRMED = "camp_setup_confirmed"
         const val CAMP_HUB_RECONNECTED_AT = "camp_hub_reconnected_at"
         const val CAMP_HUB_DISCONNECTED_AT = "camp_hub_disconnected_at"
+        const val RECENT_SCREENING_UPLOADS = "recent_screening_uploads"
     }
 
     fun deleteAmritToken() {
@@ -443,6 +444,19 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         if (connected && !wasConnected) editor.putLong(CAMP_HUB_RECONNECTED_AT, System.currentTimeMillis())
         if (!connected && wasConnected) editor.putLong(CAMP_HUB_DISCONNECTED_AT, System.currentTimeMillis())
         editor.commit()
+        if (connected != wasConnected) campHubStateVersion++
+    }
+
+    /** Bumped whenever the hub connects or drops, so cached card values are re-read at once. */
+    @Volatile
+    var campHubStateVersion = 0
+        private set
+
+    /** "benId:uploadedAt" pairs for screenings uploaded in the last hub window. */
+    fun getRecentScreeningUploads(): String? = pref.getString(RECENT_SCREENING_UPLOADS, null)
+
+    fun setRecentScreeningUploads(value: String) {
+        pref.edit().putString(RECENT_SCREENING_UPLOADS, value).apply()
     }
 
     fun getCampHubReconnectedAt(): Long = pref.getLong(CAMP_HUB_RECONNECTED_AT, 0L)

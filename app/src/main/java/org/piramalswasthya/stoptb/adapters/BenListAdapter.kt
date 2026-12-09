@@ -172,7 +172,7 @@ class BenListAdapter(
                     canActOnReferral = roleManager?.privilegesUnion()?.canActOnReferral == true,
                     retryInFlight = retryingBenIds.contains(item.benId),
                     showOrderIds = BuildConfig.FLAVOR.contains("uat", ignoreCase = true),
-                    screeningUploadedAt = RecentScreeningUploads.uploadedAt(item.benId),
+                    screeningUploadedAt = RecentScreeningUploads.uploadedAt(item.benId, pref),
                 )
             )
             orderBinder.bind(item, state, clickListener)

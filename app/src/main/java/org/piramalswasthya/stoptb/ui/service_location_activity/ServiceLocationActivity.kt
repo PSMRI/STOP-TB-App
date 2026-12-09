@@ -111,14 +111,8 @@ class ServiceLocationActivity : BaseLocalizedActivity() {
                 return@setOnClickListener
             }
             if (!villageDefaultsValid()) return@setOnClickListener
-            val campChange = viewModel.pendingCampChange()
-            if (campChange == null) {
-                saveVillageAndContinue()
-                return@setOnClickListener
-            }
-            val warning = viewModel.switchWarning(campChange)
-            if (warning == null) lifecycleScope.launch { saveCampDevicesThenVillage(campChange) }
-            else showSwitchWarning(warning, campChange)
+            if (viewModel.campConfigUncertain) lifecycleScope.launch { confirmCampConfigThenSubmit() }
+            else submitCampDevicesAndVillage()
         }
         binding.etPincode.doAfterTextChanged { binding.tilPincode.error = null }
         binding.actvResidentialAreaDropdown.setOnItemClickListener { _, _, _, _ ->
@@ -242,12 +236,35 @@ class ServiceLocationActivity : BaseLocalizedActivity() {
             .show()
     }
 
+    private fun submitCampDevicesAndVillage() {
+        val campChange = viewModel.pendingCampChange()
+        if (campChange == null) {
+            saveVillageAndContinue()
+            return
+        }
+        val warning = viewModel.switchWarning(campChange)
+        if (warning == null) lifecycleScope.launch { saveCampDevicesThenVillage(campChange) }
+        else showSwitchWarning(warning, campChange)
+    }
+
+    // The last save got no reply, so the hub's value is unknown until it is read again.
+    private suspend fun confirmCampConfigThenSubmit() {
+        binding.btnContinue.isEnabled = false
+        val confirmed = try {
+            viewModel.confirmCampConfig()
+        } finally {
+            _binding?.btnContinue?.isEnabled = true
+        }
+        if (confirmed) submitCampDevicesAndVillage() else askSaveVillageOnly(R.string.camp_save_failed)
+    }
+
     private suspend fun saveCampDevicesThenVillage(change: Pair<CampDeviceModes, CampDeviceModes>) {
         binding.btnContinue.isEnabled = false
         val result = try {
             viewModel.saveCampDevices(change)
         } finally {
-            binding.btnContinue.isEnabled = true
+            // The activity may be gone by the time the hub answers.
+            _binding?.btnContinue?.isEnabled = true
         }
         when (result) {
             // A device changed again while saving: stay so the new pick can be submitted.

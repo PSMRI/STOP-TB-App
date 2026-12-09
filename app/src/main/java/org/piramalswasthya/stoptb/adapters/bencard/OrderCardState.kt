@@ -103,11 +103,14 @@ data class OrderCardPrefs(
         private const val SHARED_TTL_MS = 1_000L
         @Volatile private var shared: OrderCardPrefs? = null
         @Volatile private var sharedReadAt = Long.MIN_VALUE
+        @Volatile private var sharedHubVersion = -1
 
         private fun sharedPrefs(pref: PreferenceDao): OrderCardPrefs {
             val now = SystemClock.uptimeMillis()
             val cached = shared
-            if (cached != null && now - sharedReadAt < SHARED_TTL_MS) return cached
+            // A hub reconnect or drop changes the card's wait at once, so it skips the cache.
+            val hubVersion = pref.campHubStateVersion
+            if (cached != null && now - sharedReadAt < SHARED_TTL_MS && hubVersion == sharedHubVersion) return cached
             return OrderCardPrefs(
                 campModeEnabled = pref.isCampModeEnabled(),
                 campHubConnected = pref.isCampHubConnected(),
@@ -118,6 +121,7 @@ data class OrderCardPrefs(
             ).also { fresh ->
                 shared = fresh
                 sharedReadAt = now
+                sharedHubVersion = hubVersion
             }
         }
 

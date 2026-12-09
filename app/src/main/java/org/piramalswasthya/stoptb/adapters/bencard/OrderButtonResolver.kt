@@ -31,7 +31,8 @@ internal fun String?.withoutHubPlaceholder(orderId: String?): String? =
  * the screening, or at the hub's reconnect when the screening was saved during the outage, is
  * still not uploaded, or was uploaded after the reconnect: the hub can only create the order once
  * the screening reaches it. Never
- * longer than [HUB_ORDER_CREATION_WINDOW_MS], so Retry Referral always comes back.
+ * longer than [HUB_ORDER_CREATION_WINDOW_MS], so Retry Referral always comes back. Outside camp mode
+ * no hub creates the order, so there is nothing to wait for.
  */
 internal fun hubOrderWindowRemaining(
     tbDiag: TbDiagnosticsCardFields?,
@@ -39,6 +40,7 @@ internal fun hubOrderWindowRemaining(
     nowMs: Long = System.currentTimeMillis(),
     screeningUploadedAt: Long? = null,
 ): Long {
+    if (!prefs.campModeEnabled) return 0L
     val screenedAt = tbDiag?.latestScreeningAt ?: return 0L
     val reconnectedAt = prefs.hubReconnectedAt
     val savedDuringOutage = prefs.hubDisconnectedAt in 1L..screenedAt

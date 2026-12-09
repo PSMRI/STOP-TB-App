@@ -13,9 +13,15 @@ class HubOrderWindowTest {
     private fun diag(screenedAt: Long?, notUploaded: Boolean = false) =
         TbDiagnosticsCardFields(benId = 1L, latestScreeningAt = screenedAt, screeningNotUploaded = notUploaded)
 
-    private val noOutage = OrderCardPrefs.NONE
+    private val noOutage = OrderCardPrefs(campModeEnabled = true, campHubConnected = true)
     private fun hubTimes(disconnectedAt: Long, reconnectedAt: Long) =
-        OrderCardPrefs(hubDisconnectedAt = disconnectedAt, hubReconnectedAt = reconnectedAt)
+        noOutage.copy(hubDisconnectedAt = disconnectedAt, hubReconnectedAt = reconnectedAt)
+
+    @Test
+    fun noWaitOutsideCampMode() {
+        val fresh = diag(System.currentTimeMillis() - 60_000L, notUploaded = true)
+        assertThat(hubOrderWindowRemaining(fresh, OrderCardPrefs.NONE)).isEqualTo(0L)
+    }
 
     @Test
     fun freshScreeningWaitsForTheHub() {
