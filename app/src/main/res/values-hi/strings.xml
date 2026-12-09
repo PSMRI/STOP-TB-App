@@ -942,10 +942,7 @@
     <!-- TrueNat & RIF order lifecycle redesign -->
     <string name="order_status_fetching_from_device">डिवाइस से परिणाम प्राप्त हो रहा है…</string>
     <string name="order_status_manual_action_required">मैन्युअल कार्रवाई आवश्यक</string>
-    <string name="order_status_polling_stopped">डिवाइस पोलिंग बंद हो गई है — परिणाम स्वतः प्राप्त नहीं होंगे।</string>
     <string name="order_status_manual_unavailable">स्वचालित डिवाइस परिणाम उपलब्ध नहीं है। कृपया परीक्षण परिणाम मैन्युअल रूप से दर्ज करें।</string>
-    <string name="order_status_polling_stopped_title">डिवाइस पोलिंग बंद हो गई है।</string>
-    <string name="order_status_polling_stopped_desc">परिणाम स्वतः प्राप्त नहीं होंगे।</string>
     <string name="order_status_manual_unavailable_title">स्वचालित डिवाइस परिणाम उपलब्ध नहीं है।</string>
     <string name="order_status_manual_unavailable_desc">कृपया परीक्षण परिणाम मैन्युअल रूप से दर्ज करें।</string>
     <string name="order_status_hub_disconnected">हब जुड़ा नहीं है</string>

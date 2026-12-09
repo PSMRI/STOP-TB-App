@@ -161,41 +161,29 @@
     <string name="camp_device_truenat">ট্ৰুনেট</string>
     <string name="camp_device_government">চৰকাৰী মেচিন</string>
     <string name="camp_device_integrated">ইণ্টিগ্ৰেটেড মেচিন</string>
-    <string name="camp_device_changed_today">আজি সলনি কৰা হৈছে</string>
+    <string name="camp_device_changed_today">সলনি কৰা হৈছে</string>
     <string name="camp_device_integrated_short">ইণ্টিগ্ৰেটেড</string>
     <string name="camp_device_government_short">চৰকাৰী</string>
     <string name="camp_chip_checking">কেম্প হাব পৰীক্ষা কৰি থকা হৈছে…</string>
     <string name="camp_chip_offline">⚠ কেম্প হাব অফলাইন</string>
     <string name="camp_chip_not_configured">⚠ কেম্প ছেট কৰা হোৱা নাই</string>
     <string name="camp_chip_state_default">✔ %1$sৰ ডিফল্ট</string>
-    <string name="camp_chip_set_by">%1$s-এ ছেট কৰিছে, %2$s</string>
-    <string name="camp_chip_set_at">আজি ছেট কৰা হৈছে, %1$s</string>
-    <string name="camp_chip_hub_default">কেম্প হাবৰ ডিফল্ট</string>
+    <string name="camp_chip_hub_setting">কেম্প হাবৰ ছেটিং</string>
     <string name="camp_state_name_fallback">ৰাজ্য</string>
     <string name="camp_state_default_line">%1$sৰ ডিফল্ট: এক্স-ৰে %2$s · ট্ৰুনেট %3$s</string>
     <string name="camp_offline_note_seen">শেষবাৰ %1$s-ত দেখা গৈছিল। কেম্প হাবৰ সৈতে সংযোগ নোহোৱালৈকে সঁজুলিৰ ছেটআপ সলনি কৰিব নোৱাৰি।</string>
     <string name="camp_offline_note_never">কেম্প হাবৰ সৈতে সংযোগ নোহোৱালৈকে সঁজুলিৰ ছেটআপ দেখুৱাব বা সলনি কৰিব নোৱাৰি।</string>
-    <string name="camp_not_configured_note">এই কেম্প হাবত কোনো কেম্প ছেট কৰা হোৱা নাই, সেয়ে সঁজুলিৰ ছেটআপ সলনি কৰিব নোৱাৰি।</string>
+    <string name="camp_not_configured_note">এই ছাৰ্ভাৰটো কেম্প হাব হিচাপে ছেট কৰা হোৱা নাই, সেয়ে সঁজুলিৰ ছেটআপ সলনি কৰিব নোৱাৰি।</string>
     <string name="camp_switch_title_xray">এক্স-ৰে চৰকাৰী মেচিনলৈ সলনি কৰিবনে?</string>
     <string name="camp_switch_title_truenat">ট্ৰুনেট চৰকাৰী মেচিনলৈ সলনি কৰিবনে?</string>
     <string name="camp_switch_title_both">এক্স-ৰে আৰু ট্ৰুনেট চৰকাৰী মেচিনলৈ সলনি কৰিবনে?</string>
-    <plurals name="camp_switch_pending_xray">
-        <item quantity="one">এই টেবলেটত %dটা এক্স-ৰে অৰ্ডাৰে এতিয়াও ইণ্টিগ্ৰেটেড মেচিনৰ ফলাফলৰ বাবে অপেক্ষা কৰি আছে।</item>
-        <item quantity="other">এই টেবলেটত %dটা এক্স-ৰে অৰ্ডাৰে এতিয়াও ইণ্টিগ্ৰেটেড মেচিনৰ ফলাফলৰ বাবে অপেক্ষা কৰি আছে।</item>
-    </plurals>
-    <plurals name="camp_switch_pending_truenat">
-        <item quantity="one">এই টেবলেটত %dটা ট্ৰুনেট অৰ্ডাৰে এতিয়াও ইণ্টিগ্ৰেটেড মেচিনৰ ফলাফলৰ বাবে অপেক্ষা কৰি আছে।</item>
-        <item quantity="other">এই টেবলেটত %dটা ট্ৰুনেট অৰ্ডাৰে এতিয়াও ইণ্টিগ্ৰেটেড মেচিনৰ ফলাফলৰ বাবে অপেক্ষা কৰি আছে।</item>
-    </plurals>
     <string name="camp_switch_body_results">সলনি কৰাৰ পিছত সেই মেচিনৰ ফলাফল অহা বন্ধ হ\'ব পাৰে। ফলাফল নাহিলে, হিতাধিকাৰীৰ কাৰ্ডৰ পৰা হাতেৰে দিয়ক।</string>
     <string name="camp_switch_body_new_orders_xray">এই কেম্পৰ প্ৰতিটো টেবলেটত নতুন এক্স-ৰে অৰ্ডাৰৰ ফলাফল হাতেৰে দিব লাগিব।</string>
     <string name="camp_switch_body_new_orders_truenat">এই কেম্পৰ প্ৰতিটো টেবলেটত নতুন ট্ৰুনেট অৰ্ডাৰৰ ফলাফল হাতেৰে দিব লাগিব।</string>
     <string name="camp_switch_body_new_orders_both">এই কেম্পৰ প্ৰতিটো টেবলেটত নতুন এক্স-ৰে আৰু ট্ৰুনেট অৰ্ডাৰৰ ফলাফল হাতেৰে দিব লাগিব।</string>
     <string name="camp_switch_anyway">তথাপি সলনি কৰক</string>
-    <string name="camp_save_conflict_title">কেম্প ছেটআপ সলনি হৈছে</string>
-    <string name="camp_save_conflict_message">আন এটা টেবলেটে এইমাত্ৰ কেম্পৰ সঁজুলিৰ ছেটআপ সলনি কৰিছে। দেখুওৱা মানবোৰ পৰীক্ষা কৰি পুনৰ জমা দিয়ক।</string>
     <string name="camp_save_failed_title">সঁজুলিৰ ছেটআপ ছেভ হোৱা নাই</string>
-    <string name="camp_save_not_allowed">আপোনাৰ ভূমিকাই কেম্পৰ সঁজুলিৰ ছেটআপ সলনি কৰিব নোৱাৰে। বৰ্তমানৰ সঁজুলি ছেটআপৰ সৈতে গাঁও ছেভ কৰিবনে?</string>
     <string name="camp_save_failed">কেম্প হাবত সঁজুলিৰ ছেটআপ ছেভ কৰিব পৰা নগ\'ল। বৰ্তমানৰ সঁজুলি ছেটআপৰ সৈতে গাঁও ছেভ কৰিবনে?</string>
+    <string name="camp_save_rejected">কেম্প হাবে এই সঁজুলি ছেটআপ ব্যৱহাৰ কৰিব নোৱাৰে। কেম্প হাবত যি পৰীক্ষাৰ মেচিন ছেট কৰা আছে, কেৱল সেই পৰীক্ষাৰ বাবেহে ইন্টিগ্ৰেটেড মেচিন বাছিব পাৰি। বৰ্তমানৰ সঁজুলি ছেটআপৰ সৈতে গাঁও ছেভ কৰিবনে?</string>
     <string name="camp_save_village_only">গাঁও ছেভ কৰক</string>
 </resources>

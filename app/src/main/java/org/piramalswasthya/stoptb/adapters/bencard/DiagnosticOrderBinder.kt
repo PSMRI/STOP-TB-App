@@ -234,7 +234,7 @@ class DiagnosticOrderBinder(
 
     private fun renderCaption(caption: PillCaption, views: PillViews) {
         val showsLastChecked = caption == PillCaption.FEED_AUTO_UPDATE || caption == PillCaption.LAST_CHECKED
-        val showsStopped = caption == PillCaption.HUB_DISCONNECTED || caption == PillCaption.POLLING_STOPPED
+        val showsStopped = caption == PillCaption.HUB_DISCONNECTED
         views.divider.visibility = if (showsLastChecked) View.VISIBLE else View.GONE
         views.lastCheckedCaption.visibility = if (showsLastChecked) View.VISIBLE else View.GONE
         views.pollingStoppedCaption.visibility = if (showsStopped) View.VISIBLE else View.GONE
@@ -247,10 +247,6 @@ class DiagnosticOrderBinder(
             PillCaption.HUB_DISCONNECTED -> {
                 views.messageTitle.text = context.getString(R.string.order_status_hub_disconnected_title)
                 views.messageText.text = context.getString(R.string.order_status_hub_disconnected_desc)
-            }
-            PillCaption.POLLING_STOPPED -> {
-                views.messageTitle.text = context.getString(R.string.order_status_polling_stopped_title)
-                views.messageText.text = context.getString(R.string.order_status_polling_stopped_desc)
             }
             PillCaption.NONE -> Unit
         }

@@ -434,7 +434,7 @@ object OrderButtonResolver {
         )
         status.isStatus(OrderStatus.MANUAL_ENTRY) -> PillState.Shown(
             R.drawable.ic_health_person, android.R.color.holo_blue_dark, spinning = false,
-            UiText(R.string.order_status_manual_action_required), android.R.color.white, PillCaption.POLLING_STOPPED
+            UiText(R.string.order_status_manual_action_required), android.R.color.white, PillCaption.NONE
         )
         else -> PillState.Hidden
     }

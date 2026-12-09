@@ -162,41 +162,29 @@
     <string name="camp_device_truenat">ट्रूनैट</string>
     <string name="camp_device_government">सरकारी मशीनें</string>
     <string name="camp_device_integrated">इंटीग्रेटेड मशीनें</string>
-    <string name="camp_device_changed_today">आज बदला गया</string>
+    <string name="camp_device_changed_today">बदला गया</string>
     <string name="camp_device_integrated_short">इंटीग्रेटेड</string>
     <string name="camp_device_government_short">सरकारी</string>
     <string name="camp_chip_checking">कैंप हब जाँचा जा रहा है…</string>
     <string name="camp_chip_offline">⚠ कैंप हब ऑफ़लाइन</string>
     <string name="camp_chip_not_configured">⚠ कैंप सेट नहीं है</string>
     <string name="camp_chip_state_default">✔ %1$s के लिए डिफ़ॉल्ट</string>
-    <string name="camp_chip_set_by">%1$s द्वारा सेट, %2$s</string>
-    <string name="camp_chip_set_at">आज सेट, %1$s</string>
-    <string name="camp_chip_hub_default">कैंप हब डिफ़ॉल्ट</string>
+    <string name="camp_chip_hub_setting">कैंप हब सेटिंग</string>
     <string name="camp_state_name_fallback">राज्य</string>
     <string name="camp_state_default_line">%1$s डिफ़ॉल्ट: एक्स-रे %2$s · ट्रूनैट %3$s</string>
     <string name="camp_offline_note_seen">अंतिम बार %1$s पर देखा गया। कैंप हब से जुड़ने तक उपकरण सेटअप नहीं बदला जा सकता।</string>
     <string name="camp_offline_note_never">कैंप हब से जुड़ने तक उपकरण सेटअप दिखाया या बदला नहीं जा सकता।</string>
-    <string name="camp_not_configured_note">इस कैंप हब पर कोई कैंप सेट नहीं है, इसलिए उपकरण सेटअप नहीं बदला जा सकता।</string>
+    <string name="camp_not_configured_note">यह सर्वर कैंप हब के रूप में सेट नहीं है, इसलिए उपकरण सेटअप नहीं बदला जा सकता।</string>
     <string name="camp_switch_title_xray">एक्स-रे को सरकारी मशीनों पर बदलें?</string>
     <string name="camp_switch_title_truenat">ट्रूनैट को सरकारी मशीनों पर बदलें?</string>
     <string name="camp_switch_title_both">एक्स-रे और ट्रूनैट को सरकारी मशीनों पर बदलें?</string>
-    <plurals name="camp_switch_pending_xray">
-        <item quantity="one">इस टैबलेट पर %d एक्स-रे ऑर्डर अभी भी इंटीग्रेटेड मशीन के परिणाम की प्रतीक्षा में है।</item>
-        <item quantity="other">इस टैबलेट पर %d एक्स-रे ऑर्डर अभी भी इंटीग्रेटेड मशीन के परिणाम की प्रतीक्षा में हैं।</item>
-    </plurals>
-    <plurals name="camp_switch_pending_truenat">
-        <item quantity="one">इस टैबलेट पर %d ट्रूनैट ऑर्डर अभी भी इंटीग्रेटेड मशीन के परिणाम की प्रतीक्षा में है।</item>
-        <item quantity="other">इस टैबलेट पर %d ट्रूनैट ऑर्डर अभी भी इंटीग्रेटेड मशीन के परिणाम की प्रतीक्षा में हैं।</item>
-    </plurals>
     <string name="camp_switch_body_results">बदलाव के बाद उस मशीन से परिणाम आना बंद हो सकते हैं। यदि परिणाम न आए, तो लाभार्थी के कार्ड से उसे मैन्युअल रूप से दर्ज करें।</string>
     <string name="camp_switch_body_new_orders_xray">इस कैंप के हर टैबलेट पर नए एक्स-रे ऑर्डर के परिणाम मैन्युअल रूप से दर्ज करने होंगे।</string>
     <string name="camp_switch_body_new_orders_truenat">इस कैंप के हर टैबलेट पर नए ट्रूनैट ऑर्डर के परिणाम मैन्युअल रूप से दर्ज करने होंगे।</string>
     <string name="camp_switch_body_new_orders_both">इस कैंप के हर टैबलेट पर नए एक्स-रे और ट्रूनैट ऑर्डर के परिणाम मैन्युअल रूप से दर्ज करने होंगे।</string>
     <string name="camp_switch_anyway">फिर भी बदलें</string>
-    <string name="camp_save_conflict_title">कैंप सेटअप बदल गया</string>
-    <string name="camp_save_conflict_message">किसी दूसरे टैबलेट ने अभी कैंप उपकरण सेटअप बदला है। दिखाए गए मान जाँचें और फिर से सबमिट करें।</string>
     <string name="camp_save_failed_title">उपकरण सेटअप सेव नहीं हुआ</string>
-    <string name="camp_save_not_allowed">आपकी भूमिका कैंप उपकरण सेटअप नहीं बदल सकती। क्या मौजूदा उपकरण सेटअप के साथ गाँव सेव करें?</string>
     <string name="camp_save_failed">कैंप हब पर उपकरण सेटअप सेव नहीं हो सका। क्या मौजूदा उपकरण सेटअप के साथ गाँव सेव करें?</string>
+    <string name="camp_save_rejected">कैंप हब यह उपकरण सेटअप इस्तेमाल नहीं कर सकता। इंटीग्रेटेड मशीन सिर्फ़ उसी जाँच के लिए चुनी जा सकती है जिसकी मशीन कैंप हब पर सेट है। क्या मौजूदा उपकरण सेटअप के साथ गाँव सेव करें?</string>
     <string name="camp_save_village_only">गाँव सेव करें</string>
 </resources>

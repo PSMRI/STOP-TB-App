@@ -150,11 +150,9 @@ class ServiceLocationActivity : AppCompatActivity() {
                 saveVillageAndContinue()
                 return@setOnClickListener
             }
-            lifecycleScope.launch {
-                val warning = viewModel.switchWarning(campChange)
-                if (warning == null) saveCampDevicesThenVillage(campChange.second)
-                else showSwitchWarning(warning, campChange.second)
-            }
+            val warning = viewModel.switchWarning(campChange)
+            if (warning == null) lifecycleScope.launch { saveCampDevicesThenVillage(campChange) }
+            else showSwitchWarning(warning, campChange)
         }
         binding.etPincode.doAfterTextChanged { binding.tilPincode.error = null }
         binding.actvResidentialAreaDropdown.setOnItemClickListener { _, _, _, _ ->
@@ -260,45 +258,36 @@ class ServiceLocationActivity : AppCompatActivity() {
         startActivity(Intent(this@ServiceLocationActivity, VolunteerActivity::class.java))
     }
 
-    private fun showSwitchWarning(warning: SwitchWarning, selected: CampDeviceModes) {
+    private fun showSwitchWarning(warning: SwitchWarning, change: Pair<CampDeviceModes, CampDeviceModes>) {
         val (title, newOrders) = when {
             warning.xraySwitched && warning.truenatSwitched ->
                 R.string.camp_switch_title_both to R.string.camp_switch_body_new_orders_both
             warning.xraySwitched -> R.string.camp_switch_title_xray to R.string.camp_switch_body_new_orders_xray
             else -> R.string.camp_switch_title_truenat to R.string.camp_switch_body_new_orders_truenat
         }
-        val message = buildList {
-            if (warning.xrayCount > 0) add(resources.getQuantityString(R.plurals.camp_switch_pending_xray, warning.xrayCount, warning.xrayCount))
-            if (warning.truenatCount > 0) add(resources.getQuantityString(R.plurals.camp_switch_pending_truenat, warning.truenatCount, warning.truenatCount))
-            add(getString(R.string.camp_switch_body_results))
-            add(getString(newOrders))
-        }.joinToString("\n\n")
+        val message = getString(R.string.camp_switch_body_results) + "\n\n" + getString(newOrders)
         MaterialAlertDialogBuilder(this)
             .setTitle(title)
             .setMessage(message)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.camp_switch_anyway) { _, _ ->
-                lifecycleScope.launch { saveCampDevicesThenVillage(selected) }
+                lifecycleScope.launch { saveCampDevicesThenVillage(change) }
             }
             .show()
     }
 
-    private suspend fun saveCampDevicesThenVillage(selected: CampDeviceModes) {
+    private suspend fun saveCampDevicesThenVillage(change: Pair<CampDeviceModes, CampDeviceModes>) {
         binding.btnContinue.isEnabled = false
         val result = try {
-            viewModel.saveCampDevices(selected)
+            viewModel.saveCampDevices(change)
         } finally {
             binding.btnContinue.isEnabled = true
         }
         when (result) {
             // A device changed again while saving: stay so the new pick can be submitted.
             is CampConfigResult.Loaded -> if (viewModel.pendingCampChange() == null) saveVillageAndContinue()
-            is CampConfigResult.Conflict -> MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.camp_save_conflict_title)
-                .setMessage(R.string.camp_save_conflict_message)
-                .setPositiveButton(R.string.understood, null)
-                .show()
-            CampConfigResult.NotAllowed -> askSaveVillageOnly(R.string.camp_save_not_allowed)
+            is CampConfigResult.Rejected ->
+                askSaveVillageOnly(if (result.noVendor) R.string.camp_save_rejected else R.string.camp_save_failed)
             CampConfigResult.NotConfigured, is CampConfigResult.Unavailable -> askSaveVillageOnly(R.string.camp_save_failed)
         }
     }
@@ -363,17 +352,11 @@ class ServiceLocationActivity : AppCompatActivity() {
             CampChip.Checking -> getString(R.string.camp_chip_checking)
             CampChip.HubOffline -> getString(R.string.camp_chip_offline)
             CampChip.NotConfigured -> getString(R.string.camp_chip_not_configured)
-            CampChip.HubDefault -> getString(R.string.camp_chip_hub_default)
+            CampChip.HubSetting -> getString(R.string.camp_chip_hub_setting)
             is CampChip.StateDefault -> getString(R.string.camp_chip_state_default, chip.stateName ?: getString(R.string.camp_state_name_fallback))
-            is CampChip.SetBy -> {
-                val time = chip.atMs?.let { formatTime(it) }.orEmpty()
-                if (chip.name != null) getString(R.string.camp_chip_set_by, chip.name, time)
-                else getString(R.string.camp_chip_set_at, time)
-            }
         }
-        // Filled teal for a value set today; amber for hub problems; outlined otherwise.
+        // Amber for hub problems; teal outline for the state default; grey otherwise.
         val (fill, textColor, stroke) = when (chip) {
-            is CampChip.SetBy -> Triple(R.color.md_theme_light_primary, android.R.color.white, R.color.md_theme_light_primary)
             CampChip.HubOffline, CampChip.NotConfigured ->
                 Triple(android.R.color.white, R.color.camp_chip_offline_text, R.color.camp_chip_offline_stroke)
             is CampChip.StateDefault -> Triple(android.R.color.white, R.color.md_theme_light_primary, R.color.camp_panel_stroke)

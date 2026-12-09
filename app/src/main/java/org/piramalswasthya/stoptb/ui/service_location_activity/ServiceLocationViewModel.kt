@@ -5,7 +5,6 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -16,14 +15,12 @@ import org.piramalswasthya.stoptb.helpers.Languages.ASSAMESE
 import org.piramalswasthya.stoptb.helpers.Languages.ENGLISH
 import org.piramalswasthya.stoptb.model.LocationEntity
 import org.piramalswasthya.stoptb.model.LocationRecord
-import org.piramalswasthya.stoptb.model.PendingDeviceOrderCounts
 import org.piramalswasthya.stoptb.model.User
 import org.piramalswasthya.stoptb.model.VillageDefaults
 import org.piramalswasthya.stoptb.repositories.tb.CampConfigResult
-import org.piramalswasthya.stoptb.repositories.tb.CampDeviceConfig
 import org.piramalswasthya.stoptb.repositories.tb.CampDeviceConfigRepo
 import org.piramalswasthya.stoptb.repositories.tb.CampDeviceModes
-import timber.log.Timber
+import org.piramalswasthya.stoptb.repositories.tb.GovernmentStates
 import javax.inject.Inject
 
 @HiltViewModel
@@ -101,21 +98,22 @@ class ServiceTypeViewModel @Inject constructor(
         get() = pref.isCampModeEnabled()
 
     private var campHubState = CampHubState.LOADING
-    private var campConfig: CampDeviceConfig? = null
+    private var campConfig: CampDeviceModes? = null
     private var campConfigSeenAt: Long? = null
     private var selectedCampModes: CampDeviceModes? = null
+    private var governmentStates: GovernmentStates? = null
     private val _campPanel = MutableLiveData<CampPanelUi>()
     val campPanel: LiveData<CampPanelUi>
         get() = _campPanel
 
     fun selectXrayDevice(integrated: Boolean) {
-        val current = selectedCampModes ?: campConfig?.modes ?: return
+        val current = selectedCampModes ?: campConfig ?: return
         selectedCampModes = current.copy(xrayIntegrated = integrated)
         publishCampPanel()
     }
 
     fun selectTruenatDevice(integrated: Boolean) {
-        val current = selectedCampModes ?: campConfig?.modes ?: return
+        val current = selectedCampModes ?: campConfig ?: return
         selectedCampModes = current.copy(truenatIntegrated = integrated)
         publishCampPanel()
     }
@@ -141,26 +139,25 @@ class ServiceTypeViewModel @Inject constructor(
         viewModelScope.launch {
             applyCampResult(campConfigRepo.loadConfig())
         }
+        // The state default only adds a hint, so a failed call just leaves it out.
+        viewModelScope.launch {
+            campConfigRepo.loadGovernmentStates()?.let { states ->
+                governmentStates = states
+                publishCampPanel()
+            }
+        }
     }
 
     private fun applyCampResult(result: CampConfigResult) {
         when (result) {
             is CampConfigResult.Loaded -> {
                 campHubState = CampHubState.ONLINE
-                campConfig = result.config
+                campConfig = result.modes
                 campConfigSeenAt = System.currentTimeMillis()
-            }
-            is CampConfigResult.Conflict -> {
-                campHubState = if (result.current != null) CampHubState.ONLINE else CampHubState.OFFLINE
-                result.current?.let {
-                    campConfig = it
-                    campConfigSeenAt = System.currentTimeMillis()
-                }
-                selectedCampModes = null
             }
             CampConfigResult.NotConfigured -> campHubState = CampHubState.NOT_CONFIGURED
             // A refused save leaves the hub's values in place; a refused read is shown read-only.
-            CampConfigResult.NotAllowed -> {
+            is CampConfigResult.Rejected -> {
                 selectedCampModes = null
                 if (campHubState == CampHubState.LOADING) campHubState = CampHubState.OFFLINE
             }
@@ -171,7 +168,13 @@ class ServiceTypeViewModel @Inject constructor(
     }
 
     private fun publishCampPanel() {
-        _campPanel.value = CampDevicePanel.build(campHubState, campConfig, campConfigSeenAt, selectedCampModes)
+        // States are matched by their English name, as the hub lists them.
+        val stateDefault = governmentStates?.defaultFor(if (::user.isInitialized) user.state.name else null)
+        _campPanel.value = CampDevicePanel.build(
+            campHubState, campConfig, campConfigSeenAt, selectedCampModes,
+            stateDefault = stateDefault,
+            stateName = if (::stateDropdownEntry.isInitialized) stateDropdownEntry else null,
+        )
     }
 
     /** The device change to save before the village, or null when nothing needs saving. */
@@ -179,29 +182,17 @@ class ServiceTypeViewModel @Inject constructor(
         if (!showCampDevices || campHubState != CampHubState.ONLINE) return null
         val config = campConfig ?: return null
         val selected = selectedCampModes ?: return null
-        return if (CampDevicePanel.needsSave(config, selected)) config.modes to selected else null
+        return if (CampDevicePanel.needsSave(config, selected)) config to selected else null
     }
 
     /** [change] is the pair from [pendingCampChange] taken at Submit, so later picks can't slip in. */
-    suspend fun switchWarning(change: Pair<CampDeviceModes, CampDeviceModes>): SwitchWarning? {
-        val (current, selected) = change
-        if (CampDevicePanel.switchedToManual(current, selected) == (false to false)) return null
-        // A failed count must not stop the Submit: save without the warning.
-        val pending = try {
-            campConfigRepo.countPendingDeviceOrders()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Pending order count failed")
-            PendingDeviceOrderCounts(xray = 0, truenat = 0)
-        }
-        return CampDevicePanel.switchWarning(current, selected, pending)
-    }
+    fun switchWarning(change: Pair<CampDeviceModes, CampDeviceModes>): SwitchWarning? =
+        CampDevicePanel.switchWarning(change.first, change.second)
 
-    /** Saves the picked devices on the hub. */
-    suspend fun saveCampDevices(selected: CampDeviceModes): CampConfigResult {
-        val base = campConfig ?: return CampConfigResult.Unavailable(null)
-        val result = campConfigRepo.saveConfig(base, selected)
+    /** Saves the devices changed in [change] on the hub; the others keep their mode there. */
+    suspend fun saveCampDevices(change: Pair<CampDeviceModes, CampDeviceModes>): CampConfigResult {
+        val (current, selected) = change
+        val result = campConfigRepo.saveConfig(current, selected)
         if (result is CampConfigResult.Loaded && selectedCampModes == selected) selectedCampModes = null
         applyCampResult(result)
         return result

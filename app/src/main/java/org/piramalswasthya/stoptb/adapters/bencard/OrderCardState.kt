@@ -27,8 +27,8 @@ data class OrderButtonSpec(
     val iconGravityEnd: Boolean = true,
 )
 
-/** What sits next to the status pill: last-checked caption or a "polling stopped" banner. */
-enum class PillCaption { NONE, FEED_AUTO_UPDATE, LAST_CHECKED, HUB_DISCONNECTED, POLLING_STOPPED }
+/** What sits next to the status pill: last-checked caption or a "hub disconnected" banner. */
+enum class PillCaption { NONE, FEED_AUTO_UPDATE, LAST_CHECKED, HUB_DISCONNECTED }
 
 sealed interface PillState {
     data object Hidden : PillState

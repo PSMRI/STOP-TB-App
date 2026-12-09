@@ -141,41 +141,29 @@
     <string name="camp_device_truenat">TrueNat</string>
     <string name="camp_device_government">Government machines</string>
     <string name="camp_device_integrated">Integrated machines</string>
-    <string name="camp_device_changed_today">Changed today</string>
+    <string name="camp_device_changed_today">Changed</string>
     <string name="camp_device_integrated_short">Integrated</string>
     <string name="camp_device_government_short">Government</string>
     <string name="camp_chip_checking">Checking camp hub…</string>
     <string name="camp_chip_offline">⚠ Camp hub offline</string>
     <string name="camp_chip_not_configured">⚠ Camp not set up</string>
     <string name="camp_chip_state_default">✔ Default for %1$s</string>
-    <string name="camp_chip_set_by">Set by %1$s, %2$s</string>
-    <string name="camp_chip_set_at">Set today, %1$s</string>
-    <string name="camp_chip_hub_default">Camp hub default</string>
+    <string name="camp_chip_hub_setting">Camp hub setting</string>
     <string name="camp_state_name_fallback">State</string>
     <string name="camp_state_default_line">%1$s default: X-ray %2$s · TrueNat %3$s</string>
     <string name="camp_offline_note_seen">Last seen at %1$s. The device setup can\'t be changed until the camp hub is reachable.</string>
     <string name="camp_offline_note_never">The device setup can\'t be shown or changed until the camp hub is reachable.</string>
-    <string name="camp_not_configured_note">No camp is set up on this camp hub, so the device setup can\'t be changed.</string>
+    <string name="camp_not_configured_note">This server isn\'t set up as a camp hub, so the device setup can\'t be changed.</string>
     <string name="camp_switch_title_xray">Switch X-ray to Government machines?</string>
     <string name="camp_switch_title_truenat">Switch TrueNat to Government machines?</string>
     <string name="camp_switch_title_both">Switch X-ray and TrueNat to Government machines?</string>
-    <plurals name="camp_switch_pending_xray">
-        <item quantity="one">%d X-ray order on this tablet is still waiting for results from the integrated machine.</item>
-        <item quantity="other">%d X-ray orders on this tablet are still waiting for results from the integrated machine.</item>
-    </plurals>
-    <plurals name="camp_switch_pending_truenat">
-        <item quantity="one">%d TrueNat order on this tablet is still waiting for results from the integrated machine.</item>
-        <item quantity="other">%d TrueNat orders on this tablet are still waiting for results from the integrated machine.</item>
-    </plurals>
     <string name="camp_switch_body_results">Results from that machine may stop coming after the switch. If a result does not arrive, enter it manually from the beneficiary\'s card.</string>
     <string name="camp_switch_body_new_orders_xray">New X-ray orders on every tablet in this camp will need manual results.</string>
     <string name="camp_switch_body_new_orders_truenat">New TrueNat orders on every tablet in this camp will need manual results.</string>
     <string name="camp_switch_body_new_orders_both">New X-ray and TrueNat orders on every tablet in this camp will need manual results.</string>
     <string name="camp_switch_anyway">Switch anyway</string>
-    <string name="camp_save_conflict_title">Camp setup changed</string>
-    <string name="camp_save_conflict_message">Another tablet changed the camp device setup just now. Check the values shown and submit again.</string>
     <string name="camp_save_failed_title">Device setup not saved</string>
-    <string name="camp_save_not_allowed">Your role can\'t change the camp device setup. Save the village with the current device setup?</string>
     <string name="camp_save_failed">Couldn\'t save the device setup on the camp hub. Save the village with the current device setup?</string>
+    <string name="camp_save_rejected">The camp hub can\'t use this device setup. An integrated machine can be chosen only for a test that has one set up on the camp hub. Save the village with the current device setup?</string>
     <string name="camp_save_village_only">Save village</string>
 </resources>

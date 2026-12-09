@@ -296,14 +296,14 @@ class OrderButtonResolverTest {
     }
 
     @Test
-    fun `MANUAL_ENTRY offers Enter Result and says polling stopped`() {
+    fun `MANUAL_ENTRY offers Enter Result with no polling caption`() {
         for (source in BOTH) {
             val state = resolve(source, diag(source, status = "MANUAL_ENTRY", orderId = "ord-1"))
             assertThat(state.primary.action).isEqualTo(OrderAction.COMPLETE)
             assertThat(state.secondary!!.action).isEqualTo(OrderAction.NOT_CONDUCTED)
             val pill = state.mainPill as PillState.Shown
             assertThat(pill.text.res).isEqualTo(R.string.order_status_manual_action_required)
-            assertThat(pill.caption).isEqualTo(PillCaption.POLLING_STOPPED)
+            assertThat(pill.caption).isEqualTo(PillCaption.NONE)
         }
     }
 

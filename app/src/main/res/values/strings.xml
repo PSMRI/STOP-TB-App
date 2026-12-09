@@ -1138,10 +1138,7 @@
     <string name="order_status_fetching_from_device">Fetching result from device…</string>
     <string name="order_status_order_not_created">Referral order not created — tap Retry Referral</string>
     <string name="order_status_manual_action_required">Manual Action Required</string>
-    <string name="order_status_polling_stopped">Device polling has stopped — results won\'t be fetched automatically.</string>
     <string name="order_status_manual_unavailable">Automatic device result is unavailable. Please record the test result manually.</string>
-    <string name="order_status_polling_stopped_title">Device polling has stopped.</string>
-    <string name="order_status_polling_stopped_desc">Results won\'t be fetched automatically.</string>
     <string name="order_status_manual_unavailable_title">Automatic device result is unavailable.</string>
     <string name="order_status_manual_unavailable_desc">Please record the test result manually.</string>
     <string name="order_status_hub_disconnected">Hub Disconnected</string>

@@ -211,4 +211,7 @@ interface AmritApiService {
         @Body request: CampDeviceConfigUpdateRequest
     ): Response<CampDeviceConfigResponse>
 
+    @GET("flw-api/diagnostic/camp/governmentStates")
+    suspend fun getCampGovernmentStates(): Response<CampGovernmentStatesResponse>
+
 }
