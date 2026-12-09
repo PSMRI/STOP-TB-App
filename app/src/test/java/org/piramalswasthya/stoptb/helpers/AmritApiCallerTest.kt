@@ -20,13 +20,17 @@ class AmritApiCallerTest {
     private var loggedInUser: User? = user
     private var refreshResult = true
     private val refreshCalls = mutableListOf<Pair<String, String>>()
+    private var jwt: String? = "jwt-1"
+    private val sentJwts = mutableListOf<String?>()
 
     private val caller = AmritApiCaller(
         loggedInUser = { loggedInUser },
-        refreshToken = { userName, password ->
+        refreshToken = { userName, password, sentJwt ->
             refreshCalls += userName to password
+            sentJwts += sentJwt
             refreshResult
         },
+        currentJwt = { jwt },
     )
 
     private fun ok(body: String): Response<ResponseBody> = Response.success(body.toResponseBody())
@@ -230,6 +234,58 @@ class AmritApiCallerTest {
         assertThat(result).isEqualTo(AmritCallResult.AuthFailed(AmritCallResult.AuthFailed.Reason.STILL_EXPIRED_AFTER_REFRESH))
         assertThat(calls.count).isEqualTo(2)
         assertThat(refreshCalls).hasSize(1)
+    }
+
+    @Test
+    fun `retryAfterRefresh false refreshes but does not resend`(): Unit = runBlocking {
+        val calls = Calls({ ok("""{"statusCode":5002}""") })
+
+        val result = caller.call(calls.request, retryAfterRefresh = false)
+
+        assertThat(result).isEqualTo(AmritCallResult.AuthFailed(AmritCallResult.AuthFailed.Reason.REFRESHED_NOT_RETRIED))
+        assertThat(calls.count).isEqualTo(1)
+        assertThat(refreshCalls).hasSize(1)
+    }
+
+    @Test
+    fun `retryAfterRefresh false still reports a failed refresh`(): Unit = runBlocking {
+        refreshResult = false
+
+        val result = caller.call(Calls({ ok("""{"statusCode":401}""") }).request, retryAfterRefresh = false)
+
+        assertThat(result).isEqualTo(AmritCallResult.AuthFailed(AmritCallResult.AuthFailed.Reason.REFRESH_FAILED))
+    }
+
+    @Test
+    fun `retryAfterRefresh false returns other responses unchanged`(): Unit = runBlocking {
+        val body = """{"statusCode":200}"""
+
+        val result = caller.call(Calls({ ok(body) }).request, retryAfterRefresh = false)
+
+        assertThat(result).isEqualTo(AmritCallResult.Success(200, 200, body))
+        assertThat(refreshCalls).isEmpty()
+    }
+
+    @Test
+    fun `expiredStatusCodes limits which body statusCodes refresh`(): Unit = runBlocking {
+        val body = """{"statusCode":401}"""
+
+        val result = caller.call(Calls({ ok(body) }).request, expiredStatusCodes = setOf(5002))
+
+        assertThat(result).isEqualTo(AmritCallResult.Success(200, 401, body))
+        assertThat(refreshCalls).isEmpty()
+    }
+
+    @Test
+    fun `refresh gets the JWT the rejected call was sent with`(): Unit = runBlocking {
+        val calls = Calls(
+            { jwt = "jwt-2"; ok("""{"statusCode":5002}""") }, // another caller refreshed meanwhile
+            { ok("""{"statusCode":200}""") },
+        )
+
+        caller.call(calls.request)
+
+        assertThat(sentJwts).containsExactly("jwt-1")
     }
 
     @Test
