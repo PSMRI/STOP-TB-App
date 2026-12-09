@@ -607,6 +607,12 @@
 
     <!-- Diagnostics form — referral + denial / not-conducted strings -->
     <string name="tb_referred_for_digital_chest_xray">ডিজিটেল চেষ্ট এক্স-ৰেৰ বাবে পাঠোৱা হৈছে নে?</string>
+    <string name="tb_order_waiting_result">ফলাফলৰ বাবে অপেক্ষা কৰা হৈছে</string>
+    <string name="tb_order_not_created">অৰ্ডাৰ এতিয়াও সৃষ্টি হোৱা নাই</string>
+    <string name="tb_order_invalid_retesting">অবৈধ পৰীক্ষা – পুনৰ পৰীক্ষা চলি আছে</string>
+    <string name="tb_order_failed_retry">অৰ্ডাৰ বিফল – কাৰ্ডৰ পৰা পুনৰ চেষ্টা কৰক</string>
+    <string name="tb_order_not_conducted">কৰা হোৱা নাই – %1$s</string>
+    <string name="tb_order_closed">পৰীক্ষা বন্ধ</string>
     <string name="tb_reason_for_denial_chest_xray">ডিজিটেল চেষ্ট এক্স-ৰে অস্বীকাৰৰ কাৰণ</string>
     <string name="tb_reason_for_denial_chest_xray_other">অস্বীকাৰৰ অন্য কাৰণ উল্লেখ কৰক (এক্স-ৰে)</string>
     <string name="tb_reason_not_conducted_xray">এক্স-ৰে নোহোৱাৰ কাৰণ</string>
@@ -790,6 +796,7 @@
     <string name="csv_no_data_to_export">ৰপ্তানি কৰিবলৈ কোনো ডেটা নাই</string>
     <string name="csv_downloaded">CSV ডাউনলোড হ\'ল: %1$s</string>
     <string name="error_xray_not_for_pregnant">গৰ্ভৱতী মহিলাৰ বাবে বুকুৰ এক্স-ৰে অৰ্ডাৰ কৰা নহয়</string>
+    <string name="order_screening_not_uploaded">স্ক্ৰীনিং এতিয়াও আপলোড হোৱা নাই। স্ক্ৰীনিং আপলোড হোৱাৰ পিছত কেম্প হাবে অৰ্ডাৰ তৈয়াৰ কৰিব।</string>
 </resources>
 
 

@@ -18,7 +18,6 @@ import org.piramalswasthya.stoptb.configuration.tb.TbReferralRules
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.model.BenRegCache
-import org.piramalswasthya.stoptb.model.OrderStatus
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.model.getAgeGenderDisplayString
@@ -28,7 +27,6 @@ import org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo
 import org.piramalswasthya.stoptb.repositories.tb.TbPushRepo
 import org.piramalswasthya.stoptb.utils.Log
 import org.piramalswasthya.stoptb.utils.suspendRunCatching
-import org.piramalswasthya.stoptb.work.WorkerUtils
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -201,10 +199,10 @@ class TBScreeningFormViewModel @Inject constructor(
                     tbScreeningCache.address = capturedAddress
                     tbScreeningCache.syncState = SyncState.UNSYNCED
 
-                    // The screening row is written inside initializeDiagnosticsAndPush(), after
+                    // The screening row is written inside initializeDiagnostics(), after
                     // it has computed the referral flags that belong on the same row. Saving here
                     // as well would write the row twice, once without those flags.
-                    initializeDiagnosticsAndPush(tbScreeningCache)
+                    initializeDiagnostics(tbScreeningCache)
 
                     if (syncImmediately) {
                         suspendRunCatching { tbPushRepo.pushUnSyncedTBScreeningRecords() }
@@ -227,17 +225,16 @@ class TBScreeningFormViewModel @Inject constructor(
     }
 
     /**
-     * Writes the screening row and its derived diagnostics row. On a camp hub that reports it
-     * creates referral orders, the hub makes them from the uploaded screening; otherwise this
-     * tablet pushes them itself.
+     * Writes the screening row and its derived diagnostics row. The server makes the referred
+     * orders from the uploaded screening.
      *
      * The two writes deliberately propagate. This used to be wrapped end-to-end in
      * `catch (e: Exception) { Timber.e(...) }`, which swallowed a failed
      * [TbLocalRepo.saveTBScreening] and let [saveForm] post SAVE_SUCCESS anyway - the user was told
      * the screening was saved when nothing had been written, and on an offline camp device
-     * there is no second copy. Only the order-push trigger below is best-effort.
+     * there is no second copy.
      */
-    private suspend fun initializeDiagnosticsAndPush(tbScreeningCache: TBScreeningCache) {
+    private suspend fun initializeDiagnostics(tbScreeningCache: TBScreeningCache) {
         val isPresumptive = TBScreeningDataset.TbScreeningUtils.isPresumptive(tbScreeningCache) == true
         val isPregnant = TbReferralRules.isPregnant(
             benRepo.getBenFromId(benId),
@@ -252,63 +249,18 @@ class TBScreeningFormViewModel @Inject constructor(
         tbScreeningCache.referredForSputumCollection = refersTruenat
         tbLocalRepo.saveTBScreening(tbScreeningCache)
 
-        val existingDiag = tbLocalRepo.getTBDiagnosticsById(benId)
-        var currentDiag = existingDiag ?: TBDiagnosticsCache(
+        // The server creates the referred orders from the uploaded screening, so this tablet
+        // places none and writes no order status: the real one arrives with the order through
+        // the changes feed. A PENDING written here with no order id would never be replaced if
+        // the server made no order.
+        var currentDiag = tbLocalRepo.getTBDiagnosticsById(benId) ?: TBDiagnosticsCache(
             benId = benId,
             syncState = SyncState.UNSYNCED
         )
-        val hasXrayOrder = !existingDiag?.xrayOrderId.isNullOrBlank() ||
-                existingDiag?.xrayOrderStatus.equals(OrderStatus.COMPLETED.name, ignoreCase = true) ||
-                existingDiag?.xrayOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) ||
-                existingDiag?.xrayOrderStatus.equals(OrderStatus.CLOSED.name, ignoreCase = true)
-        val hasTruenatOrder = !existingDiag?.trueNatOrderId.isNullOrBlank() ||
-                existingDiag?.trueNatOrderStatus.equals(OrderStatus.COMPLETED.name, ignoreCase = true) ||
-                existingDiag?.trueNatOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) ||
-                existingDiag?.trueNatOrderStatus.equals(OrderStatus.CLOSED.name, ignoreCase = true)
-
-        // When the hub creates the referred orders, no order status is written here: this tablet
-        // places no order, so a PENDING with no order id would never be replaced if the hub made
-        // none, and other tablets (which never see it) would show something different. The real
-        // status arrives with the hub's order through the changes feed.
-        val hubCreatesOrders = preferenceDao.isCampModeEnabled() && preferenceDao.hubCreatesReferralOrders()
         if (refersXray) {
-            if (hubCreatesOrders) {
-                currentDiag = currentDiag.copy(isReferredForDigitalChestXray = true)
-            } else if (currentDiag.xrayOrderStatus.isNullOrBlank()) {
-                currentDiag = currentDiag.copy(xrayOrderStatus = OrderStatus.PENDING.name, isReferredForDigitalChestXray = true)
-            }
-        }
-        if (refersTruenat && !hubCreatesOrders) {
-            if (currentDiag.trueNatOrderStatus.isNullOrBlank()) {
-                currentDiag = currentDiag.copy(trueNatOrderStatus = OrderStatus.PENDING.name)
-            }
+            currentDiag = currentDiag.copy(isReferredForDigitalChestXray = true)
         }
         tbLocalRepo.saveTBDiagnostics(currentDiag)
-
-        // A camp hub that reports it creates the referred orders makes them from the screening
-        // record itself, so the order no longer depends on this tablet reaching the hub at save
-        // time (a push made while the hub was unreachable was marked FAILED here and never
-        // retried, and the registrar cannot open the X-ray/TrueNat screens to retry it). The
-        // screening upload is queued by the form's background push on save, and the order comes
-        // back through the changes feed. A hub that has not reported this still gets the push.
-        if (hubCreatesOrders) {
-            return
-        }
-
-        val ordersToPush = mutableListOf<String>()
-        if (refersXray && !hasXrayOrder) ordersToPush.add("XRAY_CHEST")
-        if (refersTruenat && !hasTruenatOrder) ordersToPush.add("SPUTUM_TRUENAT")
-        if (ordersToPush.isNotEmpty()) {
-            // Best effort from here on: the rows are already committed, and a worker owns
-            // the actual push. Failing to pre-sync or to enqueue must not turn a saved
-            // screening into SAVE_FAILED.
-            suspendRunCatching { tbPushRepo.pushUnSyncedTBScreeningRecords() }
-                .onFailure { failure ->
-                    Timber.e(failure, "TB Screening pre-order-push sync failed; proceeding with order push anyway")
-                }
-            suspendRunCatching { WorkerUtils.triggerDiagnosticOrderPushWorkers(context, benId, ordersToPush) }
-                .onFailure { failure -> Timber.e(failure, "Failed to enqueue diagnostic order push workers for benId=$benId") }
-        }
     }
 
     fun resetState() {

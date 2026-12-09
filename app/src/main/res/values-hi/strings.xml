@@ -942,10 +942,7 @@
     <!-- TrueNat & RIF order lifecycle redesign -->
     <string name="order_status_fetching_from_device">डिवाइस से परिणाम प्राप्त हो रहा है…</string>
     <string name="order_status_manual_action_required">मैन्युअल कार्रवाई आवश्यक</string>
-    <string name="order_status_polling_stopped">डिवाइस पोलिंग बंद हो गई है — परिणाम स्वतः प्राप्त नहीं होंगे।</string>
     <string name="order_status_manual_unavailable">स्वचालित डिवाइस परिणाम उपलब्ध नहीं है। कृपया परीक्षण परिणाम मैन्युअल रूप से दर्ज करें।</string>
-    <string name="order_status_polling_stopped_title">डिवाइस पोलिंग बंद हो गई है।</string>
-    <string name="order_status_polling_stopped_desc">परिणाम स्वतः प्राप्त नहीं होंगे।</string>
     <string name="order_status_manual_unavailable_title">स्वचालित डिवाइस परिणाम उपलब्ध नहीं है।</string>
     <string name="order_status_manual_unavailable_desc">कृपया परीक्षण परिणाम मैन्युअल रूप से दर्ज करें।</string>
     <string name="order_status_hub_disconnected">हब जुड़ा नहीं है</string>
@@ -971,8 +968,6 @@
     <string name="error_camp_hub_not_connected">कैंप हब कनेक्ट नहीं है</string>
     <string name="error_http_code">HTTP त्रुटि %1$d</string>
     <string name="error_no_location_record_found">स्थान का कोई रिकॉर्ड नहीं मिला</string>
-    <string name="error_camp_mode_disabled">कैंप मोड बंद है</string>
-    <string name="error_camp_hub_disconnected">कैंप हब डिस्कनेक्ट हो गया है</string>
     <string name="error_manual_result_rejected">मैन्युअल परिणाम जमा करने का अनुरोध अस्वीकार कर दिया गया</string>
     <string name="error_push_order_failed">ऑर्डर भेजने में विफल</string>
     <string name="error_xray_not_for_pregnant">गर्भवती महिलाओं के लिए चेस्ट एक्स-रे का ऑर्डर नहीं दिया जाता</string>
@@ -993,6 +988,12 @@
 
     <!-- Diagnostics form — referral + denial / not-conducted strings -->
     <string name="tb_referred_for_digital_chest_xray">डिजिटल छाती एक्स-रे के लिए रेफर किया गया?</string>
+    <string name="tb_order_waiting_result">परिणाम की प्रतीक्षा है</string>
+    <string name="tb_order_not_created">ऑर्डर अभी नहीं बना है</string>
+    <string name="tb_order_invalid_retesting">अमान्य परीक्षण – दोबारा जांच हो रही है</string>
+    <string name="tb_order_failed_retry">ऑर्डर विफल – कार्ड से दोबारा प्रयास करें</string>
+    <string name="tb_order_not_conducted">नहीं किया गया – %1$s</string>
+    <string name="tb_order_closed">जांच बंद</string>
     <string name="tb_reason_for_denial_chest_xray">डिजिटल छाती एक्स-रे से इनकार का कारण</string>
     <string name="tb_reason_for_denial_chest_xray_other">इनकार का अन्य कारण बताएं (एक्स-रे)</string>
     <string name="tb_reason_not_conducted_xray">एक्स-रे न होने का कारण</string>
@@ -1257,6 +1258,7 @@
     <string name="order_action_connect_network">रेफरल का पुनः प्रयास करने के लिए कृपया नेटवर्क कनेक्शन जांचें।</string>
     <string name="csv_no_data_to_export">निर्यात करने के लिए कोई डेटा नहीं</string>
     <string name="csv_downloaded">CSV डाउनलोड हो गया: %1$s</string>
+    <string name="order_screening_not_uploaded">स्क्रीनिंग अभी अपलोड नहीं हुई है। स्क्रीनिंग अपलोड होने के बाद कैंप हब ऑर्डर बनाएगा।</string>
 </resources>
 
 

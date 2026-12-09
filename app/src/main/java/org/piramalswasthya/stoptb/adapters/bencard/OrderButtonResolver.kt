@@ -12,31 +12,46 @@ import org.piramalswasthya.stoptb.repositories.tb.isRealOrderId
 
 internal fun String?.isMissingOrderId(): Boolean = !isRealOrderId()
 
-// How long after a screening is saved a camp hub that creates referral orders may still be
-// making them: it creates them as soon as the screening reaches it and re-checks every 2 minutes.
+// How long the camp hub may still be creating a screening's referral orders: it creates them as
+// soon as the screening reaches it and re-checks every 2 minutes.
 internal const val HUB_ORDER_CREATION_WINDOW_MS = 5 * 60_000L
 
 /**
- * On a camp hub that creates referral orders, a PENDING with no order id is a local placeholder
- * the screening form wrote (before this tablet stopped writing it, or after a push whose failure
- * was never recorded), not an order the hub holds: the card treats it as "no order yet". A Retry
- * from there cannot duplicate an order, the hub returns any order it already has.
+ * The camp hub creates the referral orders, so a PENDING with no order id is a local placeholder
+ * (written by older app versions, or after a push whose failure was never recorded), not an order
+ * the hub holds: the card treats it as "no order yet". A Retry from there cannot duplicate an
+ * order, the hub returns any order it already has.
  */
-internal fun String?.withoutHubPlaceholder(orderId: String?, prefs: OrderCardPrefs): String? =
-    if (equals("PENDING", ignoreCase = true) && orderId.isMissingOrderId() && prefs.hubCreatesOrders) null else this
+internal fun String?.withoutHubPlaceholder(orderId: String?): String? =
+    if (equals("PENDING", ignoreCase = true) && orderId.isMissingOrderId()) null else this
 
 /**
  * Milliseconds left in which the camp hub is still expected to create a referral order for the
- * latest screening, or 0 when the tablet should offer Retry Referral instead.
+ * latest screening, or 0 when the tablet should offer Retry Referral instead. The window starts at
+ * the screening, or at the hub's reconnect when the screening was saved during the outage, is
+ * still not uploaded, or was uploaded after the reconnect: the hub can only create the order once
+ * the screening reaches it. Never
+ * longer than [HUB_ORDER_CREATION_WINDOW_MS], so Retry Referral always comes back. Outside camp mode
+ * no hub creates the order, so there is nothing to wait for.
  */
 internal fun hubOrderWindowRemaining(
     tbDiag: TbDiagnosticsCardFields?,
     prefs: OrderCardPrefs,
     nowMs: Long = System.currentTimeMillis(),
+    screeningUploadedAt: Long? = null,
 ): Long {
-    if (!prefs.hubCreatesOrders) return 0L
+    if (!prefs.campModeEnabled) return 0L
     val screenedAt = tbDiag?.latestScreeningAt ?: return 0L
-    return (screenedAt + HUB_ORDER_CREATION_WINDOW_MS - nowMs).coerceIn(0L, HUB_ORDER_CREATION_WINDOW_MS)
+    val reconnectedAt = prefs.hubReconnectedAt
+    val savedDuringOutage = prefs.hubDisconnectedAt in 1L..screenedAt
+    val uploadedAfterReconnect = screeningUploadedAt != null && screeningUploadedAt >= reconnectedAt
+    val waitedForHub = (savedDuringOutage || tbDiag.screeningNotUploaded == true || uploadedAfterReconnect) &&
+        reconnectedAt > screenedAt
+    val windowStart = if (waitedForHub) reconnectedAt else screenedAt
+    // A time ahead of this tablet's clock (another tablet's clock, or a corrected one) would hold
+    // the wait until the clock catches up: offer Retry instead.
+    if (windowStart > nowMs) return 0L
+    return (windowStart + HUB_ORDER_CREATION_WINDOW_MS - nowMs).coerceIn(0L, HUB_ORDER_CREATION_WINDOW_MS)
 }
 
 /** Inputs of the order block of one card. */
@@ -50,6 +65,8 @@ data class OrderCardInput(
     val retryInFlight: Boolean,
     val showOrderIds: Boolean,
     val nowMs: Long = System.currentTimeMillis(),
+    /** When this tablet uploaded the screening, if it did so recently (see [RecentScreeningUploads]). */
+    val screeningUploadedAt: Long? = null,
 )
 
 /** Computes what the diagnostic order block of a card shows. No Android views or Context. */
@@ -89,8 +106,8 @@ object OrderButtonResolver {
         val slot = slotFor(input.source, input.diagnostics) ?: return resolveOther(input)
         val prefs = input.prefs
         val tbDiag = input.diagnostics
-        val status = slot.rawStatus.withoutHubPlaceholder(slot.orderId, prefs)
-        val hubOrderWait = hubOrderWindowRemaining(tbDiag, prefs, input.nowMs)
+        val status = slot.rawStatus.withoutHubPlaceholder(slot.orderId)
+        val hubOrderWait = hubOrderWindowRemaining(tbDiag, prefs, input.nowMs, input.screeningUploadedAt)
         val isMissingId = status.isNullOrBlank() && slot.orderId.isMissingOrderId()
 
         var errorMessage: String? = null
@@ -156,6 +173,9 @@ object OrderButtonResolver {
             mainPill = mainPill(slot, status, tbDiag, prefs),
             mtbStrip = mtbStrip(slot, tbDiag, prefs),
             rif = rifBlock(slot, tbDiag, input),
+            // Retry Referral for a missing or failed order while the screening is still on the tablet.
+            showScreeningNotUploaded = base.action == OrderAction.RETRY_PUSH && slot.referred != false &&
+                    tbDiag?.screeningNotUploaded == true,
         )
     }
 
@@ -416,7 +436,7 @@ object OrderButtonResolver {
         )
         status.isStatus(OrderStatus.MANUAL_ENTRY) -> PillState.Shown(
             R.drawable.ic_health_person, android.R.color.holo_blue_dark, spinning = false,
-            UiText(R.string.order_status_manual_action_required), android.R.color.white, PillCaption.POLLING_STOPPED
+            UiText(R.string.order_status_manual_action_required), android.R.color.white, PillCaption.NONE
         )
         else -> PillState.Hidden
     }

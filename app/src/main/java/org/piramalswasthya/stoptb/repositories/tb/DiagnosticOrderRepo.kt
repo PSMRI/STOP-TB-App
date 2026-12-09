@@ -55,7 +55,6 @@ class DiagnosticOrderRepo @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tbLocalRepo: TbLocalRepo,
     private val tbPushRepo: TbPushRepo,
-    private val deviceIntegrationRepo: DeviceIntegrationRepo,
     private val benIdLocks: BenIdLocks,
     private val vitalDao: VitalDao
 ) {
@@ -448,13 +447,8 @@ class DiagnosticOrderRepo @Inject constructor(
             // poll cycle will fetch against the current order instead.
             return@withLock existing ?: TBDiagnosticsCache(benId = benId)
         }
-        val merged = OrderResultMerger.mergeOrderResult(existing, benId, orderType, responseData, status, deviceIntegrationRepo.isTruenatIntegrated(), deviceIntegrationRepo.hubCreatesOrders())
-        // Enqueued before the row is saved: WorkManager keeps the work across a restart, so the
-        // referral survives the process dying right after the completed X-ray is stored.
-        if (merged.triggerTrueNat) {
-            WorkerUtils.triggerDiagnosticOrderPushWorkers(context, benId, listOf("SPUTUM_TRUENAT"))
-        }
-        val synced = merged.cache.copy(syncState = SyncState.SYNCED)
+        val merged = OrderResultMerger.mergeOrderResult(existing, benId, orderType, responseData, status)
+        val synced = merged.copy(syncState = SyncState.SYNCED)
         // Skip the write when nothing changed: every TB_DIAGNOSTICS write re-runs every live
         // query on the table (list badges, dashboard).
         if (synced != existing) tbDao.saveTbDiagnostics(synced)

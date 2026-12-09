@@ -2,6 +2,7 @@ package org.piramalswasthya.stoptb.repositories.tb
 
 import android.content.Context
 import androidx.room.withTransaction
+import org.piramalswasthya.stoptb.adapters.bencard.RecentScreeningUploads
 import com.google.gson.Gson
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -453,6 +454,12 @@ class TbPushRepo @Inject constructor(
                     markedIds.add(fresh.id)
                 }
             }
+            // Before the commit, so no card sees the screening synced without its upload time. A
+            // rollback leaves the row unsynced, and the card waits for an unsent screening anyway.
+            RecentScreeningUploads.record(
+                tbsnList.filter { pushed -> pushed.id in markedIds }.map { pushed -> pushed.benId },
+                preferenceDao,
+            )
         }
         SyncDailyStore.record("TB_SCREENING", markedIds, "PUSH", "SUCCESS")
         return markedIds.size

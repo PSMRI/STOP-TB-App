@@ -110,8 +110,6 @@ class AllBenViewModel @Inject constructor(
 
     private companion object {
         const val PUSH_VISIBLE_TIMEOUT_MS = 5_000L
-        const val deviceIntegrationRefreshIntervalMs = 5 * 60_000L
-        var lastDeviceIntegrationRefreshAt = 0L
     }
 
     private var sourceFromArgs = AllBenFragmentArgs.fromSavedStateHandle(savedStateHandle).source
@@ -137,16 +135,6 @@ class AllBenViewModel @Inject constructor(
      * */
     private val _searchGeneration = MutableStateFlow(0)
     val searchGeneration: StateFlow<Int> = _searchGeneration.asStateFlow()
-
-    init {
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastDeviceIntegrationRefreshAt > deviceIntegrationRefreshIntervalMs) {
-            lastDeviceIntegrationRefreshAt = now
-            viewModelScope.launch {
-                tbRepo.refreshDeviceIntegrationConfig()
-            }
-        }
-    }
 
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
     val benList: Flow<PagingData<BenBasicDomain>> = combine(filterOrg, kindOrg, expandToBlock, _vulnerabilityCode) { text, kind, expanded, vulnerability ->

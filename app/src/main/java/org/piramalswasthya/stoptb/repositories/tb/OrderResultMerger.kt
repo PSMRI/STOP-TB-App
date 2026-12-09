@@ -62,9 +62,7 @@ object OrderResultMerger {
      * The server's result always wins: when it sent the `results` list, every result field of the
      * test is rewritten and a missing entry clears the stored value (so a vendor TB Negative hides
      * RIF again). Exception: a manual result still pending sync keeps its fields until the replay.
-     *
-     * [triggerTrueNat] asks the caller to push the X-ray -> TrueNat referral once the row is saved.
-     * Never when [hubCreatesOrders]: a camp hub creates that order itself from the X-ray result.
+     * Follow-on orders (TrueNat after an X-ray) are created by the server, not here.
      */
     internal fun mergeOrderResult(
         existing: TBDiagnosticsCache?,
@@ -72,19 +70,17 @@ object OrderResultMerger {
         orderType: String,
         responseData: OrderResultData,
         status: String,
-        truenatIntegrated: Boolean,
-        hubCreatesOrders: Boolean = false,
         serverRowId: Long? = null
-    ): MergedOrderResult {
+    ): TBDiagnosticsCache {
         val base = existing ?: TBDiagnosticsCache(benId = benId)
         val fetchedOrderId = responseData.externalOrderId.asValidOrderId()
         val perTest = responseData.perTest(fallbackType = orderType)
         return when {
             orderType.equals("XRAY_CHEST", ignoreCase = true) ->
-                mergeXrayOrder(base, fetchedOrderId, responseData, perTest, status, truenatIntegrated, hubCreatesOrders, serverRowId)
+                mergeXrayOrder(base, fetchedOrderId, responseData, perTest, status, serverRowId)
             orderType.equals("MDR_RIF", ignoreCase = true) ->
-                MergedOrderResult(mergeLegacyRifOrder(base, fetchedOrderId, responseData, perTest, status), false)
-            else -> MergedOrderResult(mergeTrueNatOrder(base, fetchedOrderId, responseData, perTest, status, serverRowId), false)
+                mergeLegacyRifOrder(base, fetchedOrderId, responseData, perTest, status)
+            else -> mergeTrueNatOrder(base, fetchedOrderId, responseData, perTest, status, serverRowId)
         }
     }
 
@@ -94,17 +90,15 @@ object OrderResultMerger {
         data: OrderResultData,
         perTest: PerTestResults,
         status: String,
-        truenatIntegrated: Boolean,
-        hubCreatesOrders: Boolean,
         serverRowId: Long?
-    ): MergedOrderResult {
+    ): TBDiagnosticsCache {
         val mappedStatus = reducedOrderStatus(status)
         val isCompleted = mappedStatus == OrderStatus.COMPLETED.name
         val summary = perTest.xray?.resultSummary?.takeIf { it.isNotBlank() }
         val standardized = ChestXrayResult.fromResultText(summary)
         // Automated AI-Invalid: the server raises the repeat order itself; keep the row as it is
         // until that order arrives.
-        if (isCompleted && standardized == ChestXrayResult.AI_INVALID) return MergedOrderResult(base, false)
+        if (isCompleted && standardized == ChestXrayResult.AI_INVALID) return base
 
         val closeReason = splitOtherReason(data.reasonToCloseXray)
         // A different order (e.g. a retest the server raised) carries none of the old one's reason.
@@ -138,14 +132,7 @@ object OrderResultMerger {
                 else -> merged
             }
         }
-        val hasTrueNat = !base.trueNatOrderId.isNullOrBlank() ||
-                base.trueNatOrderStatus.equals(OrderStatus.COMPLETED.name, ignoreCase = true) ||
-                base.trueNatOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) ||
-                base.trueNatOrderStatus.equals(OrderStatus.MANUAL_ENTRY.name, ignoreCase = true) ||
-                base.trueNatOrderStatus.equals(OrderStatus.CLOSED.name, ignoreCase = true)
-        val triggerTrueNat = isCompleted && standardized?.triggersTrueNatReferral == true &&
-                !hasTrueNat && truenatIntegrated && !hubCreatesOrders
-        return MergedOrderResult(merged, triggerTrueNat)
+        return merged
     }
 
     /**
@@ -332,5 +319,4 @@ object OrderResultMerger {
         } else value to null
     }
 
-    internal data class MergedOrderResult(val cache: TBDiagnosticsCache, val triggerTrueNat: Boolean)
 }
