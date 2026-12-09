@@ -10,14 +10,12 @@ import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.helpers.Languages
 import org.piramalswasthya.stoptb.helpers.NetworkResponse
+import org.piramalswasthya.stoptb.helpers.dynamicEngine.FormValidator
 import org.piramalswasthya.stoptb.model.CounsellingOverviewData
 import org.piramalswasthya.stoptb.model.dynamicEntity.CounsellingFormSchemaDto
 import org.piramalswasthya.stoptb.model.dynamicEntity.CounsellingQuestionDto
 import org.piramalswasthya.stoptb.model.dynamicEntity.CounsellingSectionDto
 import org.piramalswasthya.stoptb.repositories.CounsellingRepo
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
 import javax.inject.Inject
 
 @HiltViewModel
@@ -579,61 +577,11 @@ class CounsellingViewModel @Inject constructor(
         if (isEmpty) {
             qError = getMandatoryError(q, section)
         } else {
-            q.validations?.forEach { valDto ->
-                if (qError == null) {
-                    when (valDto.validationType) {
-                        "MAX_LENGTH" -> {
-                            val maxLen = valDto.validationParam.toIntOrNull()
-                            if (maxLen != null && q.value.toString().length > maxLen) {
-                                qError = valDto.errorMessage
-                            }
-                        }
-                        "REGEX" -> {
-                            val regexStr = valDto.validationParam
-                            try {
-                                val regex = regexStr.toRegex()
-                                if (!regex.matches(q.value.toString())) {
-                                    qError = valDto.errorMessage
-                                }
-                            } catch (e: Exception) {
-                                // Ignore invalid regex pattern
-                            }
-                        }
-                        "MIN_DATE", "MAX_DATE" -> {
-                            val sdf = SimpleDateFormat("dd-MM-yyyy", Locale.ENGLISH)
-                            try {
-                                val dateVal = sdf.parse(q.value.toString())
-                                if (dateVal != null) {
-                                    val param = valDto.validationParam
-                                    val targetDate: java.util.Date? = if (param.equals("TODAY", ignoreCase = true)) {
-                                        Calendar.getInstance().apply {
-                                            set(Calendar.HOUR_OF_DAY, 0)
-                                            set(Calendar.MINUTE, 0)
-                                            set(Calendar.SECOND, 0)
-                                            set(Calendar.MILLISECOND, 0)
-                                        }.time
-                                    } else {
-                                        SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).parse(param)
-                                    }
-                                    if (targetDate != null) {
-                                        if (valDto.validationType == "MIN_DATE") {
-                                            if (dateVal.before(targetDate)) {
-                                                qError = valDto.errorMessage
-                                            }
-                                        } else {
-                                            if (dateVal.after(targetDate)) {
-                                                qError = valDto.errorMessage
-                                            }
-                                        }
-                                    }
-                                }
-                            } catch (e: Exception) {
-                                // ignore date parse issues
-                            }
-                        }
-                    }
-                }
-            }
+            qError = FormValidator.ruleError(
+                answer = q.value.toString(),
+                validations = q.validations,
+                rules = FormValidator.COUNSELLING_RULES,
+            )
         }
         return qError
     }
@@ -645,17 +593,7 @@ class CounsellingViewModel @Inject constructor(
     private fun validateSection(section: CounsellingSectionDto): Boolean {
         if (disabledValidationSections.contains(section.sectionUuid)) return true
 
-        var isValid = true
-        for (q in section.questions.filter { it.visible }) {
-            val qError = validateQuestion(q, section)
-            if (qError != null) {
-                q.errorMessage = qError
-                isValid = false
-            } else {
-                q.errorMessage = null
-            }
-        }
-        return isValid
+        return FormValidator.validateQuestions(section.questions) { q -> validateQuestion(q, section) }
     }
 
     fun validateCurrentSection(): Boolean {
