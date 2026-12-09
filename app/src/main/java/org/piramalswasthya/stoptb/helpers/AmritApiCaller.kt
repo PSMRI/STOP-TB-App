@@ -93,6 +93,9 @@ class AmritApiCaller internal constructor(
      *
      * With [retryAfterRefresh] false the token is still refreshed, but the call is not sent
      * again: [AmritCallResult.AuthFailed.Reason.REFRESHED_NOT_RETRIED] is returned instead.
+     *
+     * [statusCodeOf] reads the body statusCode. A caller that has already parsed the body in
+     * [readBody] can return the code it read, so a large body is not parsed a second time.
      */
     suspend fun call(
         request: suspend () -> Response<ResponseBody>,
@@ -102,11 +105,10 @@ class AmritApiCaller internal constructor(
         isExpiredBody: (String) -> Boolean = { false },
         expiredStatusCodes: Set<Int> = AUTH_EXPIRED_STATUS_CODES,
         retryAfterRefresh: Boolean = true,
+        statusCodeOf: (String) -> Int = ::bodyStatusCode,
     ): AmritCallResult {
-        // Read before the call: the refresh is skipped if another caller already replaced it.
-        val sentJwt = currentJwt()
-        val first = execute(request, readBody, refreshOnHttp401, isExpiredBody, expiredStatusCodes)
-        if (first != null) return first
+        val first = execute(request, readBody, refreshOnHttp401, isExpiredBody, expiredStatusCodes, statusCodeOf)
+        first.result?.let { return it }
 
         if (!refreshBudget.tryUse()) {
             Timber.w("Amrit call: login expired and the token was already refreshed once")
@@ -117,7 +119,7 @@ class AmritApiCaller internal constructor(
             Timber.w("Amrit call: login expired and no user is logged in")
             return AmritCallResult.AuthFailed(AmritCallResult.AuthFailed.Reason.NO_LOGGED_IN_USER)
         }
-        if (!refreshToken(user.userName, user.password, sentJwt)) {
+        if (!refreshToken(user.userName, user.password, first.sentJwt)) {
             Timber.w("Amrit call: login expired and token refresh failed")
             return AmritCallResult.AuthFailed(AmritCallResult.AuthFailed.Reason.REFRESH_FAILED)
         }
@@ -125,34 +127,49 @@ class AmritApiCaller internal constructor(
             return AmritCallResult.AuthFailed(AmritCallResult.AuthFailed.Reason.REFRESHED_NOT_RETRIED)
         }
 
-        val retry = execute(request, readBody, refreshOnHttp401, isExpiredBody, expiredStatusCodes)
-        if (retry != null) return retry
+        val retry = execute(request, readBody, refreshOnHttp401, isExpiredBody, expiredStatusCodes, statusCodeOf)
+        retry.result?.let { return it }
         Timber.w("Amrit call: still unauthorised after token refresh")
         return AmritCallResult.AuthFailed(AmritCallResult.AuthFailed.Reason.STILL_EXPIRED_AFTER_REFRESH)
     }
 
-    /** Runs the call once; returns null when the login has expired. */
+    /**
+     * One run of the call. [result] is null when the login has expired; [sentJwt] is then the
+     * JWT the rejected request carried.
+     */
+    private class Attempt(val result: AmritCallResult?, val sentJwt: String? = null)
+
     private suspend fun execute(
         request: suspend () -> Response<ResponseBody>,
         readBody: suspend (Response<ResponseBody>) -> String?,
         refreshOnHttp401: Boolean,
         isExpiredBody: (String) -> Boolean,
         expiredStatusCodes: Set<Int>,
-    ): AmritCallResult? {
+        statusCodeOf: (String) -> Int,
+    ): Attempt {
+        // Fallback for a request without the header (no JWT stored yet).
+        val jwtBeforeCall = currentJwt()
         val response = request()
+        // The JWT the request actually carried: the interceptor reads it again when sending,
+        // so it can be newer than the one read above.
+        val sentJwt = response.raw().request.header(JWT_HEADER) ?: jwtBeforeCall
         val httpCode = response.code()
         if (!response.isSuccessful) {
             response.errorBody()?.close()
-            return if (httpCode == 401 && refreshOnHttp401) null else AmritCallResult.HttpError(httpCode)
+            return if (httpCode == 401 && refreshOnHttp401) Attempt(null, sentJwt)
+            else Attempt(AmritCallResult.HttpError(httpCode))
         }
-        val body = readBody(response) ?: return AmritCallResult.EmptyBody(httpCode)
-        val statusCode = bodyStatusCode(body)
-        if (statusCode in expiredStatusCodes || isExpiredBody(body)) return null
-        return AmritCallResult.Success(httpCode, statusCode, body)
+        val body = readBody(response) ?: return Attempt(AmritCallResult.EmptyBody(httpCode))
+        val statusCode = statusCodeOf(body)
+        if (statusCode in expiredStatusCodes || isExpiredBody(body)) return Attempt(null, sentJwt)
+        return Attempt(AmritCallResult.Success(httpCode, statusCode, body))
     }
 
     companion object {
         val AUTH_EXPIRED_STATUS_CODES = setOf(401, 5002)
+
+        /** Header TokenInsertTmcInterceptor puts the JWT in. */
+        private const val JWT_HEADER = "Jwttoken"
 
         /** Same as JSONObject(body).optInt("statusCode"): 0 when missing or not a number. */
         internal fun bodyStatusCode(body: String): Int = try {

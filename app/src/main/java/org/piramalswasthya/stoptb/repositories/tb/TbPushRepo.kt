@@ -385,6 +385,8 @@ class TbPushRepo @Inject constructor(
                 },
                 send = { tmcNetworkApiService.saveTBSuspectedData(it) },
                 markSynced = { updateSyncStatusSuspected(it) },
+                // Logs only: as before, Suspected failure logs name the chunk's beneficiaries.
+                describeChunk = { chunk -> ", benIds=${chunk.map { it.benId }}" },
             )
         }
     }
@@ -566,6 +568,7 @@ class TbPushRepo @Inject constructor(
      * [recordRejectedReply] records the body of a rejected or expired-login reply in the sync
      * diagnostics. [acceptedByMarkedRows] counts the run as having accepted records by the rows
      * marked SYNCED rather than the rows the server acknowledged (for the retry backoff).
+     * [describeChunk] adds chunk details (e.g. beneficiary IDs) to the failure logs only.
      */
     private suspend fun <T, P> pushTbChunks(
         module: String,
@@ -579,6 +582,7 @@ class TbPushRepo @Inject constructor(
         markSynced: suspend (List<T>) -> Int,
         recordRejectedReply: Boolean = true,
         acceptedByMarkedRows: Boolean = false,
+        describeChunk: (List<T>) -> String = { "" },
     ): Int {
         val queue = tbUploadQueue(records, chunkSize, entity) { id(it).toLong() }
         val rejectedSingles = mutableListOf<T>()
@@ -622,20 +626,20 @@ class TbPushRepo @Inject constructor(
                     }
 
                     is TbChunkReply.LoginExpired -> {
-                        if (reply.refreshed) Timber.d("Token refreshed, $logName chunk will retry next cycle")
+                        if (reply.refreshed) Timber.d("Token refreshed, $logName chunk will retry next cycle${describeChunk(chunk)}")
                         if (recordRejectedReply) SyncDailyStore.response(module, sentIds, 200, responseString)
                         failCount += chunk.size
                     }
 
                     is TbChunkReply.StatusRejected -> {
-                        Timber.e("$logName chunk failed with statusCode: ${reply.statusCode}")
+                        Timber.e("$logName chunk failed with statusCode: ${reply.statusCode}${describeChunk(chunk)}")
                         if (recordRejectedReply) SyncDailyStore.response(module, sentIds, 200, responseString)
                         lastError = "statusCode=${reply.statusCode}"
                         failCount += rejectTbChunk(chunk, queue, rejectedSingles)
                     }
 
                     is TbChunkReply.HttpRejected -> {
-                        Timber.e("$logName chunk HTTP error: ${reply.httpCode}")
+                        Timber.e("$logName chunk HTTP error: ${reply.httpCode}${describeChunk(chunk)}")
                         SyncDailyStore.response(module, sentIds, reply.httpCode, null)
                         lastError = "HTTP ${reply.httpCode}"
                         failCount += rejectTbChunk(chunk, queue, rejectedSingles)
@@ -653,7 +657,7 @@ class TbPushRepo @Inject constructor(
                 networkFailed = true
                 break
             } catch (e: Exception) {
-                Timber.e(e, "$logName chunk push failed: ${chunk.size} records")
+                Timber.e(e, "$logName chunk push failed: ${chunk.size} records${describeChunk(chunk)}")
                 SyncDailyStore.record(module, diagnosticSentIds, "PUSH", "FAILURE", "EXCEPTION_${e.javaClass.simpleName}")
                 lastError = e.message ?: e.javaClass.simpleName
                 failCount += rejectTbChunk(chunk, queue, rejectedSingles)

@@ -289,6 +289,34 @@ class AmritApiCallerTest {
     }
 
     @Test
+    fun `refresh gets the JWT in the rejected request's header when it differs from the stored one read before`(): Unit = runBlocking {
+        // Another caller refreshed between the read before the call and the send: the request
+        // went out with jwt-2, so jwt-2 is the token that was rejected.
+        val sentWithNewToken = Response.success(
+            """{"statusCode":5002}""".toResponseBody(),
+            okhttp3.Response.Builder()
+                .request(okhttp3.Request.Builder().url("http://localhost/").header("Jwttoken", "jwt-2").build())
+                .protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK").build()
+        )
+        val calls = Calls({ sentWithNewToken }, { ok("""{"statusCode":200}""") })
+
+        caller.call(calls.request)
+
+        assertThat(sentJwts).containsExactly("jwt-2")
+    }
+
+    @Test
+    fun `statusCodeOf replaces the helper's own body parsing`(): Unit = runBlocking {
+        val calls = Calls({ ok("big body") }, { ok("big body") })
+        var status = 5002
+
+        val result = caller.call(calls.request, statusCodeOf = { status.also { status = 200 } })
+
+        assertThat(result).isEqualTo(AmritCallResult.Success(200, 200, "big body"))
+        assertThat(refreshCalls).hasSize(1)
+    }
+
+    @Test
     fun `bodyStatusCode matches optInt behaviour`() {
         assertThat(AmritApiCaller.bodyStatusCode("""{"statusCode":5002}""")).isEqualTo(5002)
         assertThat(AmritApiCaller.bodyStatusCode("""{"statusCode":"5002"}""")).isEqualTo(5002)

@@ -90,13 +90,15 @@ class TbPullRepo @Inject constructor(
      * One TB getAll pull, shared by screening, General OPD, diagnostics, suspected and confirmed.
      * Returns 1 when [save] saved the reply (or [save]'s own result), 0 for "No record found",
      * [saveFailedResult] when [save] throws, -2 when the login had expired and the token was
-     * refreshed (the pull runs again next sync), and -1 for anything else. An HTTP 401 fails
-     * the pull without a refresh, as before. Network and reply-parsing errors are thrown,
-     * except a timeout, which returns -2.
+     * refreshed (the pull runs again next sync), and -1 for anything else. An HTTP 401 that
+     * reaches this function fails the pull: AmritApiCaller does not refresh on it, as before.
+     * (OkHttp's TokenAuthenticator may still refresh and resend a 401 before it gets here; that
+     * is unchanged.) Network and reply-parsing errors are thrown, except a timeout, which
+     * returns -2.
      *
-     * The reply is parsed, and its statusCode and errorMessage read with [readStatus] and
+     * The reply is parsed once, and its statusCode and errorMessage read with [readStatus] and
      * [readErrorMessage], before it is checked for an expired login, so a reply they cannot
-     * read fails the same way as before.
+     * read fails the same way as before. The statusCode read here is what AmritApiCaller checks.
      */
     private suspend fun pullTbModule(
         module: String,
@@ -131,6 +133,8 @@ class TbPullRepo @Inject constructor(
                 refreshOnHttp401 = false,
                 expiredStatusCodes = expiredStatusCodes,
                 retryAfterRefresh = false,
+                // Already read in readBody: the body is not parsed again.
+                statusCodeOf = { status },
             )
             return when (tbPullReply(result)) {
                 is TbPullReply.Data -> {
