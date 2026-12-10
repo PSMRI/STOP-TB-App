@@ -1339,7 +1339,7 @@
     <string name="loc_msg_enable_location_settings">Location is turned off on this device. Please enable it in Location Settings, then come back and tap Refresh.</string>
     <string name="loc_detail_no_fix_no_cache">No GPS fix was obtained and no previous location is cached on this device.</string>
     <string name="loc_detail_timeout">No signal within 60 seconds. Cold GPS fixes can take longer without internet (no assisted-GPS data available). Move to open sky and try again.</string>
-    <string name="loc_detail_watchdog_timeout">GPS did not respond within 75 seconds. If a location dialog appears stuck on screen, press Back, then tap Refresh — or mark GPS Unavailable to continue.</string>
+    <string name="loc_detail_watchdog_timeout">GPS did not respond within 75 seconds. If a location dialog appears stuck on screen, press Back, then tap Refresh.</string>
     <string name="loc_label_latitude">Latitude</string>
     <string name="loc_label_longitude">Longitude</string>
     <string name="loc_label_digipin">DIGIPIN</string>
@@ -1348,7 +1348,7 @@
     <string name="loc_label_reason">Reason for GPS Unavailability</string>
     <string name="loc_hint_reason">Select reason</string>
     <string name="loc_err_reason_required">Please select a reason</string>
-    <string name="loc_err_location_required">Please capture location or mark GPS Unavailable with a reason</string>
+    <string name="loc_err_location_required">Please capture the location: turn on GPS and tap Refresh</string>
     <string name="loc_msg_no_signal">Unable to determine current location. Please move to an open area and try again.</string>
     <string name="loc_msg_outside_india">Location is outside supported India bounds. Please check your GPS signal.</string>
     <string name="loc_msg_enable_gps">Location permission is required. Please grant it in Settings.</string>

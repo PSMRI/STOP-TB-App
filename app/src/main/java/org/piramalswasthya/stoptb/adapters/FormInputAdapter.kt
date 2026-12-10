@@ -1608,16 +1608,16 @@ class FormInputAdapter(
                 override fun afterTextChanged(editable: Editable?) {
 
                     if (internalUpdate) return
+                    // Empty / non-numeric text is mid-typing: hint only. item.value keeps the last valid
+                    // number and the box shows it again on focus loss, so no blocking error is stored.
                     if (editable.isNullOrBlank()) {
-                        item.errorText = binding.root.resources.getString(R.string.value_cannot_be_empty)
-                        showError(item.errorText!!)
+                        showError(binding.root.resources.getString(R.string.value_cannot_be_empty))
                         return
                     }
 
                     val inputValue = editable.toString().toIntOrNull()
                     if (inputValue == null) {
-                        item.errorText = binding.root.resources.getString(R.string.enter_a_valid_number)
-                        showError(item.errorText!!)
+                        showError(binding.root.resources.getString(R.string.enter_a_valid_number))
                         return
                     }
 
@@ -1645,8 +1645,19 @@ class FormInputAdapter(
             }
 
             updateDisplay(currentValue)
+            // The box now shows a valid number, so any error left from an earlier edit is stale.
+            if (item.errorText != null && item.value?.toIntOrNull() != null) {
+                item.errorText = null
+                hideError()
+            }
 
             binding.etNumberInput.addTextChangedListener(textWatcher)
+            binding.etNumberInput.setOnFocusChangeListener { _, hasFocus ->
+                if (!hasFocus && binding.etNumberInput.text?.toString()?.toIntOrNull() == null) {
+                    updateDisplay(item.value?.toIntOrNull() ?: minValue)
+                    hideError()
+                }
+            }
 
 
 

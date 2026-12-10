@@ -110,8 +110,23 @@ interface BenDao :
     """)
     suspend fun backfillNikshayIdFromTbRecords(): Int
 
-    @Query("UPDATE BENEFICIARY SET loc_village_id = :villageId, loc_village_name = :villageName, loc_village_nameHindi = :villageNameHindi, loc_village_nameAssamese = :villageNameAssamese, pinCode = :pinCode, residentialAreaId = :residentialAreaId, residentialArea = :residentialArea WHERE householdId = :householdId")
-    suspend fun updateVillageOfHouseholdMembers(
+    /**
+     * Gives members the household's village / Pincode / Residential Area and marks only the members
+     * that actually changed for upload. A member without its own GPS is sent with the household's GPS,
+     * so it also counts as changed when [householdGpsChanged]. Members still waiting for server registration stay 'N'.
+     * Returns how many members changed.
+     */
+    @Query("""UPDATE BENEFICIARY SET loc_village_id = :villageId, loc_village_name = :villageName,
+        loc_village_nameHindi = :villageNameHindi, loc_village_nameAssamese = :villageNameAssamese,
+        pinCode = :pinCode, residentialAreaId = :residentialAreaId, residentialArea = :residentialArea,
+        syncState = :unsynced,
+        serverUpdatedStatus = CASE WHEN processed = 'N' THEN serverUpdatedStatus ELSE 2 END,
+        processed = CASE WHEN processed = 'N' THEN 'N' ELSE 'U' END
+        WHERE householdId = :householdId AND (loc_village_id IS NOT :villageId
+            OR pinCode IS NOT :pinCode OR residentialAreaId IS NOT :residentialAreaId
+            OR residentialArea IS NOT :residentialArea
+            OR (:householdGpsChanged AND gpsLatitude IS NULL))""")
+    suspend fun updateChangedHouseholdMembersLocation(
         householdId: Long,
         villageId: Int,
         villageName: String,
@@ -119,8 +134,26 @@ interface BenDao :
         villageNameAssamese: String?,
         pinCode: String?,
         residentialAreaId: Int,
-        residentialArea: String?
-    )
+        residentialArea: String?,
+        householdGpsChanged: Boolean,
+        unsynced: SyncState = SyncState.UNSYNCED
+    ): Int
+
+    /**
+     * The server saves a household only together with at least one beneficiary, so an edit that changed
+     * no member still sends one: the head of family, else the first registered member.
+     */
+    @Query("""UPDATE BENEFICIARY SET syncState = :unsynced,
+        serverUpdatedStatus = CASE WHEN processed = 'N' THEN serverUpdatedStatus ELSE 2 END,
+        processed = CASE WHEN processed = 'N' THEN 'N' ELSE 'U' END
+        WHERE beneficiaryId = (SELECT beneficiaryId FROM BENEFICIARY
+            WHERE householdId = :householdId AND isDraft = 0
+            ORDER BY (benRegId > 0) DESC, (familyHeadRelationPosition = 19) DESC, beneficiaryId
+            LIMIT 1)""")
+    suspend fun markOneHouseholdMemberForUpload(
+        householdId: Long,
+        unsynced: SyncState = SyncState.UNSYNCED
+    ): Int
 
     @Query("UPDATE  BENEFICIARY SET isSpouseAdded = 1 , syncState = :unsynced ,processed = :proccess , serverUpdatedStatus =:updateStatus WHERE householdId = :householdId AND familyHeadRelationPosition = 19")
     suspend fun updateHofSpouseAdded(
