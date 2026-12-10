@@ -259,7 +259,7 @@ class TBScreeningFormFragment : Fragment() {
 
                 is VolunteerActivity -> it.updateActionBar(
                     R.drawable.ic__ncd,
-                    getString(R.string.tb_screening_form)
+                    getString(R.string.symptomatic_screening)
                 )
             }
         }
