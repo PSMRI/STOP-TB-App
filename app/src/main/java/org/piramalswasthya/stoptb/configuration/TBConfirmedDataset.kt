@@ -761,7 +761,8 @@ class TBConfirmedDataset(
             form.treatmentCompleted = treatmentCompleted.value?.let {
                 it == treatmentCompleted.entries!![0]
             }
-            form.actualTreatmentCompletionDate = getLongFromDate(actualTreatmentCompletionDate.value)
+            form.actualTreatmentCompletionDate =
+                getLongFromDate(actualTreatmentCompletionDate.value).takeIf { it > 0L }
             form.treatmentOutcome =
                 getEnglishValueInArray(R.array.tb_treatment_outcomes, treatmentOutcome.value)
             val died = form.treatmentOutcome == "Died"
