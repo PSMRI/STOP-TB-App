@@ -28,6 +28,7 @@ import org.piramalswasthya.stoptb.model.Permission
 import org.piramalswasthya.stoptb.ui.home_activity.new_household_registration.NewHouseholdViewModel.State
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
 import org.piramalswasthya.stoptb.utils.scrollToFormValidationError
+import org.piramalswasthya.stoptb.work.WorkerUtils
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -105,12 +106,9 @@ class NewHouseholdFragment : Fragment() {
 
     // ─── Setup ───────────────────────────────────────────────────────────────
 
+    // Always tappable while editing: submitForm() says what is missing (a disabled button can't).
     private fun updateSubmitButtonState() {
-        val isEditOrNew = viewModel.readRecord.value == false
-        val doorLocked = viewModel.isDoorLocked.value
-        binding.btnSubmit.isEnabled = isEditOrNew && (
-                doorLocked || (viewModel.isTotalMembersValid() && viewModel.isLocationValid())
-                )
+        binding.btnSubmit.isEnabled = viewModel.readRecord.value == false
     }
 
     private fun setupFormAdapter() {
@@ -228,6 +226,10 @@ class NewHouseholdFragment : Fragment() {
                     binding.llContent.visibility = View.VISIBLE
                     binding.pbForm.visibility = View.GONE
                     val (doorLockSave, promptMembers) = viewModel.consumeSaveNavigation()
+                    // Upload now instead of waiting up to 15 min for the heartbeat (debounced by the sync gate)
+                    if (viewModel.consumeUploadAfterSave()) {
+                        WorkerUtils.triggerAmritPushWorker(requireContext().applicationContext, "DIRECT_SAVE")
+                    }
                     Toast.makeText(
                         context,
                         getString(
@@ -410,12 +412,12 @@ class NewHouseholdFragment : Fragment() {
                 viewModel.saveForm(asDoorLock = true)
             }
             DoorLockSubmit.Result.BLOCKED -> {
-                if (!viewModel.isTotalMembersValid()) return
+                if (!validateTotalMembers()) return
                 if (!validateCurrentPage()) return
                 if (!validateLocationSection()) return
             }
             DoorLockSubmit.Result.COMPLETE -> {
-                if (!viewModel.isTotalMembersValid()) return
+                if (!validateTotalMembers()) return
                 if (!validateCurrentPage()) return
                 if (!validateLocationSection()) return
                 if (!viewModel.getIsConsentAgreed()) {
@@ -468,6 +470,17 @@ class NewHouseholdFragment : Fragment() {
         return result == -1
     }
 
+    private fun validateTotalMembers(): Boolean {
+        if (viewModel.isTotalMembersValid()) return true
+        Toast.makeText(
+            context,
+            getString(R.string.allowed_range, viewModel.getMinRequiredMembers(), viewModel.getMaxMembers()),
+            Toast.LENGTH_LONG
+        ).show()
+        binding.nestedScroll.post { binding.nestedScroll.smoothScrollTo(0, 0) }
+        return false
+    }
+
     private fun validateLocationSection(): Boolean {
         if (viewModel.isLocationValid()) return true
         Toast.makeText(context, getString(R.string.loc_err_location_required), Toast.LENGTH_LONG).show()
@@ -500,7 +513,6 @@ class NewHouseholdFragment : Fragment() {
         if (!isAdded) return
         if (viewModel.linkBenId != 0L) {
             android.widget.Toast.makeText(requireContext(), "Beneficiary linked as Head of Family successfully", android.widget.Toast.LENGTH_SHORT).show()
-            org.piramalswasthya.stoptb.work.WorkerUtils.triggerAmritPushWorker(requireContext(), "DIRECT_SAVE")
             val popped = findNavController().popBackStack(R.id.nonHHFragment, false)
             if (!popped) findNavController().navigateUp()
         } else {
