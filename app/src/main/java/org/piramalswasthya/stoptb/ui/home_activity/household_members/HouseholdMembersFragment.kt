@@ -502,8 +502,10 @@ class HouseholdMembersFragment : Fragment(), ExamineBottomSheetFragment.ExamineC
 
         val relationList = baseList.toMutableList()
         val commonRelations = resources.getStringArray(R.array.nbr_relationship_to_head)
-        val unmarriedFilter =
-            resources.getStringArray(R.array.nbr_relationship_to_head_unmarried_filter).toSet()
+        // Hidden for an unmarried HoF. Taken by position from the gender list shown (male/female
+        // arrays share positions: Husband/Wife, Son/Daughter, Father/Mother in Law, Grand Son/Daughter,
+        // Son/Daughter in Law), so the labels match in every language.
+        val unmarriedFilter = listOf(2, 4, 6, 7, 8).mapNotNull { baseList.getOrNull(it) }.toSet()
 
         if (context.fatherRegistered) relationList.remove(commonRelations[1])
         if (context.motherRegistered) relationList.remove(commonRelations[0])
