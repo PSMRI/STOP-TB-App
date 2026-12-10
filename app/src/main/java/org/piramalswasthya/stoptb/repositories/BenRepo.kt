@@ -113,31 +113,33 @@ class BenRepo @Inject constructor(
 
     /**
      * Gives every member of a household the household's [village], [pinCode] and Residential Area, and
-     * marks them UNSYNCED, in one transaction. The pull only overwrites SYNCED
-     * members, so the writes must commit together: a pull landing between them would put the old
-     * village back and the sync-state update would then push it.
+     * marks the members that changed UNSYNCED (at least one, see [BenDao.markOneHouseholdMemberForUpload]).
+     * Value and sync state are set in one UPDATE, so a pull can't put the old village back in between.
      */
     suspend fun applyHouseholdLocationToMembers(
         householdId: Long,
         village: LocationEntity,
         pinCode: String?,
         residentialAreaId: Int,
-        residentialArea: String?
+        residentialArea: String?,
+        householdGpsChanged: Boolean = false
     ) {
         withContext(Dispatchers.IO) {
-            db.withTransaction {
-                benDao.updateVillageOfHouseholdMembers(
-                    householdId = householdId,
-                    villageId = village.id,
-                    villageName = village.name,
-                    villageNameHindi = village.nameHindi,
-                    villageNameAssamese = village.nameAssamese,
-                    pinCode = pinCode,
-                    residentialAreaId = residentialAreaId,
-                    residentialArea = residentialArea
-                )
-                benDao.updateBenToSync(householdId = householdId, SyncState.UNSYNCED, "U", 2)
-            }
+            // Only members whose values differ are written and re-uploaded. If none did, one member is
+            // still sent because the server rejects a household without beneficiaries.
+            val changed = benDao.updateChangedHouseholdMembersLocation(
+                householdId = householdId,
+                villageId = village.id,
+                villageName = village.name,
+                villageNameHindi = village.nameHindi,
+                villageNameAssamese = village.nameAssamese,
+                pinCode = pinCode,
+                residentialAreaId = residentialAreaId,
+                residentialArea = residentialArea,
+                householdGpsChanged = householdGpsChanged
+            )
+            val carrier = if (changed == 0) benDao.markOneHouseholdMemberForUpload(householdId) else 0
+            Timber.d("Household $householdId edit: $changed member(s) changed, $carrier marked to carry the household")
         }
     }
 

@@ -712,7 +712,7 @@
     <string name="loc_label_reason">GPS অনুপলব্ধতাৰ কাৰণ</string>
     <string name="loc_hint_reason">কাৰণ বাছক</string>
     <string name="loc_err_reason_required">অনুগ্ৰহ কৰি এটা কাৰণ বাছক</string>
-    <string name="loc_err_location_required">অনুগ্ৰহ কৰি অৱস্থান ধৰক বা GPS অনুপলব্ধ চিহ্নিত কৰক</string>
+    <string name="loc_err_location_required">অনুগ্ৰহ কৰি অৱস্থান ধৰক: GPS অন কৰক আৰু ৰিফ্ৰেছত টিপক</string>
     <string name="loc_msg_no_signal">বৰ্তমান অৱস্থান নিৰ্ধাৰণ কৰিব পৰা নগ\'ল। অনুগ্ৰহ কৰি মুকলি ঠাইলৈ যাওক আৰু পুনৰ চেষ্টা কৰক।</string>
     <string name="loc_msg_outside_india">অৱস্থান সমৰ্থিত ভাৰতীয় সীমাৰ বাহিৰত। GPS সংকেত পৰীক্ষা কৰক।</string>
     <string name="loc_msg_enable_gps">অৱস্থানৰ অনুমতি প্ৰয়োজন। অনুগ্ৰহ কৰি ছেটিংছত অনুমতি দিয়ক।</string>
