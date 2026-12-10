@@ -24,6 +24,11 @@
     <string name="tb_screening">TB Screening</string>
     <string name="tb_screening_submitted">TB Screening submitted</string>
     <string name="view_screen">View Screen</string>
+    <string name="symptomatic_screening">Symptomatic Screening</string>
+    <string name="symptomatic_screening_list">Symptomatic Screening List</string>
+    <string name="symptomatic_screening_subtitle">Start and review Symptomatic Screening activity</string>
+    <string name="symptomatic_screening_completed">Completed</string>
+    <string name="symptomatic_screening_pending">Pending</string>
     <string name="tb_suspected_sputum_test">TB Suspected Sputum Test</string>
     <string name="tb_tracking_submitted">TB Tracking submitted</string>
     <string name="tb_followup_already_submitted_this_month">Your follow-up for this month has already been submitted</string>

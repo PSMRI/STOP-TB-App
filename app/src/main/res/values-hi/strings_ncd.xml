@@ -20,6 +20,11 @@
     <string name="tb_screening">टीबी जांच</string>
     <string name="tb_screening_submitted">टीबी जांच जमा हो गई</string>
     <string name="view_screen">जांच देखें</string>
+    <string name="symptomatic_screening">लक्षण आधारित स्क्रीनिंग</string>
+    <string name="symptomatic_screening_list">लक्षण आधारित स्क्रीनिंग सूची</string>
+    <string name="symptomatic_screening_subtitle">लक्षण आधारित स्क्रीनिंग शुरू करें और समीक्षा करें</string>
+    <string name="symptomatic_screening_completed">पूर्ण</string>
+    <string name="symptomatic_screening_pending">बाकी है</string>
     <string name="tb_suspected_sputum_test">संदिग्ध टीबी के लिए बलगम जांच</string>
     <string name="tb_tracking_submitted">टीबी ट्रैकिंग जमा हो गई</string>
     <string name="tb_followup_already_submitted_this_month">इस महीने का आपका फॉलो-अप पहले ही जमा हो चुका है</string>
