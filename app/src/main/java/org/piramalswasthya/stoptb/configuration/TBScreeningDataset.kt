@@ -222,9 +222,14 @@ class TBScreeningDataset(
 
     private fun masterRiskFactorOptions(): List<CodedOption> {
         val labels = resources.getStringArray(R.array.key_population_risk_factor_options)
-        return labels.mapIndexed { index, label ->
+        val options = labels.mapIndexed { index, label ->
             CodedOption(index + 1, riskFactorCodes.getOrElse(index) { label.uppercase().replace(" ", "_") }, label)
         }
+        return OptionOrdering.sortAlphabetically(
+            items = options,
+            label = { option -> option.label },
+            pinnedLastRank = { option -> OptionOrdering.RISK_FACTOR_LAST_CODES.indexOf(option.code) },
+        )
     }
 
     private var isMaleBen: Boolean = false
