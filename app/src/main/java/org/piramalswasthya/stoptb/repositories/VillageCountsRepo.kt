@@ -47,8 +47,8 @@ class VillageCountsRepo @Inject constructor(
 
     fun tbCards(villageId: Int): Flow<TbCardCounts> =
         cachedCounts("tb:$villageId", TB_TABLES, { benDao.villageTbCardCounts(villageId) },
-            { listOf(it.screened, it.presumptive, it.confirmed) },
-            { TbCardCounts(it[0], it[1], it[2]) })
+            { listOf(it.screened, it.presumptive, it.confirmed, it.att) },
+            { TbCardCounts(it[0], it[1], it[2], it[3]) })
 
     fun referralCards(villageId: Int): Flow<ReferralCardCounts> =
         cachedCounts("referral:$villageId", REFERRAL_TABLES, { benDao.villageReferralCardCounts(villageId) },
@@ -79,7 +79,7 @@ class VillageCountsRepo @Inject constructor(
         const val PERIOD_MS = 1_000L
         const val MAX_FIELDS = 8
         val BEN_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_SCREENING")
-        val TB_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_BEN_SUMMARY", "TB_SUSPECTED", "TB_DIAGNOSTICS")
+        val TB_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_BEN_SUMMARY", "TB_SUSPECTED", "TB_DIAGNOSTICS", "TB_SCREENING")
         val REFERRAL_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_BEN_SUMMARY")
     }
 }

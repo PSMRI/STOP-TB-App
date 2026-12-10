@@ -168,6 +168,9 @@
         <action
             android:id="@+id/action_cdFragment_to_TBConfirmedListFragment"
             app:destination="@id/TBConfirmedListFragment" />
+        <action
+            android:id="@+id/action_cdFragment_to_allBenFragment"
+            app:destination="@id/allBenFragment" />
     </fragment>
 
     <fragment

@@ -86,6 +86,10 @@ interface BenSearchQueries {
     @Query(BenListSql.FROM_VILLAGES + BenListSql.VULNERABLE + BenListSql.FILTERS + BenListSql.DEFAULT_ORDER + BenListSql.PAGE)
     suspend fun vulnerablePopulationPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, vulnerabilityCode: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
+    /** Source 12: ATT Beneficiaries (currently taking anti-TB drugs). */
+    @Query(BenListSql.FROM_VILLAGES + BenListSql.ATT + BenListSql.FILTERS + BenListSql.DEFAULT_ORDER + BenListSql.PAGE)
+    suspend fun attBenPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
     @Query("SELECT * FROM BEN_BASIC_CACHE WHERE villageId = :selectedVillage AND isDeactivate = 0 AND isNonHH = 1 ORDER BY BEN_BASIC_CACHE.updatedDate DESC")
     fun getNonHHBeneficiaries(selectedVillage: Int): Flow<List<BenBasicCache>>
 

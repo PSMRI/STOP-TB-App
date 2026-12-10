@@ -134,6 +134,7 @@ class RecordsRepo @Inject constructor(
             9 -> benDao.tptPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
             10 -> benDao.clinicalAssessmentPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
             11 -> benDao.vulnerablePopulationPage(villageIds, filterType, q, fts, vulnerabilityCode, limit, offset, excludeIds)
+            12 -> benDao.attBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
             else -> benDao.allBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
         }
     }
@@ -161,6 +162,7 @@ class RecordsRepo @Inject constructor(
             9 -> benDao.tptPage(villageIds, filterType, query, exact, limit, 0)
             10 -> benDao.clinicalAssessmentMatchesPage(villageIds, filterType, query, exact, limit, 0)
             11 -> benDao.vulnerablePopulationPage(villageIds, filterType, query, exact, vulnerabilityCode, limit, 0)
+            12 -> benDao.attBenPage(villageIds, filterType, query, exact, limit, 0)
             else -> benDao.allBenPage(villageIds, filterType, query, exact, limit, 0)
         }
     }
@@ -372,6 +374,9 @@ class RecordsRepo @Inject constructor(
             .flow.map { page -> page.map { row -> row.asTbSuspectedDomainModel() } }
     // Counted in SQL: was the whole Confirmed list loaded just for .size.
     val tbConfirmedListCount get() = tbCard { it.confirmed }
+
+    /** ATT Beneficiaries card (source 12 list). */
+    val attBeneficiariesListCount get() = tbCard { it.att }
 
     val benWithAbhaCount get() = benWithAbhaListCount
 

@@ -383,6 +383,15 @@ class IconDataset @Inject constructor(
                 navAction = CdFragmentDirections.actionCdFragmentToTBConfirmedListFragment(
                     restrictToAction = "VIEW_ONLY"
                 )
+            ),
+            Icon(
+                icon = R.drawable.ic_health_medicines,
+                title = resources.getString(R.string.icon_title_att_beneficiaries),
+                subtitle = resources.getString(R.string.home_card_att_beneficiaries_subtitle),
+                count = recordsRepo.attBeneficiariesListCount,
+                navAction = CdFragmentDirections.actionCdFragmentToAllBenFragment(
+                    source = BenListAdapter.ATT_BENEFICIARIES_SOURCE
+                )
             )
         )
         /*if (role.isCounsellingOfficerRole()) {
