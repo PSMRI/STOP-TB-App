@@ -825,7 +825,10 @@ class BenRepo @Inject constructor(
                     waiting.flatten().mapNotNull { it.householdId }).toSet()
             val householdOnly = householdDao.getAllUnprocessedHousehold()
                 .filter { it.householdId !in coveredHhIds }
-                .map { hh -> UploadGroup(emptyList(), emptyList(), listOf(hh.asNetworkModel(user)), emptyList()) }
+                .map { hh ->
+                    UploadGroup(emptyList(), emptyList(), listOf(hh.asNetworkModel(user)), emptyList(),
+                        mapOf(hh.householdId to hh.updatedTimeStamp))
+                }
             val due = memberGroups + householdOnly
 
             // New records go in batches of at most MAX_BENS_PER_PUSH beneficiaries (a household's
@@ -928,6 +931,8 @@ class BenRepo @Inject constructor(
         val bens: List<BenPost>,
         val households: List<HouseholdNetwork>,
         val kids: List<BenRegKidNetwork>,
+        /** updatedTimeStamp of each household as read for this upload, by householdId. */
+        val householdVersions: Map<Long, Long?>,
     ) {
         val benIds: List<Long> get() = members.map { it.beneficiaryId }
     }
@@ -936,17 +941,21 @@ class BenRepo @Inject constructor(
         val bens = mutableListOf<BenPost>()
         val households = mutableSetOf<HouseholdNetwork>()
         val kids = mutableListOf<BenRegKidNetwork>()
+        val householdVersions = mutableMapOf<Long, Long?>()
         members.forEach {
             val household = it.householdId?.let { hhId -> if (hhId > 0L) householdDao.getHousehold(hhId) else null }
             bens.add(it.asNetworkPostModel(context, user, household))
-            household?.let { hh -> households.add(hh.asNetworkModel(user)) }
+            household?.let { hh ->
+                households.add(hh.asNetworkModel(user))
+                householdVersions[hh.householdId] = hh.updatedTimeStamp
+            }
             try {
                 if (it.ageUnitId != 3 || it.age < 15) kids.add(it.asKidNetworkModel(user))
             } catch (e: Exception) {
                 Timber.e("caught error in adding kidDetails : $e")
             }
         }
-        return UploadGroup(members, bens, households.toList(), kids)
+        return UploadGroup(members, bens, households.toList(), kids, householdVersions)
     }
 
     private suspend fun postUploadGroups(groups: List<UploadGroup>): Boolean =
@@ -954,12 +963,14 @@ class BenRepo @Inject constructor(
             groups.flatMap { it.bens }.toMutableSet(),
             groups.flatMap { it.households }.toMutableSet(),
             groups.flatMap { it.kids }.toMutableSet(),
+            groups.fold(emptyMap()) { versions, group -> versions + group.householdVersions },
         )
 
     private suspend fun postDataToAmritServer(
         benNetworkPostSet: MutableSet<BenPost>,
         householdNetworkPostSet: MutableSet<HouseholdNetwork>,
         kidNetworkPostSet: MutableSet<BenRegKidNetwork>,
+        householdVersions: Map<Long, Long?>,
     ): Boolean {
         if (benNetworkPostSet.isEmpty() && householdNetworkPostSet.isEmpty() && kidNetworkPostSet.isEmpty()) return true
         val benIds = benNetworkPostSet.map { it.benId }
@@ -1053,7 +1064,12 @@ class BenRepo @Inject constructor(
                             benDao.benSyncedWithServer(*it)
                             Timber.d("Amrit push syncDataToAmrit DB updated: benIds=${it.toList()}")
                         }
-                        hhToUpdateList?.let { householdDao.householdSyncedWithServer(*it) }
+                        // A household edited while this request was in flight stays pending for the next push.
+                        hhToUpdateList?.forEach { hhId ->
+                            if (householdDao.householdSyncedWithServer(hhId, householdVersions[hhId]) == 0) {
+                                Timber.d("Amrit push: household $hhId changed during upload, left pending")
+                            }
+                        }
                         val syncedBenIds = benIds.filter { benDao.getBen(it)?.syncState == SyncState.SYNCED }
                         val syncedHhIds = hhIds.filter { householdDao.getHousehold(it.toLong())?.processed == "P" }
                         SyncDailyStore.record("BENEFICIARY", syncedBenIds, "PUSH", "SUCCESS")
