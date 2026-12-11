@@ -140,22 +140,6 @@ interface BenDao :
         unsynced: SyncState = SyncState.UNSYNCED
     ): Int
 
-    /**
-     * The server saves a household only together with at least one beneficiary, so an edit that changed
-     * no member still sends one: the head of family, else the first registered member.
-     */
-    @Query("""UPDATE BENEFICIARY SET syncState = :unsynced,
-        serverUpdatedStatus = CASE WHEN processed = 'N' THEN serverUpdatedStatus ELSE 2 END,
-        processed = CASE WHEN processed = 'N' THEN 'N' ELSE 'U' END
-        WHERE beneficiaryId = (SELECT beneficiaryId FROM BENEFICIARY
-            WHERE householdId = :householdId AND isDraft = 0
-            ORDER BY (benRegId > 0) DESC, (familyHeadRelationPosition = 19) DESC, beneficiaryId
-            LIMIT 1)""")
-    suspend fun markOneHouseholdMemberForUpload(
-        householdId: Long,
-        unsynced: SyncState = SyncState.UNSYNCED
-    ): Int
-
     @Query("UPDATE  BENEFICIARY SET isSpouseAdded = 1 , syncState = :unsynced ,processed = :proccess , serverUpdatedStatus =:updateStatus WHERE householdId = :householdId AND familyHeadRelationPosition = 19")
     suspend fun updateHofSpouseAdded(
         householdId: Long,

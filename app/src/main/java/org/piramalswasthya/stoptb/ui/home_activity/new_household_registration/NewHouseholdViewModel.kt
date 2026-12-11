@@ -94,7 +94,7 @@ class NewHouseholdViewModel @Inject constructor(
     private var savedAsDoorLock = false
     private var promptMemberRegistration = false
 
-    // The server only takes a household together with a member, so a save with none uploads nothing yet
+    // Set by a completed save; door-locked households are not uploaded
     private var uploadAfterSave = false
 
 
@@ -332,7 +332,7 @@ class NewHouseholdViewModel @Inject constructor(
         // Saved household: its members (HoF included) always carry the household's village, Pincode
         // and Residential Area, so one household never has different values. When the village changed
         // this also moves them, otherwise they keep pushing the old village and the next pull puts
-        // the household back there. Only members that changed are marked UNSYNCED (at least one).
+        // the household back there. Only members that changed are marked UNSYNCED; the household is sent on its own.
         val selectedVillage = household.locationRecord.village
         if (savedHouseholdVillageId != null) {
             benRepo.applyHouseholdLocationToMembers(
@@ -348,7 +348,7 @@ class NewHouseholdViewModel @Inject constructor(
         } else {
             benRepo.updateBenToSync(household.householdId, SyncState.UNSYNCED)
         }
-        uploadAfterSave = householdRepo.getAllBenOfHousehold(household.householdId).isNotEmpty()
+        uploadAfterSave = true
     }
 
     private suspend fun linkBeneficiaryIfStillUnassigned(pendingLinkId: Long) {

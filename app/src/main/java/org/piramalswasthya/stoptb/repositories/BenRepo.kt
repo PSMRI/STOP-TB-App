@@ -113,7 +113,7 @@ class BenRepo @Inject constructor(
 
     /**
      * Gives every member of a household the household's [village], [pinCode] and Residential Area, and
-     * marks the members that changed UNSYNCED (at least one, see [BenDao.markOneHouseholdMemberForUpload]).
+     * marks only the members that changed UNSYNCED. The household itself is uploaded on its own.
      * Value and sync state are set in one UPDATE, so a pull can't put the old village back in between.
      */
     suspend fun applyHouseholdLocationToMembers(
@@ -125,8 +125,7 @@ class BenRepo @Inject constructor(
         householdGpsChanged: Boolean = false
     ) {
         withContext(Dispatchers.IO) {
-            // Only members whose values differ are written and re-uploaded. If none did, one member is
-            // still sent because the server rejects a household without beneficiaries.
+            // Only members whose values differ are written and re-uploaded.
             val changed = benDao.updateChangedHouseholdMembersLocation(
                 householdId = householdId,
                 villageId = village.id,
@@ -138,8 +137,7 @@ class BenRepo @Inject constructor(
                 residentialArea = residentialArea,
                 householdGpsChanged = householdGpsChanged
             )
-            val carrier = if (changed == 0) benDao.markOneHouseholdMemberForUpload(householdId) else 0
-            Timber.d("Household $householdId edit: $changed member(s) changed, $carrier marked to carry the household")
+            Timber.d("Household $householdId edit: $changed member(s) changed")
         }
     }
 
