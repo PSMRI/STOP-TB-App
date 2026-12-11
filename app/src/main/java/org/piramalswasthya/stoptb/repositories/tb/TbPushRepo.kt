@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.piramalswasthya.stoptb.repositories.matchesPushedSnapshot
+import org.piramalswasthya.stoptb.repositories.parseTbScreeningSaveReply
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
@@ -182,7 +183,7 @@ class TbPushRepo @Inject constructor(
                     TbChunkRequest(sentRecords, request)
                 },
                 send = { tmcNetworkApiService.saveTBScreeningData(it) },
-                markSynced = { updateSyncStatusScreening(it) },
+                markSynced = { sent, replyBody -> updateSyncStatusScreening(sent, replyBody) },
                 // Screening recorded no extra response for a rejected or expired-login reply,
                 // and counted a run as having accepted records by the rows it marked SYNCED.
                 recordRejectedReply = false,
@@ -335,7 +336,7 @@ class TbPushRepo @Inject constructor(
                     TbChunkRequest(sentRecords, request)
                 },
                 send = { tmcNetworkApiService.saveTBDiagnosticsData(it) },
-                markSynced = { updateSyncStatusDiagnostics(it) },
+                markSynced = { sent, _ -> updateSyncStatusDiagnostics(sent) },
             )
         }
     }
@@ -385,7 +386,7 @@ class TbPushRepo @Inject constructor(
                     TbChunkRequest(sentRecords, TBSuspectedRequestDTO(userId = user.userId, tbSuspectedList = chunkDtos))
                 },
                 send = { tmcNetworkApiService.saveTBSuspectedData(it) },
-                markSynced = { updateSyncStatusSuspected(it) },
+                markSynced = { sent, _ -> updateSyncStatusSuspected(sent) },
                 // Logs only: as before, Suspected failure logs name the chunk's beneficiaries.
                 describeChunk = { chunk -> ", benIds=${chunk.map { it.benId }}" },
             )
@@ -427,7 +428,7 @@ class TbPushRepo @Inject constructor(
                     TbChunkRequest(sentRecords, TBConfirmedRequestDTO(userId = user.userId, tbConfirmedList = chunkDtos))
                 },
                 send = { tmcNetworkApiService.saveTBConfirmedData(it) },
-                markSynced = { updateSyncStatusConfirmed(it) },
+                markSynced = { sent, _ -> updateSyncStatusConfirmed(sent) },
             )
         }
     }
@@ -443,15 +444,23 @@ class TbPushRepo @Inject constructor(
     // 54ms - the list never settled. One transaction per chunk makes that one invalidation.
     // Each row is re-read inside that transaction and marked SYNCED only if it is unchanged since it
     // was pushed, so an edit saved while the push was in flight stays UNSYNCED and goes next push.
-    private suspend fun updateSyncStatusScreening(tbsnList: List<TBScreeningCache>): Int {
+    // The reply's visitCode is stored on each sent row, also on one edited meanwhile, so its next
+    // send updates the same hub row. visitCode alone (e.g. set by a pull) doesn't count as an edit.
+    private suspend fun updateSyncStatusScreening(tbsnList: List<TBScreeningCache>, replyBody: String?): Int {
         if (tbsnList.isEmpty()) return 0
         val markedIds = mutableListOf<Int>()
+        val visitCodeByBenId = screeningVisitCodesByBenId(replyBody)
         database.withTransaction {
             tbsnList.forEach { pushed ->
                 val fresh = tbDao.getTbScreeningById(pushed.id) ?: return@forEach
-                if (fresh.copy(syncState = SyncState.SYNCED) == pushed.copy(syncState = SyncState.SYNCED)) {
-                    tbDao.saveTbScreening(fresh.copy(syncState = SyncState.SYNCED))
+                val visitCode = visitCodeByBenId[fresh.benId]
+                if (fresh.copy(syncState = SyncState.SYNCED, visitCode = null) ==
+                    pushed.copy(syncState = SyncState.SYNCED, visitCode = null)
+                ) {
+                    tbDao.saveTbScreening(fresh.copy(syncState = SyncState.SYNCED, visitCode = visitCode ?: fresh.visitCode))
                     markedIds.add(fresh.id)
+                } else if (visitCode != null) {
+                    tbDao.setTbScreeningVisitCode(fresh.id, visitCode)
                 }
             }
             // Before the commit, so no card sees the screening synced without its upload time. A
@@ -463,6 +472,22 @@ class TbPushRepo @Inject constructor(
         }
         SyncDailyStore.record("TB_SCREENING", markedIds, "PUSH", "SUCCESS")
         return markedIds.size
+    }
+
+    /** visitCode per local beneficiary from a tbScreening/save reply; ambiguous entries are dropped. */
+    private suspend fun screeningVisitCodesByBenId(replyBody: String?): Map<Long, Long> {
+        val visitCodeByRegId = parseTbScreeningSaveReply(replyBody)
+            .filter { ack -> ack.beneficiaryRegID != null && ack.visitCode != null }
+            .groupBy { ack -> ack.beneficiaryRegID!! }
+            .mapNotNull { (regId, acks) -> acks.map { ack -> ack.visitCode!! }.distinct().singleOrNull()?.let { visitCode -> regId to visitCode } }
+            .toMap()
+        if (visitCodeByRegId.isEmpty()) return emptyMap()
+        return benDao.getBenIdsByRegIds(visitCodeByRegId.keys.toList())
+            .groupBy { mapping -> mapping.benRegId }
+            .mapNotNull { (regId, mappings) ->
+                mappings.singleOrNull()?.let { mapping -> mapping.beneficiaryId to visitCodeByRegId.getValue(regId) }
+            }
+            .toMap()
     }
 
     private suspend fun updateSyncStatusGeneralOpd(opdList: List<Pair<GeneralOpdCache, GeneralOpdSaveRequest>>): Int {
@@ -586,7 +611,7 @@ class TbPushRepo @Inject constructor(
         id: (T) -> Int,
         prepare: suspend (chunk: List<T>) -> TbChunkRequest<T, P>,
         send: suspend (P) -> Response<ResponseBody>,
-        markSynced: suspend (List<T>) -> Int,
+        markSynced: suspend (sent: List<T>, replyBody: String?) -> Int,
         recordRejectedReply: Boolean = true,
         acceptedByMarkedRows: Boolean = false,
         describeChunk: (List<T>) -> String = { "" },
@@ -628,7 +653,7 @@ class TbPushRepo @Inject constructor(
                         }
                         acknowledgedCount += prepared.sent.size
                         markedSyncedCount += markSyncedAfterAck {
-                            markSynced(prepared.sent).also { syncRetryStore.clear(entity, prepared.sent.map { id(it).toLong() }) }
+                            markSynced(prepared.sent, responseString).also { syncRetryStore.clear(entity, prepared.sent.map { id(it).toLong() }) }
                         }
                     }
 

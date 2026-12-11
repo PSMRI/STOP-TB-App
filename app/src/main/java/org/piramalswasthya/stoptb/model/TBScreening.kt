@@ -71,6 +71,9 @@ data class TBScreeningCache(
     var hivStatus: String? = null,
     var serverUpdatedDate: Long? = null,
     var syncState: SyncState = SyncState.UNSYNCED,
+    // Server visit this screening belongs to; sent back on every re-send so the hub updates
+    // that row instead of adding a new one. Null until the first save or pull returns it.
+    var visitCode: Long? = null,
 ) : FormDataModel {
     fun toDTO(): TBScreeningDTO {
         return TBScreeningDTO(
