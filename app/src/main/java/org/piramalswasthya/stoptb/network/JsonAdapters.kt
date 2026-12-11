@@ -379,7 +379,11 @@ data class TBScreeningSaveRequest(
     val keyPopulationRiskFactorIds: List<Int>? = null,
     val keyPopulationRiskFactors: List<String>? = null,
     val hivStatusId: Int? = null,
-    val hivStatus: String? = null
+    val hivStatus: String? = null,
+    // Tells the hub to update the screening it already holds instead of adding a new row.
+    val fromTBMJA: Boolean = true,
+    // Null for a first save; then the visitCode the hub returned.
+    val visitCode: Long? = null
 ) {
     companion object {
         fun from(cache: TBScreeningCache, beneficiaryRegID: Long, providerServiceMapID: Int, createdBy: String?): TBScreeningSaveRequest {
@@ -418,7 +422,8 @@ data class TBScreeningSaveRequest(
                 keyPopulationRiskFactorIds = cache.keyPopulationRiskFactorIds,
                 keyPopulationRiskFactors = cache.keyPopulationRiskFactors,
                 hivStatusId = cache.hivStatusId,
-                hivStatus = cache.hivStatus
+                hivStatus = cache.hivStatus,
+                visitCode = cache.visitCode
             )
         }
     }
