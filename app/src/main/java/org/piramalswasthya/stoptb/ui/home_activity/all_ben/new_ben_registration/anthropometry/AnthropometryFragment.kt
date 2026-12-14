@@ -45,6 +45,8 @@ class AnthropometryFragment : Fragment() {
         const val MAX_WEIGHT_KG = 250.0
         const val MIN_HEIGHT_CM = 30.0
         const val MAX_HEIGHT_CM = 250.0
+        const val MIN_BMI = 5.0
+        const val MAX_BMI = 99.0
         const val DEFAULT_MEASUREMENT = "0"
         const val MIN_TEMPERATURE_F = 90.0
         const val MAX_TEMPERATURE_F = 110.0
@@ -193,12 +195,26 @@ class AnthropometryFragment : Fragment() {
             weightKg = binding.weightPicker.etNumberInput.text?.toString()
         )
         binding.etBmi.setText(bmi?.formatOneDecimal().orEmpty())
+        validateBmi()
     }
 
     private fun validateInput(): Boolean {
         return validateWeight(showBlankError = false) &&
             validateHeight(showBlankError = false) &&
+            validateBmi() &&
             validateTemperature(showBlankError = false)
+    }
+
+    // STOP-964: height and weight are each in range, but together can give an impossible BMI
+    // (30 cm, 250 kg = 2777.8) that the server cannot store, so the record never syncs.
+    private fun validateBmi(): Boolean {
+        val bmi = viewModel.calculateBmi(
+            heightCm = measurementOrNull(binding.heightPicker.etNumberInput.text?.toString()),
+            weightKg = measurementOrNull(binding.weightPicker.etNumberInput.text?.toString())
+        )
+        val valid = bmi == null || bmi in MIN_BMI..MAX_BMI
+        binding.tilBmi.error = if (valid) null else getString(R.string.bmi_should_be_between_5_99)
+        return valid
     }
 
     private fun validateWeight(showBlankError: Boolean): Boolean {

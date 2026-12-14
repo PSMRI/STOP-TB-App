@@ -733,6 +733,7 @@
     <string name="temperature_100_or_more">&gt;99 - बुखार</string>
     <string name="enter_weight_between_1_250_kg">वज़न 1 से 250 किलोग्राम के बीच दर्ज करें</string>
     <string name="enter_height_between_30_250_cm">ऊँचाई 30 से 250 सेंटीमीटर के बीच दर्ज करें</string>
+    <string name="bmi_should_be_between_5_99">BMI 5 से 99 के बीच होना चाहिए। कृपया ऊँचाई (सेंटीमीटर) और वज़न (किलोग्राम) जाँचें।</string>
     <string name="enter_temperature_between_90_110_f">तापमान 90 से 110 &#176;F के बीच दर्ज करें</string>
     <string name="anthropometry_age_gender_format">%1$d %2$s | %3$s</string>
     <string name="total_past_history_tb">टीबी का पूर्व इतिहास रखने वाले कुल लाभार्थी</string>
