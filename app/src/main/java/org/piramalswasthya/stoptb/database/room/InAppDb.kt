@@ -1843,6 +1843,14 @@ abstract class InAppDb : RoomDatabase() {
             }
         }
 
+        // Server visitCode per screening. Adding a nullable column is instant at any table size,
+        // and the summary triggers don't read it.
+        val MIGRATION_77_78 = object : Migration(77, 78) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE `TB_SCREENING` ADD COLUMN `visitCode` INTEGER")
+            }
+        }
+
         // Same SQL Room generates for TbBenSummary (schemas/74.json).
         private const val TB_BEN_SUMMARY_CREATE = "CREATE TABLE IF NOT EXISTS `TB_BEN_SUMMARY` (`beneficiaryId` INTEGER NOT NULL," +
             " `hasScreening` INTEGER NOT NULL, `pregVitals` INTEGER NOT NULL, `xrayList` INTEGER NOT NULL," +
@@ -2399,7 +2407,7 @@ abstract class InAppDb : RoomDatabase() {
 
 
         // Bump together with a new MIGRATION_x_y added to MIGRATIONS below.
-        const val DB_VERSION = 77
+        const val DB_VERSION = 78
 
         // Oldest schema version that can be migrated in place.
         const val OLDEST_MIGRATABLE_VERSION = 2
@@ -2481,7 +2489,8 @@ abstract class InAppDb : RoomDatabase() {
             MIGRATION_73_74,
             MIGRATION_74_75,
             MIGRATION_75_76,
-            MIGRATION_76_77
+            MIGRATION_76_77,
+            MIGRATION_77_78
         )
 
         fun getInstance(appContext: Context): InAppDb {

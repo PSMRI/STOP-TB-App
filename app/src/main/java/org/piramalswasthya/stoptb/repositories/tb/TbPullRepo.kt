@@ -530,6 +530,15 @@ class TbPullRepo @Inject constructor(
                     val existing = existingByBenId[benId]
                     val serverUpdatedDate = getServerUpdatedDate(item)
                     if (!shouldApplyServerRecord(existing?.syncState, existing?.serverUpdatedDate, serverUpdatedDate)) {
+                        // Still learn the visitCode, so the next re-send updates this hub row.
+                        val serverVisitCode = item.optPositiveLongOrNull("visitCode")
+                        if (existing != null && existing.visitCode == null && serverVisitCode != null) {
+                            val learned = existing.copy(visitCode = serverVisitCode)
+                            existingByBenId[benId] = learned
+                            // A row written earlier in this chunk is saved below, so carry the code there.
+                            if (benId in pendingWrites) pendingWrites[benId] = learned
+                            else tbDao.setTbScreeningVisitCode(existing.id, serverVisitCode)
+                        }
                         logTbSkip("TB_SCREENING", item, null,
                             if (existing?.syncState != SyncState.SYNCED) "LOCAL_PENDING_EDITS_PROTECTED"
                             else "SERVER_VERSION_NOT_NEWER", existing?.syncState,
@@ -573,7 +582,8 @@ class TbPullRepo @Inject constructor(
                         hivStatusId = item.optIntOrNull("hivStatusId"),
                         hivStatus = item.optStringOrNull("hivStatus"),
                         serverUpdatedDate = serverUpdatedDate.takeIf { it > 0L },
-                        syncState = SyncState.SYNCED
+                        syncState = SyncState.SYNCED,
+                        visitCode = item.optPositiveLongOrNull("visitCode") ?: existing?.visitCode
                     )
                     existingByBenId[benId] = cache
                     pendingWrites[benId] = cache

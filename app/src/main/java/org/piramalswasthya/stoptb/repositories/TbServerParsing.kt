@@ -152,3 +152,38 @@ internal fun JSONObject.optIntListOrNull(name: String): List<Int>? {
 
 internal fun String?.asValidOrderId(): String? =
     this?.trim()?.takeIf { it.isNotBlank() && !it.equals("N/A", ignoreCase = true) }
+
+/** A positive id (visitCode, beneficiaryRegID), sent as a number or a numeric string. */
+internal fun JSONObject.optPositiveLongOrNull(name: String): Long? {
+    if (!has(name) || isNull(name)) return null
+    return when (val value = opt(name)) {
+        is Number -> value.toLong()
+        is String -> value.trim().toLongOrNull()
+        else -> null
+    }?.takeIf { it > 0L }
+}
+
+/** One record of a tbScreening/save reply, in the order the records were sent. */
+internal data class TbScreeningSaveAck(val beneficiaryRegID: Long?, val visitCode: Long?)
+
+/**
+ * Reads `data` of a tbScreening/save reply: `[{"beneficiaryRegID":…, "visitCode":…}]`, also
+ * when `data` arrives as a JSON string. Returns an empty list for anything else.
+ */
+internal fun parseTbScreeningSaveReply(body: String?): List<TbScreeningSaveAck> {
+    if (body.isNullOrBlank()) return emptyList()
+    return runCatching {
+        val data = when (val raw = JSONObject(body).opt("data")) {
+            is JSONArray -> raw
+            is String -> JSONArray(raw)
+            else -> return emptyList()
+        }
+        List(data.length()) { index ->
+            val item = data.optJSONObject(index)
+            TbScreeningSaveAck(
+                beneficiaryRegID = item?.optPositiveLongOrNull("beneficiaryRegID"),
+                visitCode = item?.optPositiveLongOrNull("visitCode"),
+            )
+        }
+    }.getOrElse { emptyList() }
+}
