@@ -924,6 +924,7 @@
     <string name="temperature_100_or_more">&gt;99 - Fever</string>
     <string name="enter_weight_between_1_250_kg">Enter Weight between 1 and 250 kg</string>
     <string name="enter_height_between_30_250_cm">Enter Height between 30 and 250 cm</string>
+    <string name="bmi_should_be_between_5_99">BMI should be between 5 and 99. Please check height (cm) and weight (kg).</string>
     <string name="enter_temperature_between_90_110_f">Enter Temperature between 90 and 110 &#176;F</string>
     <string name="anthropometry_age_gender_format">%1$d %2$s | %3$s</string>
     <string name="age_unit_years">Years</string>
