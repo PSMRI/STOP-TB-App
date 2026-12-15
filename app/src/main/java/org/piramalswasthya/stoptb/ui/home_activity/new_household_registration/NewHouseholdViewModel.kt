@@ -265,7 +265,9 @@ class NewHouseholdViewModel @Inject constructor(
         }
     }
 
+    // "Update location = No": the capture kept for camp site Yes → No belongs to the dropped update
     fun restoreLocationState(state: LocationState) {
+        locationBeforeCampSite = null
         _locationDetail.value = null
         _locationState.value = state
     }

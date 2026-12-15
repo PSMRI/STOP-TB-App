@@ -65,6 +65,10 @@ class LocationCaptureHelper(
     private var fusedLocationClient: FusedLocationProviderClient? = null
     private var activeCancellationTokenSource: CancellationTokenSource? = null
 
+    // Bumped by cancel() and by every new fetch. A callback whose fetch is no longer the current one
+    // (e.g. a lastLocation request cancel() cannot stop) is dropped instead of overwriting a newer capture.
+    private var fetchGeneration = 0
+
     private val requestLocationPermission =
         fragment.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
             val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
@@ -91,6 +95,7 @@ class LocationCaptureHelper(
 
     /** Stops a running fetch: watchdog, timeout and location listeners. */
     fun cancel() {
+        fetchGeneration++
         gpsWatchdogJob?.cancel()
         fetchTimeoutJob?.cancel()
         stopListeningForLocation()
@@ -179,21 +184,28 @@ class LocationCaptureHelper(
             onFailed(LocationState.Failed.PermissionDenied, null)
             return
         }
+        val generation = ++fetchGeneration
         setFetching()
         startGpsWatchdog()
 
         val fetchStartElapsed = SystemClock.elapsedRealtime()
         if (GpsDiagnostics.isPlayServicesAvailable(fragment.requireContext())) {
             Timber.tag(GpsDiagnostics.TAG).i("Play Services available — using FusedLocationProviderClient fast path")
-            fetchLocationViaFusedProvider(fetchStartElapsed)
+            fetchLocationViaFusedProvider(fetchStartElapsed, generation)
         } else {
             Timber.tag(GpsDiagnostics.TAG).i("Play Services unavailable — using android.location.LocationManager")
-            fetchLocationViaLocationManager(fetchStartElapsed)
+            fetchLocationViaLocationManager(fetchStartElapsed, generation)
         }
     }
 
+    private fun isStale(generation: Int): Boolean {
+        if (generation == fetchGeneration) return false
+        Timber.tag(GpsDiagnostics.TAG).i("Dropping a location callback from a cancelled or replaced fetch")
+        return true
+    }
+
     @SuppressLint("MissingPermission")
-    private fun fetchLocationViaFusedProvider(fetchStartElapsed: Long) {
+    private fun fetchLocationViaFusedProvider(fetchStartElapsed: Long, generation: Int) {
         val client = fusedLocationClient
             ?: LocationServices.getFusedLocationProviderClient(fragment.requireActivity()).also { fusedLocationClient = it }
         val cts = CancellationTokenSource()
@@ -204,14 +216,17 @@ class LocationCaptureHelper(
             Timber.tag(GpsDiagnostics.TAG).w(
                 "Fused fetch exceeded ${GpsDiagnostics.FETCH_TIMEOUT_MS}ms with no fix — cancelling."
             )
+            if (isStale(generation)) return@launch
             stopListeningForLocation()
-            resolveWithCachedLocation(fetchStartElapsed)
+            resolveWithCachedLocation(fetchStartElapsed, generation)
         }
         fetchTimeoutJob = fetchCancelJob
 
         try {
             client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
                 .addOnSuccessListener { location ->
+                    // A stale callback must not stop the newer fetch's watchdog / token either
+                    if (isStale(generation)) return@addOnSuccessListener
                     fetchCancelJob.cancel()
                     gpsWatchdogJob?.cancel()
                     stopListeningForLocation()
@@ -225,6 +240,7 @@ class LocationCaptureHelper(
                         try {
                             client.lastLocation
                                 .addOnSuccessListener { last ->
+                                    if (isStale(generation)) return@addOnSuccessListener
                                     val elapsed = SystemClock.elapsedRealtime() - fetchStartElapsed
                                     if (last != null) {
                                         val detail = GpsDiagnostics.locationUiSummary(last, elapsed, fromCache = true)
@@ -236,6 +252,7 @@ class LocationCaptureHelper(
                                     }
                                 }
                                 .addOnFailureListener { e ->
+                                    if (isStale(generation)) return@addOnFailureListener
                                     Timber.tag(GpsDiagnostics.TAG).e(e, "Fused lastLocation failed: ${GpsDiagnostics.describeFailure(e)}")
                                     onFailed(LocationState.Failed.NoSignal, GpsDiagnostics.describeFailure(e))
                                 }
@@ -246,6 +263,8 @@ class LocationCaptureHelper(
                     }
                 }
                 .addOnFailureListener { e ->
+                    // Also reached when cancel() cancels this fetch's token — drop it, a newer fetch may be running
+                    if (isStale(generation)) return@addOnFailureListener
                     fetchCancelJob.cancel()
                     gpsWatchdogJob?.cancel()
                     stopListeningForLocation()
@@ -269,15 +288,17 @@ class LocationCaptureHelper(
     }
 
     @SuppressLint("MissingPermission")
-    private fun fetchLocationViaLocationManager(fetchStartElapsed: Long) {
+    private fun fetchLocationViaLocationManager(fetchStartElapsed: Long, generation: Int) {
         val fetchCancelJob = fragment.viewLifecycleOwner.lifecycleScope.launch {
             delay(GpsDiagnostics.FETCH_TIMEOUT_MS)
             Timber.tag(GpsDiagnostics.TAG).w(
                 "GPS fetch exceeded ${GpsDiagnostics.FETCH_TIMEOUT_MS}ms with no fix — removing listener. " +
                         "Offline cold fixes can legitimately take this long without A-GPS assistance data."
             )
+            // Not cancelled by cancel() when trackLocationManagerTimeout is off (New Beneficiary)
+            if (isStale(generation)) return@launch
             stopListeningForLocation()
-            resolveWithCachedLocation(fetchStartElapsed)
+            resolveWithCachedLocation(fetchStartElapsed, generation)
         }
         if (trackLocationManagerTimeout) fetchTimeoutJob = fetchCancelJob
 
@@ -327,7 +348,8 @@ class LocationCaptureHelper(
 
     /** No fresh fix within the fetch timeout — try a cached last-known location (GPS, then network) before giving up. */
     @SuppressLint("MissingPermission")
-    private fun resolveWithCachedLocation(fetchStartElapsed: Long) {
+    private fun resolveWithCachedLocation(fetchStartElapsed: Long, generation: Int) {
+        if (isStale(generation)) return
         if (skipCachedFallback()) return
         // This is a terminal outcome (Captured or Failed either way) — the 75s master watchdog
         // must not be allowed to fire later and clobber whatever we're about to set.

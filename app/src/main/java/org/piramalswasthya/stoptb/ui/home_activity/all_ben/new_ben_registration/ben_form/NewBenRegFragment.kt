@@ -168,7 +168,7 @@ class NewBenRegFragment : Fragment() {
 
         // Submit button
         binding.btnSubmit.setOnClickListener {
-            if (validateCurrentPage()) {
+            if (validateCurrentPage() && validateGpsUnavailableReason()) {
                 showPreview()
             }
         }
@@ -456,10 +456,20 @@ class NewBenRegFragment : Fragment() {
         if (_binding == null) return
         val locationOk = when {
             viewModel.isEditingExisting && !viewModel.locationOverridden -> true
-            viewModel.isStandalone || viewModel.isEditingExisting -> viewModel.isLocationValid()
+            // GPS Unavailable ticked: stays tappable so a missing reason is reported on Submit
+            viewModel.isStandalone || viewModel.isEditingExisting ->
+                viewModel.isLocationValid() || viewModel.isGpsUnavailable.value
             else -> true
         }
         binding.btnSubmit.isEnabled = locationOk
+    }
+
+    private fun validateGpsUnavailableReason(): Boolean {
+        if (!isLocationEditable() || viewModel.isCampSite.value || !viewModel.isGpsUnavailable.value) return true
+        if (!viewModel.gpsUnavailableReason.value.isNullOrBlank()) return true
+        binding.tilReason.error = getString(R.string.loc_err_reason_required)
+        binding.nestedScroll.post { binding.nestedScroll.smoothScrollTo(0, binding.cardLocation.top) }
+        return false
     }
 
     private fun onUpdateLocationToggled(index: Int) {
