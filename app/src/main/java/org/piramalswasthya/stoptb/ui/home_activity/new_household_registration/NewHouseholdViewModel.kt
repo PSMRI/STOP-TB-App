@@ -153,8 +153,11 @@ class NewHouseholdViewModel @Inject constructor(
                 household.let { hh ->
                     when {
                         hh.isGpsUnavailable -> {
-                            _isGpsUnavailable.emit(true)
-                            _gpsUnavailableReason.emit(hh.gpsUnavailableReason)
+                            // The camp-site reason belongs to "camp site = Yes", not to the GPS Unavailable checkbox
+                            if (hh.gpsUnavailableReason != CAMP_SITE_REASON) {
+                                _isGpsUnavailable.emit(true)
+                                _gpsUnavailableReason.emit(hh.gpsUnavailableReason)
+                            }
                             _locationState.emit(LocationState.Idle)
                         }
                         hh.gpsLatitude != null && hh.gpsLongitude != null && hh.digipin != null -> {
@@ -185,7 +188,7 @@ class NewHouseholdViewModel @Inject constructor(
 
     fun onLocationResult(lat: Double, lon: Double, detail: String? = null) {
 
-        if (_isCampSite.value) return
+        if (_isCampSite.value || _isGpsUnavailable.value) return
 
         val digipin = DigiPinHelper.generate(lat, lon)
         if (digipin == null) {
@@ -207,19 +210,25 @@ class NewHouseholdViewModel @Inject constructor(
     }
 
     fun onLocationFailed(reason: LocationState.Failed, detail: String? = null) {
-        if (_isCampSite.value) return
+        if (_isCampSite.value || _isGpsUnavailable.value) return
         Timber.tag(GpsDiagnostics.TAG).w("onLocationFailed: reason=$reason detail=$detail")
         _locationDetail.value = detail
         _locationState.value = reason
     }
 
     fun onGpsUnavailableToggled(checked: Boolean) {
+        if (_isGpsUnavailable.value == checked) return
         _isGpsUnavailable.value = checked
+        _gpsUnavailableReason.value = null
         if (checked) {
+            _locationDetail.value = null
             _locationState.value = LocationState.Idle
-        } else {
-            _gpsUnavailableReason.value = null
         }
+    }
+
+    fun restoreGpsUnavailable(checked: Boolean, reason: String?) {
+        _isGpsUnavailable.value = checked
+        _gpsUnavailableReason.value = reason
     }
 
     fun onGpsUnavailableReasonSelected(reason: String?) {
@@ -256,7 +265,9 @@ class NewHouseholdViewModel @Inject constructor(
         }
     }
 
+    // "Update location = No": the capture kept for camp site Yes → No belongs to the dropped update
     fun restoreLocationState(state: LocationState) {
+        locationBeforeCampSite = null
         _locationDetail.value = null
         _locationState.value = state
     }
@@ -267,7 +278,8 @@ class NewHouseholdViewModel @Inject constructor(
 
 
     fun isLocationValid(): Boolean =
-        _isCampSite.value || locationState.value is LocationState.Captured
+        _isCampSite.value || locationState.value is LocationState.Captured ||
+            (_isGpsUnavailable.value && !_gpsUnavailableReason.value.isNullOrBlank())
 
     // ─── Save ─────────────────────────────────────────────────────────────────
 
