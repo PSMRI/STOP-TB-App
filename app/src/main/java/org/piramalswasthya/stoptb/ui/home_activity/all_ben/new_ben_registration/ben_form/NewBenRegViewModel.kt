@@ -128,6 +128,8 @@ class NewBenRegViewModel @Inject constructor(
         private set
     var originalCampSite = false
         private set
+    private var originalGpsUnavailable = false
+    private var originalGpsUnavailableReason: String? = null
 
     // Starts the edit session once; later calls (e.g. from a recreated view) leave it as is.
     fun startEditSession() {
@@ -135,6 +137,8 @@ class NewBenRegViewModel @Inject constructor(
         isEditingExisting = true
         originalLocationState = _locationState.value
         originalCampSite = _isCampSite.value
+        originalGpsUnavailable = _isGpsUnavailable.value
+        originalGpsUnavailableReason = _gpsUnavailableReason.value
         locationOverridden = false
     }
 
@@ -362,11 +366,12 @@ class NewBenRegViewModel @Inject constructor(
         // A saved beneficiary keeps its own location (it may have been updated separately from the household).
         // `ben` is only initialised for an existing beneficiary; check first so a new registration doesn't crash.
         val benHasOwnLocation = benIdFromArgs != 0L && benHasOwnLocation(ben)
+        // Only the camp-site reason means "camp site = Yes"; any other reason is the GPS Unavailable checkbox.
         if (benHasOwnLocation) {
             if (ben.isGpsUnavailable) {
                 _isGpsUnavailable.value = true
                 _gpsUnavailableReason.value = ben.gpsUnavailableReason
-                _isCampSite.value = true
+                _isCampSite.value = ben.gpsUnavailableReason == CAMP_SITE_REASON
             } else {
                 _locationState.value = LocationState.Captured(
                     lat = ben.gpsLatitude!!,
@@ -379,7 +384,7 @@ class NewBenRegViewModel @Inject constructor(
             if (household.isGpsUnavailable) {
                 _isGpsUnavailable.value = true
                 _gpsUnavailableReason.value = household.gpsUnavailableReason
-                _isCampSite.value = true
+                _isCampSite.value = household.gpsUnavailableReason == CAMP_SITE_REASON
             } else if (household.gpsLatitude != null && household.gpsLongitude != null && household.digipin != null) {
                 _locationState.value = LocationState.Captured(
                     lat = household.gpsLatitude!!,
@@ -419,7 +424,7 @@ class NewBenRegViewModel @Inject constructor(
     fun setFetching() { _locationState.value = LocationState.Fetching }
 
     fun onLocationResult(lat: Double, lon: Double, detail: String? = null) {
-        if (_isCampSite.value) return
+        if (_isCampSite.value || _isGpsUnavailable.value) return
         val digipin = DigiPinHelper.generate(lat, lon)
         if (digipin == null) {
             Timber.tag(GpsDiagnostics.TAG).w("onLocationResult rejected: lat=$lat lon=$lon is outside supported bounds")
@@ -434,25 +439,39 @@ class NewBenRegViewModel @Inject constructor(
     }
 
     fun onLocationFailed(reason: LocationState.Failed, detail: String? = null) {
-        if (_isCampSite.value) return
+        if (_isCampSite.value || _isGpsUnavailable.value) return
         Timber.tag(GpsDiagnostics.TAG).w("onLocationFailed: reason=$reason detail=$detail")
         _locationDetail.value = detail
         _locationState.value = reason
     }
 
     fun onGpsUnavailableToggled(checked: Boolean) {
+        if (_isGpsUnavailable.value == checked) return
         _isGpsUnavailable.value = checked
-        if (checked) _locationState.value = LocationState.Idle
-        else _gpsUnavailableReason.value = null
+        _gpsUnavailableReason.value = null
+        if (checked) {
+            _locationDetail.value = null
+            _locationState.value = LocationState.Idle
+        }
     }
 
     fun onGpsUnavailableReasonSelected(reason: String?) { _gpsUnavailableReason.value = reason }
+
+    // Puts back the checkbox + reason the record opened with ("update location = No")
+    fun restoreOriginalGpsUnavailable() {
+        _isGpsUnavailable.value = originalGpsUnavailable
+        _gpsUnavailableReason.value = originalGpsUnavailableReason
+    }
 
     fun onCampSiteChanged(camp: Boolean) {
         _isCampSite.value = camp
         if (camp) {
             _locationDetail.value = null
             _locationState.value = LocationState.Idle
+        } else if (_gpsUnavailableReason.value == CAMP_SITE_REASON) {
+            // The camp-site reason is not a GPS Unavailable reason
+            _isGpsUnavailable.value = false
+            _gpsUnavailableReason.value = null
         }
     }
 
@@ -463,7 +482,9 @@ class NewBenRegViewModel @Inject constructor(
 
 
 
-    fun isLocationValid(): Boolean = _isCampSite.value || locationState.value is LocationState.Captured
+    fun isLocationValid(): Boolean =
+        _isCampSite.value || locationState.value is LocationState.Captured ||
+            (_isGpsUnavailable.value && !_gpsUnavailableReason.value.isNullOrBlank())
 
     // ─── Save ────────────────────────────────────────────────────────────
     private fun getSpouseRegistrationRelationToHeadId(
@@ -625,6 +646,13 @@ class NewBenRegViewModel @Inject constructor(
                             ben.gpsTimestamp = locState.timestamp
                             ben.isGpsUnavailable = false
                             ben.gpsUnavailableReason = null
+                        } else if (_isGpsUnavailable.value) {
+                            ben.gpsLatitude = null
+                            ben.gpsLongitude = null
+                            ben.digipin = null
+                            ben.gpsTimestamp = null
+                            ben.isGpsUnavailable = true
+                            ben.gpsUnavailableReason = _gpsUnavailableReason.value
                         }
                     } else if (usesHouseholdLocation) {
                         // Same rule as the restore in setUpPage, so what is saved is what the form showed.

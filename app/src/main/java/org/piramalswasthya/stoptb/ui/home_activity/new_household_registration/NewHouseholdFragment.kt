@@ -6,6 +6,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -21,12 +22,14 @@ import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.databinding.AlertConsentBinding
 import org.piramalswasthya.stoptb.databinding.FragmentNewHouseholdBinding
 import org.piramalswasthya.stoptb.helpers.Konstants
+import org.piramalswasthya.stoptb.helpers.Languages
 import org.piramalswasthya.stoptb.helpers.LocationCaptureHelper
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.model.LocationState
 import org.piramalswasthya.stoptb.model.Permission
 import org.piramalswasthya.stoptb.ui.home_activity.new_household_registration.NewHouseholdViewModel.State
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
+import org.piramalswasthya.stoptb.utils.HelperUtil
 import org.piramalswasthya.stoptb.utils.scrollToFormValidationError
 import org.piramalswasthya.stoptb.work.WorkerUtils
 import timber.log.Timber
@@ -53,6 +56,16 @@ class NewHouseholdFragment : Fragment() {
     private var updateLocationRequested = false
 
     private var originalLocationState: LocationState? = null
+
+    // GPS Unavailable checkbox + reason when "update location = Yes" was chosen, restored on "No"
+    private var originalGpsUnavailable: Pair<Boolean, String?>? = null
+
+    // Reasons shown in the user's language; the English one is saved (like the camp-site reason)
+    private val gpsReasons by lazy { resources.getStringArray(R.array.loc_gps_unavailable_reasons) }
+    private val gpsReasonsEnglish by lazy {
+        HelperUtil.getLocalizedResources(requireContext(), Languages.ENGLISH)
+            .getStringArray(R.array.loc_gps_unavailable_reasons)
+    }
 
     private val sttContract = registerForActivityResult(SpeechToTextContract()) { value ->
         viewModel.updateValueByIdAndReturnListIndex(micClickedElementId, value)
@@ -96,6 +109,7 @@ class NewHouseholdFragment : Fragment() {
 
         setupFormAdapter()
         setupButtons()
+        setupReasonDropdown()
         observeViewModel()
 
         // Auto-capture on first open (prompts for permission if missing)
@@ -162,6 +176,14 @@ class NewHouseholdFragment : Fragment() {
             refreshLocation()
         }
 
+        // GPS Unavailable checkbox (camp site = No only — its section is hidden for camp site = Yes)
+        binding.cbGpsUnavailable.setOnCheckedChangeListener { _, checked ->
+            if (checked == viewModel.isGpsUnavailable.value) return@setOnCheckedChangeListener
+            if (checked) cancelLocationFetch()
+            viewModel.onGpsUnavailableToggled(checked)
+            binding.tilReason.error = null
+            if (!checked) autoCaptureLocation()
+        }
 
 
 
@@ -211,6 +233,22 @@ class NewHouseholdFragment : Fragment() {
                 if (camp) cancelLocationFetch()
                 updateLocationControls()
                 updateSubmitButtonState()
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.isGpsUnavailable.collect { unavailable ->
+                if (binding.cbGpsUnavailable.isChecked != unavailable) {
+                    binding.cbGpsUnavailable.isChecked = unavailable
+                }
+                updateLocationControls()
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.gpsUnavailableReason.collect { reason ->
+                val shown = displayedGpsReason(reason)
+                if (binding.acvReason.text.toString() != shown) binding.acvReason.setText(shown, false)
             }
         }
 
@@ -379,6 +417,8 @@ class NewHouseholdFragment : Fragment() {
 
     private fun setStatusText(text: String, colorHex: String) {
         binding.tvLocationStatus.text = text
+        // An empty chip still draws its background as a small dot
+        binding.tvLocationStatus.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
         try {
             binding.tvLocationStatus.setTextColor(android.graphics.Color.parseColor(colorHex))
         } catch (_: Exception) {}
@@ -483,7 +523,11 @@ class NewHouseholdFragment : Fragment() {
 
     private fun validateLocationSection(): Boolean {
         if (viewModel.isLocationValid()) return true
-        Toast.makeText(context, getString(R.string.loc_err_location_required), Toast.LENGTH_LONG).show()
+        if (viewModel.isGpsUnavailable.value) {
+            binding.tilReason.error = getString(R.string.loc_err_reason_required)
+        } else {
+            Toast.makeText(context, getString(R.string.loc_err_location_required), Toast.LENGTH_LONG).show()
+        }
         binding.nestedScroll.post {
             binding.nestedScroll.smoothScrollTo(0, binding.cardLocation.top)
         }
@@ -547,8 +591,35 @@ class NewHouseholdFragment : Fragment() {
 
     private fun updateLocationControls() {
         if (_binding == null) return
+        val editable = isLocationEditable()
+        val gpsUnavailable = viewModel.isGpsUnavailable.value
         binding.btnRefreshLocation.isEnabled =
-            isLocationEditable() && viewModel.locationState.value !is LocationState.Fetching
+            editable && !gpsUnavailable && viewModel.locationState.value !is LocationState.Fetching
+        // Lives inside the GPS section, so camp site = Yes hides it with that section
+        binding.cbGpsUnavailable.visibility = if (editable || gpsUnavailable) View.VISIBLE else View.GONE
+        binding.cbGpsUnavailable.isEnabled = editable
+        binding.llGpsReason.visibility = if (gpsUnavailable) View.VISIBLE else View.GONE
+        binding.tilDigipin.visibility = if (gpsUnavailable) View.GONE else View.VISIBLE
+        binding.tilReason.isEnabled = editable
+        binding.acvReason.isEnabled = editable
+    }
+
+    private fun setupReasonDropdown() {
+        binding.acvReason.setAdapter(
+            ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, gpsReasons)
+        )
+        binding.acvReason.setOnItemClickListener { _, _, position, _ ->
+            viewModel.onGpsUnavailableReasonSelected(gpsReasonsEnglish.getOrNull(position) ?: gpsReasons[position])
+            binding.tilReason.error = null
+            updateSubmitButtonState()
+        }
+    }
+
+    // Saved English reason → the same reason in the user's language (any other stored text is shown as is)
+    private fun displayedGpsReason(reason: String?): String {
+        if (reason.isNullOrBlank()) return ""
+        val index = gpsReasonsEnglish.indexOf(reason)
+        return if (index >= 0) gpsReasons.getOrNull(index) ?: reason else reason
     }
 
     private fun onCampSiteToggled(index: Int) {
@@ -556,7 +627,7 @@ class NewHouseholdFragment : Fragment() {
         viewModel.onCampSiteChanged(index == 0)      // 0 = Yes, 1 = No
         if (viewModel.isCampSite.value) {
             cancelLocationFetch()
-        } else {
+        } else if (!viewModel.isGpsUnavailable.value) {
             val s = viewModel.locationState.value
             if (s !is LocationState.Captured && s !is LocationState.Fetching) autoCaptureLocation()
         }
@@ -564,13 +635,18 @@ class NewHouseholdFragment : Fragment() {
 
     private fun onUpdateLocationToggled(index: Int) {
         if (index == 0) {   // Yes
-            if (originalLocationState == null) originalLocationState = viewModel.locationState.value
+            if (originalLocationState == null) {
+                originalLocationState = viewModel.locationState.value
+                originalGpsUnavailable = viewModel.isGpsUnavailable.value to viewModel.gpsUnavailableReason.value
+            }
             updateLocationRequested = true
             updateLocationControls()
-            if (!viewModel.isCampSite.value) autoCaptureLocation()
+            if (!viewModel.isCampSite.value && !viewModel.isGpsUnavailable.value) autoCaptureLocation()
         } else {            // No → drop any new capture, keep the saved location
             updateLocationRequested = false
             cancelLocationFetch()
+            originalGpsUnavailable?.let { (checked, reason) -> viewModel.restoreGpsUnavailable(checked, reason) }
+            originalGpsUnavailable = null
             originalLocationState?.let { viewModel.restoreLocationState(it) }
             originalLocationState = null
             updateLocationControls()
