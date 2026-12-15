@@ -1851,6 +1851,18 @@ abstract class InAppDb : RoomDatabase() {
             }
         }
 
+        // STOP-964: height and weight entered the wrong way round give a BMI the server rejects
+        // (above 999.99), so the record never syncs. Drop that BMI once so it syncs; the wrong
+        // height and weight make the form ask for re-entry (see BenDao.isAnthropometryFilled).
+        val MIGRATION_78_79 = object : Migration(78, 79) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "UPDATE BENEFICIARY SET bmi = NULL WHERE isDraft = 0 AND syncState IN (0, 1) " +
+                        "AND processed IN ('N', 'U') AND (bmi < 5 OR bmi > 99)"
+                )
+            }
+        }
+
         // Same SQL Room generates for TbBenSummary (schemas/74.json).
         private const val TB_BEN_SUMMARY_CREATE = "CREATE TABLE IF NOT EXISTS `TB_BEN_SUMMARY` (`beneficiaryId` INTEGER NOT NULL," +
             " `hasScreening` INTEGER NOT NULL, `pregVitals` INTEGER NOT NULL, `xrayList` INTEGER NOT NULL," +
@@ -2407,7 +2419,7 @@ abstract class InAppDb : RoomDatabase() {
 
 
         // Bump together with a new MIGRATION_x_y added to MIGRATIONS below.
-        const val DB_VERSION = 78
+        const val DB_VERSION = 79
 
         // Oldest schema version that can be migrated in place.
         const val OLDEST_MIGRATABLE_VERSION = 2
@@ -2490,7 +2502,8 @@ abstract class InAppDb : RoomDatabase() {
             MIGRATION_74_75,
             MIGRATION_75_76,
             MIGRATION_76_77,
-            MIGRATION_77_78
+            MIGRATION_77_78,
+            MIGRATION_78_79
         )
 
         fun getInstance(appContext: Context): InAppDb {

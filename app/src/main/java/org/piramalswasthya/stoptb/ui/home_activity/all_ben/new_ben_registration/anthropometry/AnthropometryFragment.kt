@@ -113,18 +113,20 @@ class AnthropometryFragment : Fragment() {
         }
         viewModel.existingAnthropometry.observe(viewLifecycleOwner) { ben ->
             ben ?: return@observe
+            // STOP-964: wrong height and weight stay unlocked and show empty, to be entered again.
+            val reenterMeasurements = hasOutOfRangeBmi(ben)
             // Lock form FIRST so that setText below does not trigger the HWC alert in view mode
-            lockFormIfExistingData(ben)
+            if (!reenterMeasurements) lockFormIfExistingData(ben)
             binding.tvAgeGender.text = ben.getAgeGenderDisplayString()
             setPickerValue(
                 binding.weightPicker,
-                ben.weight?.formatOneDecimal() ?: DEFAULT_MEASUREMENT
+                ben.weight?.takeUnless { reenterMeasurements }?.formatOneDecimal() ?: DEFAULT_MEASUREMENT
             )
             setPickerValue(
                 binding.heightPicker,
-                ben.height?.formatOneDecimal() ?: DEFAULT_MEASUREMENT
+                ben.height?.takeUnless { reenterMeasurements }?.formatOneDecimal() ?: DEFAULT_MEASUREMENT
             )
-            binding.etBmi.setText(ben.bmi?.formatOneDecimal().orEmpty())
+            binding.etBmi.setText(ben.bmi?.takeUnless { reenterMeasurements }?.formatOneDecimal().orEmpty())
             binding.etTemperature.setText(ben.temperature?.formatOneDecimal().orEmpty())
             selectTemperatureRange(ben.temperature)
         }
@@ -299,6 +301,16 @@ class AnthropometryFragment : Fragment() {
             else -> binding.rbTempNormal.isChecked = true
         }
         isUpdatingTemperatureSelection = false
+    }
+
+    // STOP-964: height and weight entered the wrong way round (e.g. 30 cm, 250 kg). Same check as
+    // BenDao's ANTHROPOMETRY_BMI_OUT_OF_RANGE, which keeps such a record out of "filled".
+    private fun hasOutOfRangeBmi(ben: org.piramalswasthya.stoptb.model.BenRegCache): Boolean {
+        val bmi = viewModel.calculateBmi(
+            heightCm = ben.height?.toString(),
+            weightKg = ben.weight?.toString()
+        ) ?: return false
+        return bmi !in MIN_BMI..MAX_BMI
     }
 
     private fun lockFormIfExistingData(ben: org.piramalswasthya.stoptb.model.BenRegCache) {
