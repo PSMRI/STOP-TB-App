@@ -66,6 +66,16 @@ internal const val LIQUID_CULTURE_REFERRAL_CONDITION = """(
     benId IN (SELECT beneficiaryId FROM TB_BEN_SUMMARY WHERE lc = 1)
 )"""
 
+/**
+ * STOP-964: saved height and weight give a BMI outside 5–99 (entered the wrong way round). Such
+ * anthropometry doesn't count as filled, so the form opens for re-entry. Same BMI as
+ * AnthropometryViewModel.calculateBmi, same range as AnthropometryFragment.
+ */
+internal const val ANTHROPOMETRY_BMI_OUT_OF_RANGE = """(
+    IFNULL(height, 0) > 0 AND IFNULL(weight, 0) > 0
+    AND ROUND(weight * 10000.0 / (height * height), 1) NOT BETWEEN 5 AND 99
+)"""
+
 @Dao
 interface BenDao :
     BenSearchQueries,
@@ -325,6 +335,7 @@ interface BenDao :
                 OR bmi IS NOT NULL
                 OR temperature IS NOT NULL
             )
+            AND NOT $ANTHROPOMETRY_BMI_OUT_OF_RANGE
         """)
 
 
@@ -335,6 +346,7 @@ interface BenDao :
         SELECT beneficiaryId FROM BENEFICIARY
         WHERE beneficiaryId IN (:benIds) AND isDeactivate = 0 AND isDraft = 0
         AND (height IS NOT NULL OR weight IS NOT NULL OR bmi IS NOT NULL OR temperature IS NOT NULL)
+        AND NOT $ANTHROPOMETRY_BMI_OUT_OF_RANGE
     """)
     fun getAnthropometryFilledBenIdsIn(benIds: Collection<Long>): Flow<List<Long>>
 
@@ -342,7 +354,8 @@ interface BenDao :
     @Query("""
         SELECT EXISTS(SELECT 1 FROM BENEFICIARY
         WHERE beneficiaryId = :benId AND isDeactivate = 0 AND isDraft = 0
-        AND (height IS NOT NULL OR weight IS NOT NULL OR bmi IS NOT NULL OR temperature IS NOT NULL))
+        AND (height IS NOT NULL OR weight IS NOT NULL OR bmi IS NOT NULL OR temperature IS NOT NULL)
+        AND NOT $ANTHROPOMETRY_BMI_OUT_OF_RANGE)
     """)
     fun isAnthropometryFilled(benId: Long): Flow<Boolean>
 
