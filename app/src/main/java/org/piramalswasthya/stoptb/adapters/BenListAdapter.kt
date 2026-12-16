@@ -1,5 +1,8 @@
 package org.piramalswasthya.stoptb.adapters
 
+import org.piramalswasthya.stoptb.adapters.bencard.PendingStripBinder
+import org.piramalswasthya.stoptb.configuration.PendingList
+import org.piramalswasthya.stoptb.model.PendingRowInfo
 import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
@@ -122,6 +125,8 @@ class BenListAdapter(
             get() = orderBinder.block
         private val addSpouseOrNull: RvItemBenAddSpouseBinding?
             get() = binding.addSpouseStub.binding as? RvItemBenAddSpouseBinding
+
+        private val pendingStripBinder = PendingStripBinder(binding)
 
         /** Called from the adapters' onViewRecycled: drops the pending refresh and stops spinners. */
         fun onRecycled() = orderBinder.onRecycled()
@@ -256,9 +261,12 @@ class BenListAdapter(
             householdHeadNameMap: Map<Long, String> = emptyMap(),
             showAddMemberButton: Boolean = false,
             showVillageName: Boolean = false,
-            tbSuspectedList: List<TBSuspectedCache> = emptyList()
+            tbSuspectedList: List<TBSuspectedCache> = emptyList(),
+            pendingList: PendingList? = null,
+            pendingRow: PendingRowInfo? = null
         ) {
             orderBinder.cancelHubRefresh()
+            pendingStripBinder.bind(pendingList, pendingRow)
             binding.btnAbha.visibility = View.VISIBLE
             if (!showSyncIcon) item.syncState = null
             binding.ben = item

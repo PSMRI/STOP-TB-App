@@ -47,6 +47,9 @@ import androidx.room.PrimaryKey
         Index(name = "ind_tbsum_presumptive", value = ["presumptive"]),
         Index(name = "ind_tbsum_tpt", value = ["tptIndex"]),
         Index(name = "ind_tbsum_known_tb", value = ["knownTbCase"]),
+        // Pending X-ray / NAAT pages: oldest referral first.
+        Index(name = "ind_tbsum_xray_pend", value = ["xrayPend", "xrayRef", "beneficiaryId"]),
+        Index(name = "ind_tbsum_tn_pend", value = ["tnPend", "tnRef", "beneficiaryId"]),
     ]
 )
 data class TbBenSummary(
@@ -87,4 +90,18 @@ data class TbBenSummary(
     val genKey: Long,
     /** caFixed or caD0: may be on the Clinical Assessment list (the rest is checked per row). */
     val caCand: Int,
+    /** 1 while the X-ray has no final result and no reason for not doing it (AI Invalid stays 1). */
+    val xrayOpen: Int,
+    /** 1 while the NAAT has no final result and no reason for not doing it (Invalid stays 1). */
+    val tnOpen: Int,
+    /** Date referred for X-ray: latest TB screening visit (0 when none). */
+    val xrayRef: Long,
+    /** Date referred for NAAT: sputum collection date, else latest TB screening visit (0 when none). */
+    val tnRef: Long,
+    /** Registration reproductive status is pregnant. */
+    val benPreg: Int,
+    /** On the Pending X-ray list: source 6 rule and xrayOpen. */
+    val xrayPend: Int,
+    /** On the Pending NAAT list: source 7 rule and tnOpen. */
+    val tnPend: Int,
 )

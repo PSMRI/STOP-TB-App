@@ -171,6 +171,48 @@
 
     </LinearLayout>
 
+    <!-- Shown on Pending lists the user's roles can only view. -->
+    <TextView
+        android:id="@+id/tv_view_only"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/margin_normal"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="@dimen/margin_normal"
+        android:background="@drawable/bg_dashboard_chip"
+        android:drawablePadding="@dimen/padding_small"
+        android:fontFamily="@font/roboto_medium"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="@dimen/padding_normal"
+        android:paddingVertical="@dimen/padding_small"
+        android:text="@string/pending_list_view_only"
+        android:textColor="?attr/colorPrimary"
+        android:textSize="13sp"
+        android:visibility="gone"
+        app:drawableStartCompat="@drawable/ic_lock_view_only"
+        app:drawableTint="?attr/colorPrimary"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/ll_quick_refresh"
+        tools:visibility="visible" />
+
+    <!-- Sort order of the Pending lists that sort by date. -->
+    <TextView
+        android:id="@+id/tv_sort_label"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/margin_normal"
+        android:layout_marginTop="@dimen/margin_small"
+        android:layout_marginEnd="@dimen/margin_normal"
+        android:gravity="end"
+        android:text="@string/pending_list_sort_label"
+        android:textColor="?attr/colorPrimary"
+        android:textSize="12sp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/tv_view_only" />
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_any"
         android:layout_width="match_parent"
@@ -178,7 +220,7 @@
         android:layout_marginTop="@dimen/margin_small"
         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
         app:layout_constraintBottom_toTopOf="@id/btn_next_page"
-        app:layout_constraintTop_toBottomOf="@+id/ll_quick_refresh"
+        app:layout_constraintTop_toBottomOf="@+id/tv_sort_label"
         tools:itemCount="2"
         tools:listitem="@layout/rv_item_household" />
 

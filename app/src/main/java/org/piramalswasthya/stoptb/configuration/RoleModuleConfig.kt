@@ -19,8 +19,8 @@ object RoleModuleConfig {
             // release-2.4: Nikshay missing-data disabled, re-enable later (restore the commented lines below)
             // homeModules = setOf(AppModule.HOUSEHOLD, AppModule.BENEFICIARIES, AppModule.MISSING_DATA_BENEFICIARIES, AppModule.NON_HOUSEHOLD),
             // multiRoleHomeModules = setOf(AppModule.HOUSEHOLD, AppModule.BENEFICIARIES, AppModule.MISSING_DATA_BENEFICIARIES, AppModule.NON_HOUSEHOLD),
-            homeModules = setOf(AppModule.HOUSEHOLD, AppModule.BENEFICIARIES, AppModule.NON_HOUSEHOLD),
-            multiRoleHomeModules = setOf(AppModule.HOUSEHOLD, AppModule.BENEFICIARIES, AppModule.NON_HOUSEHOLD),
+            homeModules = setOf(AppModule.HOUSEHOLD, AppModule.BENEFICIARIES, AppModule.NON_HOUSEHOLD, AppModule.PENDING_LIST),
+            multiRoleHomeModules = setOf(AppModule.HOUSEHOLD, AppModule.BENEFICIARIES, AppModule.NON_HOUSEHOLD, AppModule.PENDING_LIST),
             syncShowCounsellingStatusRow = false,
             syncBottomSheetRowFilter = SyncRowFilter.REGISTRAR_ROWS_ONLY,
             examineRowSet = ExamineRowSet.ANTHROPOMETRY_AND_TB_SCREENING_ONLY,
@@ -45,9 +45,9 @@ object RoleModuleConfig {
         AppRole.NURSE to ModulePrivilege(
             homeModules = setOf(
                 AppModule.HOUSEHOLD, AppModule.BENEFICIARIES, AppModule.NON_HOUSEHOLD,
-                AppModule.TUBERCULOSIS, AppModule.REFERRAL
+                AppModule.TUBERCULOSIS, AppModule.REFERRAL, AppModule.PENDING_LIST
             ),
-            multiRoleHomeModules = setOf(AppModule.REFERRAL, AppModule.TUBERCULOSIS),
+            multiRoleHomeModules = setOf(AppModule.REFERRAL, AppModule.TUBERCULOSIS, AppModule.PENDING_LIST),
             syncShowCounsellingStatusRow = false,
             syncBottomSheetRowFilter = SyncRowFilter.ALL_EXCEPT_COUNSELLING,
             examineRowSet = ExamineRowSet.ALL_FOUR,
@@ -73,7 +73,7 @@ object RoleModuleConfig {
         AppRole.COUNSELING to ModulePrivilege(
             homeModules = setOf(
                 AppModule.HOUSEHOLD, AppModule.BENEFICIARIES, AppModule.NON_HOUSEHOLD,
-                AppModule.TUBERCULOSIS, AppModule.REFERRAL
+                AppModule.TUBERCULOSIS, AppModule.REFERRAL, AppModule.PENDING_LIST
             ),
             // Includes Referral/Tuberculosis alongside the 4 counselling modules — needed so a
             // Registrar+Counsellor account (no Nurse tab) can still reach them. RoleManager
@@ -81,7 +81,7 @@ object RoleModuleConfig {
             multiRoleHomeModules = setOf(
                 AppModule.COUNSELLING, AppModule.CONTACT_TRACING,
                 AppModule.TB_TREATMENT_FOLLOWUP, AppModule.TPT,
-                AppModule.REFERRAL, AppModule.TUBERCULOSIS
+                AppModule.REFERRAL, AppModule.TUBERCULOSIS, AppModule.PENDING_LIST
             ),
             syncShowCounsellingStatusRow = true,
             syncBottomSheetRowFilter = SyncRowFilter.COUNSELLING_ROWS_ONLY,
@@ -109,8 +109,8 @@ object RoleModuleConfig {
             tbScreeningPermission = Permission.VIEW
         ),
         AppRole.LAB_TECHNICIAN to ModulePrivilege(
-            homeModules = setOf(AppModule.BENEFICIARIES, AppModule.REFERRAL, AppModule.TUBERCULOSIS),
-            multiRoleHomeModules = setOf(AppModule.BENEFICIARIES, AppModule.REFERRAL, AppModule.TUBERCULOSIS),
+            homeModules = setOf(AppModule.BENEFICIARIES, AppModule.REFERRAL, AppModule.TUBERCULOSIS, AppModule.PENDING_LIST),
+            multiRoleHomeModules = setOf(AppModule.BENEFICIARIES, AppModule.REFERRAL, AppModule.TUBERCULOSIS, AppModule.PENDING_LIST),
             syncShowCounsellingStatusRow = false,
             syncBottomSheetRowFilter = SyncRowFilter.ALL_EXCEPT_COUNSELLING,
             examineRowSet = ExamineRowSet.ANTHROPOMETRY_AND_TB_SCREENING_ONLY,

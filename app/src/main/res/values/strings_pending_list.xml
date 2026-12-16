@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="icon_title_pending_list">Pending List</string>
+    <string name="home_card_pending_list_subtitle">NAAT, X-ray, screening, DR-TB and priority visits</string>
+    <string name="pending_list_naat">NAAT</string>
+    <string name="pending_list_naat_subtitle">Referred for NAAT, result not recorded</string>
+    <string name="pending_list_chest_xray_subtitle">Referred for X-ray, result not recorded</string>
+    <string name="pending_list_symptomatic">Symptomatic</string>
+    <string name="pending_list_symptomatic_subtitle">Anthropometry done, symptom screening pending</string>
+    <string name="pending_list_dr_tb">DR-TB</string>
+    <string name="pending_list_dr_tb_subtitle">DR-TB confirmed, next step pending</string>
+    <string name="pending_list_priority_visits">Priority Visits</string>
+    <string name="pending_list_priority_visits_subtitle">Household contacts, age 60+, indoor air pollution</string>
+    <string name="pending_list_view_only">View only for your role</string>
+    <string name="pending_list_referral_reason">Referral reason</string>
+    <string name="pending_list_invalid_repeat">Invalid: Repeat Test</string>
+    <string name="pending_list_referred_on">PENDING · Referred %1$s</string>
+    <string name="pending_list_referred_unknown">PENDING · Referral date not recorded</string>
+    <plurals name="pending_list_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="pending_list_reason_xray_abnormal">Abnormal but not TB presumptive</string>
+    <string name="pending_list_reason_screening_done">TB screening done</string>
+    <string name="pending_list_reason_pregnant">Pregnant</string>
+    <string name="pending_list_reason_xray_presumptive">X-ray presumptive</string>
+    <string name="pending_list_reason_symptomatic">Symptomatic</string>
+    <string name="pending_list_sort_label">Date referred · oldest first</string>
+</resources>

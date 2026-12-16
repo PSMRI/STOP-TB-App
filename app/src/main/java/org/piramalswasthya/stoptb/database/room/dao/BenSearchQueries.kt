@@ -59,6 +59,20 @@ interface BenSearchQueries {
     @Query(BenListSql.HWC_MATCHES_PAGE)
     suspend fun hwcReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
+    /** Pending List: Digital Chest X-ray. */
+    @Query(BenListSql.PENDING_XRAY_PAGE)
+    suspend fun pendingXrayPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
+    /** Pending List: NAAT. */
+    @Query(BenListSql.PENDING_NAAT_PAGE)
+    suspend fun pendingNaatPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
+    @Query(BenListSql.PENDING_XRAY_MATCHES_PAGE)
+    suspend fun pendingXrayMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
+    @Query(BenListSql.PENDING_NAAT_MATCHES_PAGE)
+    suspend fun pendingNaatMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
     @Query(BenListSql.XRAY_MATCHES_PAGE)
     suspend fun xrayReferralMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 

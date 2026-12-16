@@ -43,6 +43,10 @@ import org.piramalswasthya.stoptb.utils.CommonConstants
 import org.piramalswasthya.stoptb.adapters.BenPagingAdapter
 import org.piramalswasthya.stoptb.contracts.SpeechToTextContract
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
+import org.piramalswasthya.stoptb.adapters.bencard.OrderButtonResolver
+import org.piramalswasthya.stoptb.configuration.IconDataset
+import org.piramalswasthya.stoptb.configuration.PendingList
+import org.piramalswasthya.stoptb.configuration.PendingListConfig
 import org.piramalswasthya.stoptb.databinding.AlertFilterBinding
 import org.piramalswasthya.stoptb.databinding.AlertNewBenBinding
 import android.widget.ArrayAdapter
@@ -204,9 +208,23 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val isReadOnlyReferralList = args.source in READ_ONLY_REFERRAL_SOURCES
-        val showResultButton = args.source == 6 || args.source == 7 || args.source == 8
         val privilege = roleManager.privilegesUnion()
+        // Pending lists: actions follow all the user's roles; otherwise view-only.
+        val pendingList = PendingList.fromSource(args.source)
+        val canActOnPendingList = pendingList != null && PendingListConfig.canAct(pendingList, privilege)
+        val isReadOnlyReferralList = args.source in READ_ONLY_REFERRAL_SOURCES || pendingList != null
+        // Pending X-ray / NAAT rows are the referral list's card, with its order buttons when the user can act.
+        val cardSource = when (pendingList) {
+            PendingList.CHEST_XRAY -> OrderButtonResolver.SOURCE_XRAY
+            PendingList.NAAT -> OrderButtonResolver.SOURCE_TRUENAT
+            else -> args.source
+        }
+        val showResultButton = args.source == 6 || args.source == 7 || args.source == 8 ||
+            (canActOnPendingList && cardSource != args.source)
+        binding.tvViewOnly.visibility =
+            if (pendingList != null && !canActOnPendingList) View.VISIBLE else View.GONE
+        binding.tvSortLabel.visibility =
+            if (pendingList == PendingList.NAAT || pendingList == PendingList.CHEST_XRAY) View.VISIBLE else View.GONE
         Timber.d("RoleManager: showAbhaButton=${privilege.showAbhaButton}, showCallButton=${privilege.showCallButton}")
         val showAbhaButton = privilege.showAbhaButton && !isReadOnlyReferralList && !args.showContactTracingForms
         val showCallButton = privilege.showCallButton && !isReadOnlyReferralList
@@ -364,11 +382,13 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
             showActionButtons = false,
             showResultButton = showResultButton,
             showAnthropometryButton = false,
-            showExamineButton = !isReadOnlyReferralList,
+            showExamineButton = !isReadOnlyReferralList ||
+                    (canActOnPendingList && pendingList == PendingList.SYMPTOMATIC),
             showScreeningStatus = true,
             showRedesignedCard = true,
-            source = args.source,
+            source = cardSource,
             showContactTracingForms = args.showContactTracingForms,
+            pendingList = pendingList,
             // Add Member is a Registrar action; hidden on the Counsellor-only Vulnerable Population list (STOP-771).
             showAddMemberButton = !isReadOnlyReferralList &&
                     args.source != BenListAdapter.VULNERABLE_POPULATION_SOURCE,
@@ -923,6 +943,10 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
                 // Only the Clinical Assessment list (source 10) shows TB_SUSPECTED on the card;
                 // the other lists skip the whole-table read.
+                if (PendingList.fromSource(args.source) != null) launch {
+                    viewModel.pendingRows.collectLatest { rows -> benAdapter.submitPendingRows(rows) }
+                }
+
                 if (args.source == 10) launch {
                     viewModel.allTbSuspected.collectLatest { suspectedList ->
                         benAdapter.submitTbSuspected(suspectedList)
@@ -963,6 +987,8 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 getString(R.string.icon_title_vulnerable_population)
             } else if (args.source == BenListAdapter.ATT_BENEFICIARIES_SOURCE) {
                 getString(R.string.icon_title_att_beneficiaries)
+            } else if (PendingList.fromSource(args.source) != null) {
+                getString(IconDataset.pendingListTitle(PendingList.fromSource(args.source)!!))
             } else {
                 getString(R.string.icon_title_ben)
             }
@@ -979,6 +1005,8 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 R.drawable.ic_clinical_assessment
             } else if (args.source == BenListAdapter.ATT_BENEFICIARIES_SOURCE) {
                 R.drawable.ic_health_medicines
+            } else if (PendingList.fromSource(args.source) != null) {
+                IconDataset.pendingListIcon(PendingList.fromSource(args.source)!!)
             } else {
                 R.drawable.ic__ben
             }

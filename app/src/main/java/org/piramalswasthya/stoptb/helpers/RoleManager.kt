@@ -3,6 +3,7 @@ package org.piramalswasthya.stoptb.helpers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.piramalswasthya.stoptb.configuration.PendingListConfig
 import org.piramalswasthya.stoptb.configuration.RoleModuleConfig
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.model.AppModule
@@ -109,6 +110,10 @@ class RoleManager @Inject constructor(
      */
     fun multiRoleHomeModulesFor(role: AppRole): Set<AppModule> {
         var result = RoleModuleConfig.privilegeFor(role).multiRoleHomeModules
+        // Pending List shows on one tab only.
+        if (role != PendingListConfig.homeTabRole(_assignedRoles)) {
+            result = result - AppModule.PENDING_LIST
+        }
         if (role == AppRole.COUNSELING && AppRole.NURSE in _assignedRoles) {
             result = result - setOf(AppModule.REFERRAL, AppModule.TUBERCULOSIS)
         }

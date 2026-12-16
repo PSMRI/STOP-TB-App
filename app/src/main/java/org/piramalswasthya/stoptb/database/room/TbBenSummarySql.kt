@@ -17,9 +17,11 @@ object TbBenSummarySql {
 
     const val TABLE = "TB_BEN_SUMMARY"
 
-    private const val PRESUMPTIVE_XRAY = "('POSITIVE', 'TB PRESUMPTIVE', 'ABNORMAL BUT NOT TB PRESUMPTIVE')"
+    internal const val PRESUMPTIVE_XRAY = "('POSITIVE', 'TB PRESUMPTIVE', 'ABNORMAL BUT NOT TB PRESUMPTIVE')"
     private const val POSITIVE_NAAT = "('POSITIVE', 'MTB DETECTED', 'TB POSITIVE')"
     private const val NEGATIVE_NAAT = "('NEGATIVE', 'MTB NOT DETECTED', 'TB NEGATIVE')"
+    internal const val XRAY_INVALID = "('AI INVALID RESULT', 'AI INVALID', 'AI_INVALID', 'INVALID')"
+    internal const val NAAT_INVALID = "('INVALID/ERROR', 'INVALID ERROR', 'INVALID_ERROR', 'INVALID', 'ERROR')"
     private const val CA_XRAY_A = "('TB PRESUMPTIVE','ABNORMAL BUT NOT TB PRESUMPTIVE')"
     private const val CA_XRAY_C = "('TB PRESUMPTIVE','ABNORMAL BUT NOT TB PRESUMPTIVE','ABNORMAL (NON-TB PRESUMPTIVE)','ABNORMAL','POSITIVE')"
     private const val CA_NAAT_NEG = "('TB NEGATIVE','MTB NOT DETECTED')"
@@ -45,6 +47,26 @@ object TbBenSummarySql {
         "EXISTS (SELECT 1 FROM $table $alias WHERE $alias.benId = x.benId)"
 
     private fun u(expr: String) = "UPPER(TRIM(IFNULL($expr, '')))"
+
+    private fun filled(expr: String) = "TRIM(IFNULL($expr, '')) != ''"
+
+    /** 1 while no final result and no reason for not doing the test is stored, else 0. Invalid stays open. */
+    private fun open(diagnosticsDone: String, suspectedDone: String) =
+        "(CASE WHEN d.id IS NOT NULL THEN (CASE WHEN $diagnosticsDone THEN 0 ELSE 1 END)" +
+            " ELSE (CASE WHEN ${ex("TB_SUSPECTED", "ts", suspectedDone)} THEN 0 ELSE 1 END) END)"
+
+    private val XRAY_DONE_D = "((${filled("d.chestXRayResult")} AND ${u("d.chestXRayResult")} NOT IN $XRAY_INVALID)" +
+        " OR ${filled("d.reasonNotConductedChestXray")} OR ${filled("d.reasonNotConductedChestXrayOther")}" +
+        " OR ${filled("d.reasonForDenialChestXray")} OR ${filled("d.reasonForDenialChestXrayOther")})"
+    private val XRAY_DONE_TS = "((${filled("ts.chestXRayResult")} AND ${u("ts.chestXRayResult")} NOT IN $XRAY_INVALID)" +
+        " OR ${filled("ts.reasonForRefusalXray")})"
+    private val NAAT_DONE_D = "((${filled("d.naatResult")} AND ${u("d.naatResult")} NOT IN $NAAT_INVALID)" +
+        " OR ${filled("d.reasonNotConductedNaat")} OR ${filled("d.reasonNotConductedNaatOther")}" +
+        " OR ${filled("d.reasonForDenialSputum")} OR ${filled("d.reasonForDenialSputumOther")})"
+    private val NAAT_DONE_TS = "((${filled("ts.naatResult")} AND ${u("ts.naatResult")} NOT IN $NAAT_INVALID)" +
+        " OR ${filled("ts.reasonForRefusalMTB")} OR ${filled("ts.reasonForRefusalSputum")})"
+
+    private const val LAST_SCREENING_DATE = "(SELECT MAX(s.visitDate) FROM TB_SCREENING s WHERE s.benId = x.benId)"
 
     private fun risk(a: String) =
         "(TRIM(IFNULL($a.keyPopulationRiskFactors,'')) != '' AND REPLACE(REPLACE(UPPER($a.keyPopulationRiskFactors), 'NOT_APPLICABLE', ''), '|', '') != '')"
@@ -190,6 +212,14 @@ object TbBenSummarySql {
                     " OR UPPER(IFNULL(td.naatResult, '')) IN $POSITIVE_NAAT OR UPPER(IFNULL(td.liquidCultureResult, '')) = 'POSITIVE')"
             ) +
             " OR " + any("TB_CONFIRMED_TREATMENT", "tc") + ")",
+        // Pending List: test still to be done, and the date the beneficiary was referred for it.
+        "xrayOpen" to open(XRAY_DONE_D, XRAY_DONE_TS),
+        "tnOpen" to open(NAAT_DONE_D, NAAT_DONE_TS),
+        "xrayRef" to "COALESCE($LAST_SCREENING_DATE, 0)",
+        "tnRef" to "COALESCE(d.sputumCollectionDate, $LAST_SCREENING_DATE, 0)",
+        // Registration reproductive status, read by the pending rules (the referral lists check it in their query).
+        "benPreg" to "COALESCE((SELECT CASE WHEN bt.gen_reproductiveStatusId = 1 THEN 1 ELSE 0 END" +
+            " FROM BENEFICIARY bt WHERE bt.beneficiaryId = x.benId), 0)",
         "lastVisit" to "COALESCE(x.lastVisit, 0)",
         // Default list order (BEN_BASIC_CACHE createdDate / regDate are these BENEFICIARY columns).
         "genKey" to "COALESCE((SELECT COALESCE(bt.createdDate, bt.regDate, 0) FROM BENEFICIARY bt WHERE bt.beneficiaryId = x.benId), 0)",
@@ -198,6 +228,9 @@ object TbBenSummarySql {
     /** Columns computed from [COLUMNS] in an outer select. */
     internal val DERIVED: LinkedHashMap<String, String> = linkedMapOf(
         "caCand" to "(caFixed = 1 OR caD0 = 1)",
+        // Pending X-ray / NAAT: the source 6 / 7 rules, test still open.
+        "xrayPend" to "(xrayList = 1 AND pregVitals = 0 AND benPreg = 0 AND xrayOpen = 1)",
+        "tnPend" to "(tnOpen = 1 AND (tnOther = 1 OR (hasScreening = 1 AND (pregVitals = 1 OR benPreg = 1))))",
     )
 
     /** Summary rows for the beneficiary ids returned by [idsSql] (one column named benId). */
@@ -253,14 +286,15 @@ object TbBenSummarySql {
         )
     }
 
-    // BENEFICIARY: the sort key and the temperature rule. Only real changes fire (an upsert
+    // BENEFICIARY: the sort key, the temperature rule and reproductive status. Only real changes fire (an upsert
     // rewrites every column), and only for beneficiaries that have a row or now need one.
     private val BENEFICIARY_TRIGGERS: List<Pair<String, String>> = listOf(
         triggerName("BENEFICIARY", "ins") to "AFTER INSERT ON `BENEFICIARY`" +
             " WHEN NEW.temperature IS NOT NULL AND NEW.temperature >= 100.0" +
             " BEGIN ${refresh("NEW.beneficiaryId")}; END",
-        triggerName("BENEFICIARY", "upd") to "AFTER UPDATE OF `temperature`, `createdDate`, `regDate` ON `BENEFICIARY`" +
-            " WHEN (OLD.temperature IS NOT NEW.temperature OR OLD.createdDate IS NOT NEW.createdDate OR OLD.regDate IS NOT NEW.regDate)" +
+        triggerName("BENEFICIARY", "upd") to "AFTER UPDATE OF `temperature`, `createdDate`, `regDate`, `gen_reproductiveStatusId` ON `BENEFICIARY`" +
+            " WHEN (OLD.temperature IS NOT NEW.temperature OR OLD.createdDate IS NOT NEW.createdDate OR OLD.regDate IS NOT NEW.regDate" +
+            " OR OLD.gen_reproductiveStatusId IS NOT NEW.gen_reproductiveStatusId)" +
             " AND ((NEW.temperature IS NOT NULL AND NEW.temperature >= 100.0)" +
             " OR EXISTS (SELECT 1 FROM $TABLE WHERE beneficiaryId = NEW.beneficiaryId))" +
             " BEGIN ${refresh("NEW.beneficiaryId")}; END",

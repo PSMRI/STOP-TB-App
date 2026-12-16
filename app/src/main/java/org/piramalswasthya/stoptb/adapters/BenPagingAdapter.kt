@@ -1,5 +1,7 @@
 package org.piramalswasthya.stoptb.adapters
 
+import org.piramalswasthya.stoptb.configuration.PendingList
+import org.piramalswasthya.stoptb.model.PendingRowInfo
 import android.view.ViewGroup
 import androidx.fragment.app.FragmentActivity
 import androidx.paging.PagingDataAdapter
@@ -32,7 +34,9 @@ class BenPagingAdapter(
     private val source: Int = 0,
     private val showContactTracingForms: Boolean = false,
     private val showAddMemberButton: Boolean = false,
-    private val showVillageName: Boolean = false
+    private val showVillageName: Boolean = false,
+    /** Set on a Pending list: the card shows the Pending strip. */
+    private val pendingList: PendingList? = null
 
 ) :
     PagingDataAdapter<BenBasicDomain, BenListAdapter.BenViewHolder>(BenListAdapter.BenDiffUtilCallBack) {
@@ -171,8 +175,18 @@ class BenPagingAdapter(
             roleManager = roleManager,
             showAddMemberButton = showAddMemberButton,
             showVillageName = showVillageName,
-            tbSuspectedList = tbSuspectedRecords
+            tbSuspectedList = tbSuspectedRecords,
+            pendingList = pendingList,
+            pendingRow = pendingRowMap[item.benId]
         )
+    }
+
+    private var pendingRowMap: Map<Long, PendingRowInfo> = emptyMap()
+
+    fun submitPendingRows(map: Map<Long, PendingRowInfo>) {
+        val old = pendingRowMap
+        pendingRowMap = map
+        notifyLoadedRowsWhere { benId -> old[benId] != map[benId] }
     }
 
     fun submitTBDiagnostics(list: List<TbDiagnosticsCardFields>, newlyCovered: Set<Long> = emptySet()) {

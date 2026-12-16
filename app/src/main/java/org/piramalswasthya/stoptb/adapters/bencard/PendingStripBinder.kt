@@ -1,0 +1,87 @@
+package org.piramalswasthya.stoptb.adapters.bencard
+
+import android.view.View
+import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.configuration.PendingList
+import org.piramalswasthya.stoptb.databinding.RvItemBenBinding
+import org.piramalswasthya.stoptb.databinding.RvItemBenPendingStripBinding
+import org.piramalswasthya.stoptb.model.PendingRowInfo
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/** Renders the Pending List strip on a card; the stub is inflated on first use only. */
+class PendingStripBinder(private val binding: RvItemBenBinding) {
+
+    private var strip: RvItemBenPendingStripBinding? = null
+
+    fun bind(list: PendingList?, row: PendingRowInfo?) {
+        val content = if (list == null || row == null) null else PendingStripContent.of(list, row, System.currentTimeMillis())
+        if (content == null) {
+            strip?.root?.visibility = View.GONE
+            return
+        }
+        val view = strip ?: inflate().also { strip = it }
+        val context = view.root.context
+        view.root.visibility = View.VISIBLE
+        view.tvPendingReferred.text = if (content.referredOn > 0) {
+            context.getString(R.string.pending_list_referred_on, DATE_FORMAT.get()!!.format(Date(content.referredOn)))
+        } else {
+            context.getString(R.string.pending_list_referred_unknown)
+        }
+        view.tvPendingDays.visibility = if (content.daysPending != null) View.VISIBLE else View.GONE
+        content.daysPending?.let { days ->
+            view.tvPendingDays.text = context.resources.getQuantityString(R.plurals.pending_list_days, days, days)
+        }
+        view.llPendingReasons.visibility = if (content.reasons.isEmpty()) View.GONE else View.VISIBLE
+        view.tvPendingReasons.text = content.reasons.joinToString(" · ") { reason -> context.getString(reason) }
+        view.tvPendingInvalid.visibility = if (content.invalid) View.VISIBLE else View.GONE
+    }
+
+    private fun inflate(): RvItemBenPendingStripBinding {
+        val stubView = binding.pendingStrip.viewStub?.inflate() ?: binding.pendingStrip.root
+        return RvItemBenPendingStripBinding.bind(stubView)
+    }
+
+    private companion object {
+        val DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue() = SimpleDateFormat("dd-MM-yyyy", Locale.ENGLISH)
+        }
+    }
+}
+
+/** What the strip shows; pure so it can be unit-tested. */
+data class PendingStripContent(
+    val referredOn: Long,
+    val daysPending: Int?,
+    val reasons: List<Int>,
+    val invalid: Boolean,
+) {
+    companion object {
+        fun of(list: PendingList, row: PendingRowInfo, now: Long): PendingStripContent? = when (list) {
+            PendingList.CHEST_XRAY -> PendingStripContent(
+                referredOn = row.xrayRef,
+                daysPending = daysSince(row.xrayRef, now),
+                reasons = listOf(R.string.pending_list_reason_screening_done),
+                invalid = row.xrayInvalid,
+            )
+            PendingList.NAAT -> PendingStripContent(
+                referredOn = row.tnRef,
+                daysPending = daysSince(row.tnRef, now),
+                reasons = buildList {
+                    if (row.xrayPresumptive) add(R.string.pending_list_reason_xray_presumptive)
+                    if (row.xrayAbnormal) add(R.string.pending_list_reason_xray_abnormal)
+                    if (row.pregnant) add(R.string.pending_list_reason_pregnant)
+                    if (row.symptomatic) add(R.string.pending_list_reason_symptomatic)
+                },
+                invalid = row.naatInvalid,
+            )
+            else -> null
+        }
+
+        /** Whole days from [referredOn] to [now]; null when the date is unknown. */
+        fun daysSince(referredOn: Long, now: Long): Int? =
+            if (referredOn <= 0) null else TimeUnit.MILLISECONDS.toDays((now - referredOn).coerceAtLeast(0)).toInt()
+    }
+}
