@@ -24,7 +24,8 @@ object RoleModuleConfig {
             syncShowCounsellingStatusRow = false,
             syncBottomSheetRowFilter = SyncRowFilter.REGISTRAR_ROWS_ONLY,
             examineRowSet = ExamineRowSet.ANTHROPOMETRY_AND_TB_SCREENING_ONLY,
-            examineReorderTbScreeningBeforeAnthropometry = true,
+            // Anthropometry stays above TB Screening (layout order).
+            examineReorderTbScreeningBeforeAnthropometry = false,
             examineLockGeneralFormsBehindTbScreening = false,
             examineShowContactTracingRows = false,
             examineDenominatorRule = ExamineDenominatorRule.REGISTRAR_TWO,
@@ -51,7 +52,8 @@ object RoleModuleConfig {
             syncShowCounsellingStatusRow = false,
             syncBottomSheetRowFilter = SyncRowFilter.ALL_EXCEPT_COUNSELLING,
             examineRowSet = ExamineRowSet.ALL_FOUR,
-            examineReorderTbScreeningBeforeAnthropometry = true,
+            // Anthropometry stays above TB Screening (layout order).
+            examineReorderTbScreeningBeforeAnthropometry = false,
             examineLockGeneralFormsBehindTbScreening = true,
             examineShowContactTracingRows = false,
             examineDenominatorRule = ExamineDenominatorRule.GENERIC_FOUR,
