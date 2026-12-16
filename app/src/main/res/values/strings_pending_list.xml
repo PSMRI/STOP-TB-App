@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="icon_title_pending_list">Pending List</string>
-    <string name="home_card_pending_list_subtitle">NAAT, X-ray, screening, DR-TB and priority visits</string>
+    <string name="home_card_pending_list_subtitle">Beneficiaries waiting for their next step</string>
     <string name="pending_list_naat">NAAT</string>
     <string name="pending_list_naat_subtitle">Referred for NAAT, result not recorded</string>
     <string name="pending_list_chest_xray_subtitle">Referred for X-ray, result not recorded</string>

@@ -4,14 +4,17 @@ import org.piramalswasthya.stoptb.database.room.TbBenSummarySql
 
 /**
  * Pending List strip data for the loaded rows only: dates from TB_BEN_SUMMARY, reasons and the
- * Invalid tag from the latest TB_DIAGNOSTICS row (TB_SUSPECTED when there is none).
+ * Invalid tag from the latest TB_DIAGNOSTICS row when it holds that test, else TB_SUSPECTED.
  */
 object PendingRowSql {
 
     private const val LATEST_D = "(SELECT id FROM TB_DIAGNOSTICS WHERE benId = s.beneficiaryId ORDER BY id DESC LIMIT 1)"
     private const val LATEST_TS = "(SELECT id FROM TB_SUSPECTED WHERE benId = s.beneficiaryId ORDER BY id DESC LIMIT 1)"
-    private const val XRAY_RESULT = "UPPER(TRIM(IFNULL(CASE WHEN d.id IS NOT NULL THEN d.chestXRayResult ELSE ts.chestXRayResult END, '')))"
-    private const val NAAT_RESULT = "UPPER(TRIM(IFNULL(CASE WHEN d.id IS NOT NULL THEN d.naatResult ELSE ts.naatResult END, '')))"
+    // Same per-test precedence as the summary's xrayOpen / tnOpen.
+    private const val XRAY_RESULT = "UPPER(TRIM(IFNULL(CASE WHEN " + TbBenSummarySql.XRAY_IN_D +
+        " THEN d.chestXRayResult ELSE ts.chestXRayResult END, '')))"
+    private const val NAAT_RESULT = "UPPER(TRIM(IFNULL(CASE WHEN " + TbBenSummarySql.NAAT_IN_D +
+        " THEN d.naatResult ELSE ts.naatResult END, '')))"
 
     private const val TB_PRESUMPTIVE = "('POSITIVE', 'TB PRESUMPTIVE')"
     private const val ABNORMAL_NOT_PRESUMPTIVE = "('ABNORMAL BUT NOT TB PRESUMPTIVE')"

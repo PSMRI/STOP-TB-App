@@ -8,6 +8,8 @@ import org.junit.Test
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.configuration.PendingList
 import org.piramalswasthya.stoptb.model.PendingRowInfo
+import java.util.Calendar
+import java.util.TimeZone
 
 class PendingStripContentTest {
 
@@ -78,5 +80,32 @@ class PendingStripContentTest {
         assertNull(PendingStripContent.of(PendingList.SYMPTOMATIC, row(), now))
         assertNull(PendingStripContent.of(PendingList.DR_TB, row(), now))
         assertNull(PendingStripContent.of(PendingList.PRIORITY_VISITS, row(), now))
+    }
+
+    private val india = TimeZone.getTimeZone("Asia/Kolkata")
+
+    private fun at(zone: TimeZone, year: Int, month: Int, dayOfMonth: Int, hour: Int, minute: Int = 0): Long =
+        Calendar.getInstance(zone).apply { clear(); set(year, month, dayOfMonth, hour, minute) }.timeInMillis
+
+    @Test
+    fun daysAreCalendarDaysNotWholeTwentyFourHours() {
+        // Referred late evening, checked next morning: one day pending although under 24 hours.
+        val referred = at(india, 2026, Calendar.DECEMBER, 15, 22)
+        assertEquals(1, PendingStripContent.daysSince(referred, at(india, 2026, Calendar.DECEMBER, 16, 8), india))
+        assertEquals(0, PendingStripContent.daysSince(referred, at(india, 2026, Calendar.DECEMBER, 15, 23, 59), india))
+    }
+
+    @Test
+    fun clockChangeDayStillCountsAsOneDay() {
+        val berlin = TimeZone.getTimeZone("Europe/Berlin") // 23-hour day on 29 Mar 2026
+        val referred = at(berlin, 2026, Calendar.MARCH, 28, 12)
+        assertEquals(2, PendingStripContent.daysSince(referred, at(berlin, 2026, Calendar.MARCH, 30, 0, 30), berlin))
+        assertEquals(1, PendingStripContent.daysSince(referred, at(berlin, 2026, Calendar.MARCH, 29, 23, 30), berlin))
+    }
+
+    @Test
+    fun nextRefreshIsAtLocalMidnight() {
+        val evening = at(india, 2026, Calendar.DECEMBER, 16, 23, 30)
+        assertEquals(30 * 60_000L, PendingStripContent.msUntilNextDay(evening, india))
     }
 }

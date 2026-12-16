@@ -7,8 +7,10 @@ import org.piramalswasthya.stoptb.databinding.RvItemBenBinding
 import org.piramalswasthya.stoptb.databinding.RvItemBenPendingStripBinding
 import org.piramalswasthya.stoptb.model.PendingRowInfo
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /** Renders the Pending List strip on a card; the stub is inflated on first use only. */
@@ -80,8 +82,27 @@ data class PendingStripContent(
             else -> null
         }
 
-        /** Whole days from [referredOn] to [now]; null when the date is unknown. */
-        fun daysSince(referredOn: Long, now: Long): Int? =
-            if (referredOn <= 0) null else TimeUnit.MILLISECONDS.toDays((now - referredOn).coerceAtLeast(0)).toInt()
+        /** Calendar days from [referredOn] to [now] in [zone]; null when the date is unknown. */
+        fun daysSince(referredOn: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): Int? {
+            if (referredOn <= 0) return null
+            // Rounded: a day with a clock change is 23 or 25 hours.
+            val days = Math.round((startOfDay(now, zone) - startOfDay(referredOn, zone)) / DAY_MS.toDouble())
+            return days.coerceAtLeast(0).toInt()
+        }
+
+        /** Milliseconds from [now] to the next local midnight, when the day counts change. */
+        fun msUntilNextDay(now: Long, zone: TimeZone = TimeZone.getDefault()): Long =
+            Calendar.getInstance(zone).apply {
+                timeInMillis = startOfDay(now, zone)
+                add(Calendar.DAY_OF_MONTH, 1)
+            }.timeInMillis - now
+
+        private val DAY_MS = TimeUnit.DAYS.toMillis(1)
+
+        private fun startOfDay(time: Long, zone: TimeZone): Long =
+            Calendar.getInstance(zone).apply {
+                timeInMillis = time
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
     }
 }

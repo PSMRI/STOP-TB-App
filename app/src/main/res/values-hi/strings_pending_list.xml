@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="icon_title_pending_list">लंबित सूची</string>
-    <string name="home_card_pending_list_subtitle">NAAT, एक्स-रे, स्क्रीनिंग, DR-TB और प्राथमिकता विज़िट</string>
+    <string name="home_card_pending_list_subtitle">अगले चरण की प्रतीक्षा में लाभार्थी</string>
     <string name="pending_list_naat">NAAT</string>
     <string name="pending_list_naat_subtitle">NAAT के लिए रेफर, परिणाम दर्ज नहीं</string>
     <string name="pending_list_chest_xray_subtitle">एक्स-रे के लिए रेफर, परिणाम दर्ज नहीं</string>

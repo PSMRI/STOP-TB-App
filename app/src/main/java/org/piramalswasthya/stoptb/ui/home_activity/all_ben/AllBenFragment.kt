@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.ui.loadedIds
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.adapters.bencard.PendingStripContent
 import org.piramalswasthya.stoptb.configuration.HouseholdSpouseRelations
 import org.piramalswasthya.stoptb.configuration.OptionOrdering
 import org.piramalswasthya.stoptb.helpers.RoleManager
@@ -941,12 +942,21 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     }
                 }
 
-                // Only the Clinical Assessment list (source 10) shows TB_SUSPECTED on the card;
-                // the other lists skip the whole-table read.
-                if (PendingList.fromSource(args.source) != null) launch {
-                    viewModel.pendingRows.collectLatest { rows -> benAdapter.submitPendingRows(rows) }
+                if (PendingList.fromSource(args.source) != null) {
+                    launch {
+                        viewModel.pendingRows.collectLatest { rows -> benAdapter.submitPendingRows(rows) }
+                    }
+                    // Days pending follow the clock: redraw on return to the screen and at each midnight.
+                    launch {
+                        while (true) {
+                            benAdapter.refreshPendingStrips()
+                            delay(PendingStripContent.msUntilNextDay(System.currentTimeMillis()))
+                        }
+                    }
                 }
 
+                // Only the Clinical Assessment list (source 10) shows TB_SUSPECTED on the card;
+                // the other lists skip the whole-table read.
                 if (args.source == 10) launch {
                     viewModel.allTbSuspected.collectLatest { suspectedList ->
                         benAdapter.submitTbSuspected(suspectedList)

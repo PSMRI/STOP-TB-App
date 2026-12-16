@@ -50,19 +50,38 @@ object TbBenSummarySql {
 
     private fun filled(expr: String) = "TRIM(IFNULL($expr, '')) != ''"
 
+    /**
+     * The latest diagnostics row holds this test (a referral, order or answer for it). Only then
+     * does it decide the test; a row made for the other test leaves the legacy TB_SUSPECTED answer
+     * in force. Shared with PendingRowSql.
+     */
+    internal const val XRAY_IN_D = "(d.id IS NOT NULL AND (d.isReferredForDigitalChestXray IS NOT NULL" +
+        " OR d.isChestXRayDone IS NOT NULL OR d.xrayOrderId IS NOT NULL OR d.xrayOrderStatus IS NOT NULL" +
+        " OR TRIM(IFNULL(d.chestXRayResult, '')) != '' OR TRIM(IFNULL(d.reasonNotConductedChestXray, '')) != ''" +
+        " OR TRIM(IFNULL(d.reasonForDenialChestXray, '')) != ''))"
+    internal const val NAAT_IN_D = "(d.id IS NOT NULL AND (d.isReferredForSputum IS NOT NULL" +
+        " OR d.isSputumCollected IS NOT NULL OR d.isNaatConducted IS NOT NULL OR d.trueNatOrderId IS NOT NULL" +
+        " OR d.trueNatOrderStatus IS NOT NULL OR d.sputumCollectionDate IS NOT NULL" +
+        " OR TRIM(IFNULL(d.naatResult, '')) != '' OR TRIM(IFNULL(d.reasonNotConductedNaat, '')) != ''" +
+        " OR TRIM(IFNULL(d.reasonForDenialSputum, '')) != ''))"
+
     /** 1 while no final result and no reason for not doing the test is stored, else 0. Invalid stays open. */
-    private fun open(diagnosticsDone: String, suspectedDone: String) =
-        "(CASE WHEN d.id IS NOT NULL THEN (CASE WHEN $diagnosticsDone THEN 0 ELSE 1 END)" +
+    private fun open(inDiagnostics: String, diagnosticsDone: String, suspectedDone: String) =
+        "(CASE WHEN $inDiagnostics THEN (CASE WHEN $diagnosticsDone THEN 0 ELSE 1 END)" +
             " ELSE (CASE WHEN ${ex("TB_SUSPECTED", "ts", suspectedDone)} THEN 0 ELSE 1 END) END)"
+
+    // A refusal whose push failed (status FAILED) is not done: the card offers to resend it.
+    private fun refused(reason: String, reasonOther: String, status: String) =
+        "((${filled(reason)} OR ${filled(reasonOther)}) AND ${u(status)} != 'FAILED')"
 
     private val XRAY_DONE_D = "((${filled("d.chestXRayResult")} AND ${u("d.chestXRayResult")} NOT IN $XRAY_INVALID)" +
         " OR ${filled("d.reasonNotConductedChestXray")} OR ${filled("d.reasonNotConductedChestXrayOther")}" +
-        " OR ${filled("d.reasonForDenialChestXray")} OR ${filled("d.reasonForDenialChestXrayOther")})"
+        " OR ${refused("d.reasonForDenialChestXray", "d.reasonForDenialChestXrayOther", "d.xrayOrderStatus")})"
     private val XRAY_DONE_TS = "((${filled("ts.chestXRayResult")} AND ${u("ts.chestXRayResult")} NOT IN $XRAY_INVALID)" +
         " OR ${filled("ts.reasonForRefusalXray")})"
     private val NAAT_DONE_D = "((${filled("d.naatResult")} AND ${u("d.naatResult")} NOT IN $NAAT_INVALID)" +
         " OR ${filled("d.reasonNotConductedNaat")} OR ${filled("d.reasonNotConductedNaatOther")}" +
-        " OR ${filled("d.reasonForDenialSputum")} OR ${filled("d.reasonForDenialSputumOther")})"
+        " OR ${refused("d.reasonForDenialSputum", "d.reasonForDenialSputumOther", "d.trueNatOrderStatus")})"
     private val NAAT_DONE_TS = "((${filled("ts.naatResult")} AND ${u("ts.naatResult")} NOT IN $NAAT_INVALID)" +
         " OR ${filled("ts.reasonForRefusalMTB")} OR ${filled("ts.reasonForRefusalSputum")})"
 
@@ -213,8 +232,8 @@ object TbBenSummarySql {
             ) +
             " OR " + any("TB_CONFIRMED_TREATMENT", "tc") + ")",
         // Pending List: test still to be done, and the date the beneficiary was referred for it.
-        "xrayOpen" to open(XRAY_DONE_D, XRAY_DONE_TS),
-        "tnOpen" to open(NAAT_DONE_D, NAAT_DONE_TS),
+        "xrayOpen" to open(XRAY_IN_D, XRAY_DONE_D, XRAY_DONE_TS),
+        "tnOpen" to open(NAAT_IN_D, NAAT_DONE_D, NAAT_DONE_TS),
         "xrayRef" to "COALESCE($LAST_SCREENING_DATE, 0)",
         "tnRef" to "COALESCE(d.sputumCollectionDate, $LAST_SCREENING_DATE, 0)",
         // Registration reproductive status, read by the pending rules (the referral lists check it in their query).

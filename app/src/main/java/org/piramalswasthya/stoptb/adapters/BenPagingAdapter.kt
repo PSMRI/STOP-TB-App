@@ -102,6 +102,7 @@ class BenPagingAdapter(
     private companion object {
         const val PAYLOAD_RETRYING = "retrying"
         const val PAYLOAD_DIAGNOSTICS = "diagnostics"
+        const val PAYLOAD_PENDING_STRIP = "pendingStrip"
     }
 
     override fun onCreateViewHolder(
@@ -115,6 +116,11 @@ class BenPagingAdapter(
 
     override fun onBindViewHolder(holder: BenListAdapter.BenViewHolder, position: Int, payloads: MutableList<Any>) {
         val item = getItem(position)
+        // Day change: only the Pending strip.
+        if (item != null && payloads.isNotEmpty() && payloads.all { it == PAYLOAD_PENDING_STRIP }) {
+            holder.rebindPendingStrip(pendingList, pendingRowMap[item.benId])
+            return
+        }
         // Only order-block payloads: re-render that block instead of the whole card (~125 views).
         if (item != null && payloads.isNotEmpty() && payloads.all { it == PAYLOAD_RETRYING || it == PAYLOAD_DIAGNOSTICS } &&
             holder.rebindOrderBlockOnly(
@@ -182,6 +188,11 @@ class BenPagingAdapter(
     }
 
     private var pendingRowMap: Map<Long, PendingRowInfo> = emptyMap()
+
+    /** Redraws the Pending strips of loaded rows so "days pending" follows the clock. */
+    fun refreshPendingStrips() {
+        if (pendingList != null && itemCount > 0) notifyItemRangeChanged(0, itemCount, PAYLOAD_PENDING_STRIP)
+    }
 
     fun submitPendingRows(map: Map<Long, PendingRowInfo>) {
         val old = pendingRowMap

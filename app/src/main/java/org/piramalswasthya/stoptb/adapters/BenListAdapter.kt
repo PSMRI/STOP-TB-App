@@ -128,6 +128,9 @@ class BenListAdapter(
 
         private val pendingStripBinder = PendingStripBinder(binding)
 
+        fun rebindPendingStrip(pendingList: PendingList?, pendingRow: PendingRowInfo?) =
+            pendingStripBinder.bind(pendingList, pendingRow)
+
         /** Called from the adapters' onViewRecycled: drops the pending refresh and stops spinners. */
         fun onRecycled() = orderBinder.onRecycled()
 

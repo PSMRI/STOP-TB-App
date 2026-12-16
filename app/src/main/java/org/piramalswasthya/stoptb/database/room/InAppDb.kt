@@ -1789,6 +1789,8 @@ abstract class InAppDb : RoomDatabase() {
          * temperature rule moves into hwc; BEN_SEARCH_FTS indexes the search-box fields.
          * The summary is derived data, so it is rebuilt. Triggers are dropped first:
          * CREATE TRIGGER IF NOT EXISTS would keep a v74 trigger with the old column list.
+         * The summary is left empty and without triggers: TbBenSummarySql holds the current
+         * columns, not v75's, and MIGRATION_79_80 rebuilds and fills it.
          */
         val MIGRATION_74_75 = object : Migration(74, 75) {
             override fun migrate(database: SupportSQLiteDatabase) {
@@ -1799,8 +1801,7 @@ abstract class InAppDb : RoomDatabase() {
                 TB_BEN_SUMMARY_INDEXES_V75.forEach { database.execSQL(it) }
                 database.execSQL("DROP TABLE IF EXISTS `BEN_SEARCH_FTS`")
                 database.execSQL(BEN_SEARCH_FTS_CREATE)
-                TbBenSummarySql.createTriggers(database)
-                database.execSQL(TbBenSummarySql.FILL)
+                BenSearchSql.createTriggers(database)
                 database.execSQL(BenSearchSql.FILL)
             }
         }
