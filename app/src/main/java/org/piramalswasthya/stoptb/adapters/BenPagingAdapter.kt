@@ -1,5 +1,7 @@
 package org.piramalswasthya.stoptb.adapters
 
+import org.piramalswasthya.stoptb.configuration.PendingList
+import org.piramalswasthya.stoptb.model.PendingRowInfo
 import android.view.ViewGroup
 import androidx.fragment.app.FragmentActivity
 import androidx.paging.PagingDataAdapter
@@ -32,7 +34,9 @@ class BenPagingAdapter(
     private val source: Int = 0,
     private val showContactTracingForms: Boolean = false,
     private val showAddMemberButton: Boolean = false,
-    private val showVillageName: Boolean = false
+    private val showVillageName: Boolean = false,
+    /** Set on a Pending list: the card shows the Pending strip. */
+    private val pendingList: PendingList? = null
 
 ) :
     PagingDataAdapter<BenBasicDomain, BenListAdapter.BenViewHolder>(BenListAdapter.BenDiffUtilCallBack) {
@@ -98,6 +102,7 @@ class BenPagingAdapter(
     private companion object {
         const val PAYLOAD_RETRYING = "retrying"
         const val PAYLOAD_DIAGNOSTICS = "diagnostics"
+        const val PAYLOAD_PENDING_STRIP = "pendingStrip"
     }
 
     override fun onCreateViewHolder(
@@ -111,6 +116,11 @@ class BenPagingAdapter(
 
     override fun onBindViewHolder(holder: BenListAdapter.BenViewHolder, position: Int, payloads: MutableList<Any>) {
         val item = getItem(position)
+        // Day change: only the Pending strip.
+        if (item != null && payloads.isNotEmpty() && payloads.all { it == PAYLOAD_PENDING_STRIP }) {
+            holder.rebindPendingStrip(pendingList, pendingRowMap[item.benId])
+            return
+        }
         // Only order-block payloads: re-render that block instead of the whole card (~125 views).
         if (item != null && payloads.isNotEmpty() && payloads.all { it == PAYLOAD_RETRYING || it == PAYLOAD_DIAGNOSTICS } &&
             holder.rebindOrderBlockOnly(
@@ -171,8 +181,23 @@ class BenPagingAdapter(
             roleManager = roleManager,
             showAddMemberButton = showAddMemberButton,
             showVillageName = showVillageName,
-            tbSuspectedList = tbSuspectedRecords
+            tbSuspectedList = tbSuspectedRecords,
+            pendingList = pendingList,
+            pendingRow = pendingRowMap[item.benId]
         )
+    }
+
+    private var pendingRowMap: Map<Long, PendingRowInfo> = emptyMap()
+
+    /** Redraws the Pending strips of loaded rows so "days pending" follows the clock. */
+    fun refreshPendingStrips() {
+        if (pendingList != null && itemCount > 0) notifyItemRangeChanged(0, itemCount, PAYLOAD_PENDING_STRIP)
+    }
+
+    fun submitPendingRows(map: Map<Long, PendingRowInfo>) {
+        val old = pendingRowMap
+        pendingRowMap = map
+        notifyLoadedRowsWhere { benId -> old[benId] != map[benId] }
     }
 
     fun submitTBDiagnostics(list: List<TbDiagnosticsCardFields>, newlyCovered: Set<Long> = emptySet()) {

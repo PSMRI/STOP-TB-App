@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.shareIn
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
+import org.piramalswasthya.stoptb.database.room.dao.PendingCardCounts
 import org.piramalswasthya.stoptb.database.room.dao.ReferralCardCounts
 import org.piramalswasthya.stoptb.database.room.dao.TbCardCounts
 import org.piramalswasthya.stoptb.database.room.dao.VillageBenCounts
@@ -54,6 +55,11 @@ class VillageCountsRepo @Inject constructor(
         cachedCounts("referral:$villageId", REFERRAL_TABLES, { benDao.villageReferralCardCounts(villageId) },
             { listOf(it.xray, it.trueNat, it.hwc, it.liquidCulture, it.clinical) },
             { ReferralCardCounts(it[0], it[1], it[2], it[3], it[4]) })
+
+    fun pendingCards(villageId: Int): Flow<PendingCardCounts> =
+        cachedCounts("pending:$villageId", TB_TABLES, { benDao.villagePendingCardCounts(villageId) },
+            { listOf(it.naat, it.xray, it.symptomatic, it.drTb, it.priorityVisits) },
+            { PendingCardCounts(it[0], it[1], it[2], it[3], it[4]) })
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> cachedCounts(

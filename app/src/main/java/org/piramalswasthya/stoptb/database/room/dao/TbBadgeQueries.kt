@@ -17,6 +17,7 @@ import org.piramalswasthya.stoptb.model.TbDiagnosticsCardFields
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
 import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
+import org.piramalswasthya.stoptb.model.PendingRowInfo
 
 /**
  * Whole-table badge/decoration queries used by the beneficiary list screens (ids, sync states, card fields).
@@ -149,4 +150,8 @@ interface TbBadgeQueries {
                 "FROM TB_SCREENING WHERE benId IN (:benIds)"
     )
     fun getTbScreeningSymptomsIn(benIds: Collection<Long>): Flow<List<TbScreeningSymptoms>>
+
+    /** Pending List strip for the loaded rows. */
+    @Query(PendingRowSql.ROWS_IN)
+    fun getPendingRowsIn(benIds: Collection<Long>): Flow<List<PendingRowInfo>>
 }

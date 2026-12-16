@@ -120,6 +120,12 @@ class TbBenSummaryTriggerTest {
         sql.execSQL("UPDATE BENEFICIARY SET temperature = 102.0 WHERE beneficiaryId = ${b(6)}")
         assertMatchesRecompute("beneficiary date and temperature updates")
 
+        // Pending List: reproductive status moves a beneficiary between X-ray and NAAT; a result or reason closes the test
+        sql.execSQL("UPDATE BENEFICIARY SET gen_reproductiveStatusId = 1 WHERE beneficiaryId = ${b(0)}")
+        sql.execSQL("UPDATE TB_DIAGNOSTICS SET chestXRayResult = 'AI Invalid Result' WHERE benId = ${b(2)}")
+        sql.execSQL("UPDATE TB_DIAGNOSTICS SET reasonNotConductedNaat = 'Cartridge not available', sputumCollectionDate = $BASE WHERE benId = ${b(0)}")
+        assertMatchesRecompute("pending list updates")
+
         assertTrue("summary is empty", summary().isNotEmpty())
     }
 

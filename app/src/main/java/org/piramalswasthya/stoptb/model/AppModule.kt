@@ -7,6 +7,7 @@ enum class AppModule {
     NON_HOUSEHOLD,
     TUBERCULOSIS,
     REFERRAL,
+    PENDING_LIST,
 
     // Counselling-family modules — Counsellor role only.
     COUNSELLING,

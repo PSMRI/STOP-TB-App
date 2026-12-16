@@ -878,6 +878,16 @@
                 </LinearLayout>
 
             </LinearLayout>
+            <!-- Pending List strip, inflated on the Pending X-ray / NAAT lists only. -->
+            <ViewStub
+                android:id="@+id/pending_strip"
+                android:inflatedId="@id/pending_strip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/padding_normal"
+                android:layout="@layout/rv_item_ben_pending_strip"
+                app:layout_constraintTop_toBottomOf="@id/ll_screening_status" />
+
             <LinearLayout
                     android:id="@+id/ll_ben_details_3"
                     android:layout_width="match_parent"
@@ -885,7 +895,7 @@
                     android:orientation="horizontal"
                     android:gravity="end"
                     android:layout_marginHorizontal="@dimen/padding_normal"
-                    app:layout_constraintTop_toBottomOf="@id/ll_screening_status">
+                    app:layout_constraintTop_toBottomOf="@id/pending_strip">
 
                         <ViewStub
                             android:id="@+id/vital_action"

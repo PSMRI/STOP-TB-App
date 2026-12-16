@@ -5,11 +5,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.TBDao
 import org.piramalswasthya.stoptb.database.room.dao.VitalDao
 import org.piramalswasthya.stoptb.model.BenIdSyncState
+import org.piramalswasthya.stoptb.model.PendingRowInfo
 import org.piramalswasthya.stoptb.model.TbDiagnosticsCardFields
 import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
 import org.piramalswasthya.stoptb.utils.throttleLatest
@@ -92,6 +94,16 @@ class RowBadgeRepo @Inject constructor(
                 queriedBenIds = queriedBenIds
             )
         }.throttleLatest(BADGE_UPDATE_PERIOD_MS).flowOn(Dispatchers.Default)
+    }
+
+    /** Pending List strip data, keyed by benId, for the loaded rows. */
+    fun pendingRowsFor(benIds: Collection<Long>): Flow<Map<Long, PendingRowInfo>> {
+        if (benIds.isEmpty()) return flowOf(emptyMap())
+        val ids = if (benIds.size > MAX_IDS) benIds.take(MAX_IDS) else benIds
+        return tbDao.getPendingRowsIn(ids)
+            .map { rows -> rows.associateBy { row -> row.benId } }
+            .throttleLatest(BADGE_UPDATE_PERIOD_MS)
+            .flowOn(Dispatchers.Default)
     }
 
     private fun List<BenIdSyncState>.withState(state: SyncState) =

@@ -148,6 +148,17 @@ object BenListSql {
     const val TRUENAT_MATCHES_PAGE = FROM_MATCHES + TRUENAT_WHERE + FILTERS + TRUENAT_ORDER + PAGE
     const val CLINICAL_ASSESSMENT_MATCHES_PAGE = FROM_MATCHES + CLINICAL_ASSESSMENT_WHERE + FILTERS + BY_REGISTRATION + PAGE
 
+    /** Pending List X-ray / NAAT: the source 6 / 7 rules with the test still to do, oldest referral first. */
+    private const val PENDING_XRAY_ORDER = " ORDER BY s.xrayRef ASC, s.beneficiaryId ASC"
+    private const val PENDING_NAAT_ORDER = " ORDER BY s.tnRef ASC, s.beneficiaryId ASC"
+
+    const val PENDING_XRAY_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_xray_pend" + FROM_SUMMARY_TAIL + " AND s.xrayPend = 1" +
+        FILTERS + PENDING_XRAY_ORDER + PAGE
+    const val PENDING_NAAT_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_tn_pend" + FROM_SUMMARY_TAIL + " AND s.tnPend = 1" +
+        FILTERS + PENDING_NAAT_ORDER + PAGE
+    const val PENDING_XRAY_MATCHES_PAGE = FROM_MATCHES + " AND s.xrayPend = 1" + FILTERS + PENDING_XRAY_ORDER + PAGE
+    const val PENDING_NAAT_MATCHES_PAGE = FROM_MATCHES + " AND s.tnPend = 1" + FILTERS + PENDING_NAAT_ORDER + PAGE
+
     /** How many beneficiaries the search index matches, counting no further than :cap. */
     const val SEARCH_MATCH_COUNT =
         "SELECT COUNT(*) FROM (SELECT rowid FROM BEN_SEARCH_FTS WHERE BEN_SEARCH_FTS MATCH :ftsQuery LIMIT :cap)"

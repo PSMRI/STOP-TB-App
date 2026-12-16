@@ -42,6 +42,7 @@ import org.piramalswasthya.stoptb.repositories.HouseholdRepo
 import org.piramalswasthya.stoptb.repositories.RecordsRepo
 import org.piramalswasthya.stoptb.repositories.RowBadgeRepo
 import org.piramalswasthya.stoptb.ui.LoadedRowBadges
+import org.piramalswasthya.stoptb.model.PendingRowInfo
 import org.piramalswasthya.stoptb.repositories.TBRepo
 import org.piramalswasthya.stoptb.repositories.VitalRepo
 import org.piramalswasthya.stoptb.repositories.contactTracing.IContactTracingRepository
@@ -164,6 +165,9 @@ class AllBenViewModel @Inject constructor(
     val childCounts: Flow<Map<Long, Int>> = forLoadedRows(recordsRepo::childCountsFor)
     val householdMemberCounts: Flow<Map<Long, Int>> = forLoadedRows(recordsRepo::householdMemberCountsFor)
     val householdHeadNames: Flow<Map<Long, String>> = forLoadedRows(recordsRepo::householdHeadNamesFor)
+
+    /** Pending List strip for the loaded rows; collected on the Pending lists only. */
+    val pendingRows: Flow<Map<Long, PendingRowInfo>> = forLoadedRows(rowBadgeRepo::pendingRowsFor)
 
     fun onRowsLoaded(benIds: Set<Long>) = rowBadges.onRowsLoaded(benIds)
 

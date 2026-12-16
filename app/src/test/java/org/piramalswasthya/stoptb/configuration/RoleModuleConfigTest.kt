@@ -26,6 +26,7 @@ class RoleModuleConfigTest {
             AppModule.HOUSEHOLD,
             AppModule.BENEFICIARIES,
             AppModule.NON_HOUSEHOLD,
+            AppModule.PENDING_LIST,
             // release-2.4: Nikshay missing-data disabled, re-enable later
             // AppModule.MISSING_DATA_BENEFICIARIES
         )
@@ -33,6 +34,7 @@ class RoleModuleConfigTest {
             AppModule.HOUSEHOLD,
             AppModule.BENEFICIARIES,
             AppModule.NON_HOUSEHOLD,
+            AppModule.PENDING_LIST,
             // release-2.4: Nikshay missing-data disabled, re-enable later
             // AppModule.MISSING_DATA_BENEFICIARIES
         )
@@ -51,12 +53,12 @@ class RoleModuleConfigTest {
         val p = RoleModuleConfig.privilegeFor(AppRole.NURSE)
         assertThat(p.homeModules).containsExactly(
             AppModule.HOUSEHOLD, AppModule.BENEFICIARIES, AppModule.NON_HOUSEHOLD,
-            AppModule.TUBERCULOSIS, AppModule.REFERRAL
+            AppModule.TUBERCULOSIS, AppModule.REFERRAL, AppModule.PENDING_LIST
         )
         // Multi-role "Treatment" tab is deliberately narrower than the single-role set above:
         // Referral + Tuberculosis only, per the product spec.
         assertThat(p.multiRoleHomeModules).containsExactly(
-            AppModule.REFERRAL, AppModule.TUBERCULOSIS
+            AppModule.REFERRAL, AppModule.TUBERCULOSIS, AppModule.PENDING_LIST
         )
         assertThat(p.examineRowSet).isEqualTo(ExamineRowSet.ALL_FOUR)
         assertThat(p.examineLockGeneralFormsBehindTbScreening).isTrue()
@@ -82,7 +84,7 @@ class RoleModuleConfigTest {
         assertThat(p.multiRoleHomeModules).containsExactly(
             AppModule.COUNSELLING, AppModule.CONTACT_TRACING,
             AppModule.TB_TREATMENT_FOLLOWUP, AppModule.TPT,
-            AppModule.REFERRAL, AppModule.TUBERCULOSIS
+            AppModule.REFERRAL, AppModule.TUBERCULOSIS, AppModule.PENDING_LIST
         )
         // View-only everywhere outside the counselling modules themselves.
         assertThat(p.householdPermission).isEqualTo(Permission.VIEW)
@@ -98,7 +100,7 @@ class RoleModuleConfigTest {
     fun `lab technician gets view-only beneficiaries and tuberculosis, full CRUD on referral`() {
         val p = RoleModuleConfig.privilegeFor(AppRole.LAB_TECHNICIAN)
         assertThat(p.homeModules).containsExactly(
-            AppModule.BENEFICIARIES, AppModule.REFERRAL, AppModule.TUBERCULOSIS
+            AppModule.BENEFICIARIES, AppModule.REFERRAL, AppModule.TUBERCULOSIS, AppModule.PENDING_LIST
         )
         assertThat(p.canActOnReferral).isTrue()
         assertThat(p.beneficiaryPermission).isEqualTo(Permission.VIEW)

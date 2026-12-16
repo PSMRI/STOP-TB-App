@@ -9,6 +9,7 @@ import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.model.Icon
 import org.piramalswasthya.stoptb.repositories.RecordsRepo
 import org.piramalswasthya.stoptb.ui.home_activity.communicable_diseases.CdFragmentDirections
+import org.piramalswasthya.stoptb.ui.home_activity.home.PendingListIconsFragmentDirections
 import org.piramalswasthya.stoptb.ui.home_activity.home.ReferralIconsFragmentDirections
 //import org.piramalswasthya.stoptb.helpers.isRegistrationOfficerRole
 import org.piramalswasthya.stoptb.helpers.RoleManager
@@ -52,6 +53,18 @@ class IconDataset @Inject constructor(
             showContactTracingForms = true
         )
     )
+
+    /** Home card for the Pending List; none until at least one of its lists is released. */
+    private fun pendingListHomeIcon(resources: Resources): Icon? {
+        if (PendingListConfig.RELEASED.isEmpty()) return null
+        return Icon(
+            R.drawable.ic_pending_actions,
+            resources.getString(R.string.icon_title_pending_list),
+            resources.getString(R.string.home_card_pending_list_subtitle),
+            null,
+            VolunteerHomeFragmentDirections.actionVolunteerHomeFragmentToPendingListIconsFragment()
+        )
+    }
 
     fun getVolunteerIconDataset(resources: Resources): List<Icon> {
         val isMultiRole = roleManager.assignedRoles.size > 1
@@ -149,6 +162,7 @@ class IconDataset @Inject constructor(
                 )
             }
         }
+        if (AppModule.PENDING_LIST in homeModules) pendingListHomeIcon(resources)?.let(iconList::add)
         /*if (role.isCounsellingOfficerRole()) {
             iconList.removeAll { icon ->
                 icon.title != resources.getString(R.string.tuberculosis)
@@ -296,6 +310,7 @@ class IconDataset @Inject constructor(
                 )
             )
         }
+        if (AppModule.PENDING_LIST in modules) pendingListHomeIcon(resources)?.let(iconList::add)
         if (AppModule.COUNSELLING in modules) {
             iconList.add(
                 Icon(
@@ -444,6 +459,54 @@ class IconDataset @Inject constructor(
     ).apply {
         forEachIndexed { index, icon ->
             icon.colorPrimary = index % 2 == 0
+        }
+    }
+
+    /** Cards of the Pending List screen: only the released lists, in screen order. */
+    fun getPendingListDataset(resources: Resources): List<Icon> =
+        PendingListConfig.releasedLists().map { list ->
+            Icon(
+                pendingListIcon(list),
+                resources.getString(pendingListTitle(list)),
+                resources.getString(pendingListSubtitle(list)),
+                pendingListCount(list),
+                PendingListIconsFragmentDirections.actionPendingListIconsFragmentToAllBenFragment(list.source)
+            )
+        }.apply {
+            forEachIndexed { index, icon ->
+                icon.colorPrimary = index % 2 == 0
+            }
+        }
+
+    private fun pendingListCount(list: PendingList) = when (list) {
+        PendingList.NAAT -> recordsRepo.pendingNaatCount
+        PendingList.CHEST_XRAY -> recordsRepo.pendingXrayCount
+        else -> null
+    }
+
+    companion object {
+        fun pendingListTitle(list: PendingList): Int = when (list) {
+            PendingList.NAAT -> R.string.pending_list_naat
+            PendingList.CHEST_XRAY -> R.string.referral_digital_chest_xray
+            PendingList.SYMPTOMATIC -> R.string.pending_list_symptomatic
+            PendingList.DR_TB -> R.string.pending_list_dr_tb
+            PendingList.PRIORITY_VISITS -> R.string.pending_list_priority_visits
+        }
+
+        fun pendingListIcon(list: PendingList): Int = when (list) {
+            PendingList.NAAT -> R.drawable.ic_truenat_device
+            PendingList.CHEST_XRAY -> R.drawable.ic_health_xray
+            PendingList.SYMPTOMATIC -> R.drawable.ic_pending_symptomatic
+            PendingList.DR_TB -> R.drawable.ic_pending_dr_tb
+            PendingList.PRIORITY_VISITS -> R.drawable.ic_pending_priority_visits
+        }
+
+        private fun pendingListSubtitle(list: PendingList): Int = when (list) {
+            PendingList.NAAT -> R.string.pending_list_naat_subtitle
+            PendingList.CHEST_XRAY -> R.string.pending_list_chest_xray_subtitle
+            PendingList.SYMPTOMATIC -> R.string.pending_list_symptomatic_subtitle
+            PendingList.DR_TB -> R.string.pending_list_dr_tb_subtitle
+            PendingList.PRIORITY_VISITS -> R.string.pending_list_priority_visits_subtitle
         }
     }
 }

@@ -27,6 +27,15 @@ data class ReferralCardCounts(
     val clinical: Int = 0,
 )
 
+/** Pending List card counts of one village ([BenCountQueries.villagePendingCardCounts]). */
+data class PendingCardCounts(
+    val naat: Int = 0,
+    val xray: Int = 0,
+    val symptomatic: Int = 0,
+    val drTb: Int = 0,
+    val priorityVisits: Int = 0,
+)
+
 /** Home counts of one village, from one pass over it ([BenCountQueries.villageBenCounts]). */
 data class VillageBenCounts(
     val allBen: Int = 0,

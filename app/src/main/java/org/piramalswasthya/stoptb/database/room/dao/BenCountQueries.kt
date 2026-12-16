@@ -378,4 +378,18 @@ interface BenCountQueries {
         WHERE b.villageId = :villageId AND b.isDeactivate = 0 AND b.isDeath = 0
     """)
     suspend fun villageReferralCardCounts(villageId: Int): ReferralCardCounts
+
+    /**
+     * The Pending List cards in one pass, same rows as the lists (BenListSql.PENDING_*_PAGE).
+     * Lists not built yet count 0.
+     */
+    @Query("""
+        SELECT
+            COUNT(CASE WHEN s.tnPend = 1 THEN 1 END) AS naat,
+            COUNT(CASE WHEN s.xrayPend = 1 THEN 1 END) AS xray,
+            0 AS symptomatic, 0 AS drTb, 0 AS priorityVisits
+        FROM BEN_BASIC_CACHE b JOIN TB_BEN_SUMMARY s ON s.beneficiaryId = b.benId
+        WHERE b.villageId = :villageId AND b.isDeactivate = 0 AND b.isDeath = 0
+    """)
+    suspend fun villagePendingCardCounts(villageId: Int): PendingCardCounts
 }

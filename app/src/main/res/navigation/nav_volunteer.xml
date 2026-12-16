@@ -19,6 +19,9 @@
             android:id="@+id/action_volunteerHomeFragment_to_referralIconsFragment"
             app:destination="@id/referralIconsFragment" />
         <action
+            android:id="@+id/action_volunteerHomeFragment_to_pendingListIconsFragment"
+            app:destination="@id/pendingListIconsFragment" />
+        <action
             android:id="@+id/action_volunteerHomeFragment_to_allBenFragment"
             app:destination="@id/allBenFragment" />
         <action
@@ -115,6 +118,16 @@
         tools:layout="@layout/rv_icon_grid">
         <action
             android:id="@+id/action_referralIconsFragment_to_allBenFragment"
+            app:destination="@id/allBenFragment" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/pendingListIconsFragment"
+        android:name="org.piramalswasthya.stoptb.ui.home_activity.home.PendingListIconsFragment"
+        android:label="@string/icon_title_pending_list"
+        tools:layout="@layout/rv_icon_grid">
+        <action
+            android:id="@+id/action_pendingListIconsFragment_to_allBenFragment"
             app:destination="@id/allBenFragment" />
     </fragment>
 

@@ -1,6 +1,7 @@
 package org.piramalswasthya.stoptb.repositories
 
 import androidx.paging.Pager
+import org.piramalswasthya.stoptb.configuration.PendingList
 import androidx.paging.PagingConfig
 import androidx.paging.PagingSource
 import androidx.paging.map
@@ -111,6 +112,9 @@ class RecordsRepo @Inject constructor(
     /** Sources whose list touches no TB table: 0 All, 1 ABHA, 2 RCH, 3 age 30+, 4 eligible couple. */
     private val sourcesWithoutTbPredicates = setOf(0, 1, 2, 3, 4)
 
+    /** Pending X-ray / NAAT lists: searched like the referral lists they come from. */
+    private val PENDING_TEST_SOURCES = setOf(PendingList.NAAT.source, PendingList.CHEST_XRAY.source)
+
     /**
      * One page of the beneficiary list for [source] (BenSearchQueries has a query per list).
      * vulnerabilityCode only applies to source 11 (Vulnerable Population): "" = All, "TRIBAL",
@@ -135,6 +139,8 @@ class RecordsRepo @Inject constructor(
             10 -> benDao.clinicalAssessmentPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
             11 -> benDao.vulnerablePopulationPage(villageIds, filterType, q, fts, vulnerabilityCode, limit, offset, excludeIds)
             12 -> benDao.attBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            PendingList.NAAT.source -> benDao.pendingNaatPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            PendingList.CHEST_XRAY.source -> benDao.pendingXrayPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
             else -> benDao.allBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
         }
     }
@@ -163,6 +169,8 @@ class RecordsRepo @Inject constructor(
             10 -> benDao.clinicalAssessmentMatchesPage(villageIds, filterType, query, exact, limit, 0)
             11 -> benDao.vulnerablePopulationPage(villageIds, filterType, query, exact, vulnerabilityCode, limit, 0)
             12 -> benDao.attBenPage(villageIds, filterType, query, exact, limit, 0)
+            PendingList.NAAT.source -> benDao.pendingNaatMatchesPage(villageIds, filterType, query, exact, limit, 0)
+            PendingList.CHEST_XRAY.source -> benDao.pendingXrayMatchesPage(villageIds, filterType, query, exact, limit, 0)
             else -> benDao.allBenPage(villageIds, filterType, query, exact, limit, 0)
         }
     }
@@ -190,7 +198,7 @@ class RecordsRepo @Inject constructor(
             arrayOf(BEN_VIEW, BenSearchSql.TABLE, "BENEFICIARY", "BEN_VITALS", "TB_SUSPECTED", "TB_DIAGNOSTICS", "TB_SCREENING", "TB_BEN_SUMMARY")
         }
         val narrowMatches: (suspend () -> List<BenBasicCache>?)? =
-            if (source in 5..8) ({ referralSearchMatches(source, villageIds, filterType, query) }) else null
+            if (source in 5..8 || source in PENDING_TEST_SOURCES) ({ referralSearchMatches(source, villageIds, filterType, query) }) else null
         return rankedSearchSource(
             query, *tables,
             rankOf = { row: BenBasicCache -> benRank(query, row) },
@@ -206,7 +214,7 @@ class RecordsRepo @Inject constructor(
     }
 
     /**
-     * Every match of a narrow search on referral list [source] (5-8), read from the search
+     * Every match of a narrow search on referral list [source] (5-8, and the Pending X-ray / NAAT lists), read from the search
      * matches instead of the list's index walk, which reads the whole list to find a few rows
      * (6 s on the tablet at 1M). Null when the search index has more than
      * [REFERRAL_SEARCH_MATCH_CAP] matches: the list then pages in its own order as before.
@@ -221,6 +229,8 @@ class RecordsRepo @Inject constructor(
             5 -> benDao.hwcReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
             6 -> benDao.xrayReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
             7 -> benDao.trueNatReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
+            PendingList.NAAT.source -> benDao.pendingNaatMatchesPage(villageIds, filterType, query, fts, limit, 0)
+            PendingList.CHEST_XRAY.source -> benDao.pendingXrayMatchesPage(villageIds, filterType, query, fts, limit, 0)
             else -> benDao.liquidCultureReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
         }
     }
@@ -244,6 +254,9 @@ class RecordsRepo @Inject constructor(
 
     private fun referralCard(pick: (org.piramalswasthya.stoptb.database.room.dao.ReferralCardCounts) -> Int) =
         villageCountsRepo.referralCards(selectedVillage).map(pick).distinctUntilChanged()
+
+    private fun pendingCard(pick: (org.piramalswasthya.stoptb.database.room.dao.PendingCardCounts) -> Int) =
+        villageCountsRepo.pendingCards(selectedVillage).map(pick).distinctUntilChanged()
 
     val allBenListCount get() = villageCountsRepo.counts(selectedVillage).map { it.allBen }.distinctUntilChanged()
     val allMissingDataBenListCount get() = missingBenInfoDao.getDataCount(selectedVillage)
@@ -319,6 +332,8 @@ class RecordsRepo @Inject constructor(
     fun getBenListCount() = benDao.getAllBenGenderCount(selectedVillage, "FEMALE")
 
     val digitalChestXrayReferralCount get() = referralCard { it.xray }
+    val pendingNaatCount get() = pendingCard { it.naat }
+    val pendingXrayCount get() = pendingCard { it.xray }
     val trueNatReferralCount get() = referralCard { it.trueNat }
     val liquidCultureReferralCount get() = referralCard { it.liquidCulture }
     val hwcReferralCount get() = referralCard { it.hwc }

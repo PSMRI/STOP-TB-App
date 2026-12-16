@@ -1789,6 +1789,8 @@ abstract class InAppDb : RoomDatabase() {
          * temperature rule moves into hwc; BEN_SEARCH_FTS indexes the search-box fields.
          * The summary is derived data, so it is rebuilt. Triggers are dropped first:
          * CREATE TRIGGER IF NOT EXISTS would keep a v74 trigger with the old column list.
+         * The summary is left empty and without triggers: TbBenSummarySql holds the current
+         * columns, not v75's, and MIGRATION_79_80 rebuilds and fills it.
          */
         val MIGRATION_74_75 = object : Migration(74, 75) {
             override fun migrate(database: SupportSQLiteDatabase) {
@@ -1799,8 +1801,7 @@ abstract class InAppDb : RoomDatabase() {
                 TB_BEN_SUMMARY_INDEXES_V75.forEach { database.execSQL(it) }
                 database.execSQL("DROP TABLE IF EXISTS `BEN_SEARCH_FTS`")
                 database.execSQL(BEN_SEARCH_FTS_CREATE)
-                TbBenSummarySql.createTriggers(database)
-                database.execSQL(TbBenSummarySql.FILL)
+                BenSearchSql.createTriggers(database)
                 database.execSQL(BenSearchSql.FILL)
             }
         }
@@ -1862,6 +1863,41 @@ abstract class InAppDb : RoomDatabase() {
                 )
             }
         }
+
+        /**
+         * v80: TB_BEN_SUMMARY gets the Pending List columns (X-ray / NAAT still to do, date referred)
+         * and the BENEFICIARY trigger now also watches reproductive status. Derived data, so the
+         * table is rebuilt the same way as in MIGRATION_74_75.
+         */
+        val MIGRATION_79_80 = object : Migration(79, 80) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                TbBenSummarySql.dropTriggers(database)
+                database.execSQL("DROP TABLE IF EXISTS `TB_BEN_SUMMARY`")
+                database.execSQL(TB_BEN_SUMMARY_CREATE_V80)
+                TB_BEN_SUMMARY_INDEXES_V80.forEach { database.execSQL(it) }
+                TbBenSummarySql.createTriggers(database)
+                database.execSQL(TbBenSummarySql.FILL)
+            }
+        }
+
+        private const val TB_BEN_SUMMARY_CREATE_V80 = "CREATE TABLE IF NOT EXISTS `TB_BEN_SUMMARY` (`beneficiaryId` INTEGER NOT NULL," +
+            " `hasScreening` INTEGER NOT NULL, `pregVitals` INTEGER NOT NULL, `xrayList` INTEGER NOT NULL," +
+            " `xrayTier` INTEGER NOT NULL, `xrayKey` INTEGER NOT NULL, `tnOther` INTEGER NOT NULL," +
+            " `tnTier` INTEGER NOT NULL, `tnKey` INTEGER NOT NULL, `hwc` INTEGER NOT NULL," +
+            " `lc` INTEGER NOT NULL, `caFixed` INTEGER NOT NULL, `caD0` INTEGER NOT NULL," +
+            " `caSym` INTEGER NOT NULL, `caElig` INTEGER NOT NULL, `presumptive` INTEGER NOT NULL," +
+            " `tptIndex` INTEGER NOT NULL, `knownTbCase` INTEGER NOT NULL, `lastVisit` INTEGER NOT NULL," +
+            " `genKey` INTEGER NOT NULL, `caCand` INTEGER NOT NULL, `xrayOpen` INTEGER NOT NULL," +
+            " `tnOpen` INTEGER NOT NULL, `xrayRef` INTEGER NOT NULL, `tnRef` INTEGER NOT NULL," +
+            " `benPreg` INTEGER NOT NULL, `xrayPend` INTEGER NOT NULL, `tnPend` INTEGER NOT NULL," +
+            " PRIMARY KEY(`beneficiaryId`))"
+
+        // A getter: TB_BEN_SUMMARY_INDEXES_V75 is declared further down the companion.
+        private val TB_BEN_SUMMARY_INDEXES_V80: List<String>
+            get() = TB_BEN_SUMMARY_INDEXES_V75 + listOf(
+            "CREATE INDEX IF NOT EXISTS `ind_tbsum_xray_pend` ON `TB_BEN_SUMMARY` (`xrayPend`, `xrayRef`, `beneficiaryId`)",
+            "CREATE INDEX IF NOT EXISTS `ind_tbsum_tn_pend` ON `TB_BEN_SUMMARY` (`tnPend`, `tnRef`, `beneficiaryId`)",
+        )
 
         // Same SQL Room generates for TbBenSummary (schemas/74.json).
         private const val TB_BEN_SUMMARY_CREATE = "CREATE TABLE IF NOT EXISTS `TB_BEN_SUMMARY` (`beneficiaryId` INTEGER NOT NULL," +
@@ -2419,7 +2455,7 @@ abstract class InAppDb : RoomDatabase() {
 
 
         // Bump together with a new MIGRATION_x_y added to MIGRATIONS below.
-        const val DB_VERSION = 79
+        const val DB_VERSION = 80
 
         // Oldest schema version that can be migrated in place.
         const val OLDEST_MIGRATABLE_VERSION = 2
@@ -2503,7 +2539,8 @@ abstract class InAppDb : RoomDatabase() {
             MIGRATION_75_76,
             MIGRATION_76_77,
             MIGRATION_77_78,
-            MIGRATION_78_79
+            MIGRATION_78_79,
+            MIGRATION_79_80
         )
 
         fun getInstance(appContext: Context): InAppDb {
