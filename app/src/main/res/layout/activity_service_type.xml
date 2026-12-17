@@ -299,11 +299,9 @@
                                 android:layout_height="wrap_content"
                                 android:clickable="true"
                                 android:cursorVisible="false"
-                                android:ellipsize="end"
                                 android:focusable="false"
                                 android:focusableInTouchMode="false"
                                 android:inputType="none"
-                                android:maxLines="1"
                                 tools:ignore="SpeakableTextPresentCheck" />
                         </com.google.android.material.textfield.TextInputLayout>
                     </LinearLayout>
@@ -404,50 +402,59 @@
                                 android:layout_marginStart="0dp"
                                 android:src="@drawable/ic_camp_devices" />
 
-                            <LinearLayout
+                            <!-- Title + chip wrap: chip sits beside the title on tablets, below it on phones. -->
+                            <com.google.android.flexbox.FlexboxLayout
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="12dp"
                                 android:layout_weight="1"
-                                android:orientation="vertical">
+                                app:alignItems="flex_start"
+                                app:dividerDrawable="@drawable/bg_camp_header_gap"
+                                app:flexDirection="row"
+                                app:flexWrap="wrap"
+                                app:showDivider="middle">
+
+                                <LinearLayout
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    app:layout_flexGrow="1">
+
+                                    <com.google.android.material.textview.MaterialTextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:fontFamily="@font/roboto_bold"
+                                        android:text="@string/camp_devices_title"
+                                        android:textColor="?attr/colorOnSurface"
+                                        android:textSize="16sp" />
+
+                                    <com.google.android.material.textview.MaterialTextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:fontFamily="@font/roboto_regular"
+                                        android:text="@string/camp_devices_subtitle"
+                                        android:textColor="@color/dark_grey"
+                                        android:textSize="13sp" />
+                                </LinearLayout>
 
                                 <com.google.android.material.textview.MaterialTextView
-                                    android:layout_width="match_parent"
+                                    android:id="@+id/tv_camp_chip"
+                                    android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:fontFamily="@font/roboto_bold"
-                                    android:text="@string/camp_devices_title"
-                                    android:textColor="?attr/colorOnSurface"
-                                    android:textSize="16sp" />
-
-                                <com.google.android.material.textview.MaterialTextView
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:fontFamily="@font/roboto_regular"
-                                    android:text="@string/camp_devices_subtitle"
-                                    android:textColor="@color/dark_grey"
-                                    android:textSize="13sp" />
-                            </LinearLayout>
-
-                            <com.google.android.material.textview.MaterialTextView
-                                android:id="@+id/tv_camp_chip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_gravity="top"
-                                android:layout_marginStart="8dp"
-                                android:background="@drawable/bg_camp_chip"
-                                android:drawablePadding="4dp"
-                                android:fontFamily="@font/roboto_medium"
-                                android:gravity="center_vertical"
-                                android:maxWidth="170dp"
-                                android:minHeight="28dp"
-                                android:paddingStart="10dp"
-                                android:paddingTop="4dp"
-                                android:paddingEnd="10dp"
-                                android:paddingBottom="4dp"
-                                android:textColor="?attr/colorPrimary"
-                                android:textSize="12sp"
-                                tools:text="Default for Karnataka" />
+                                    android:background="@drawable/bg_camp_chip"
+                                    android:drawablePadding="4dp"
+                                    android:fontFamily="@font/roboto_medium"
+                                    android:gravity="center_vertical"
+                                    android:minHeight="28dp"
+                                    android:paddingStart="10dp"
+                                    android:paddingTop="4dp"
+                                    android:paddingEnd="10dp"
+                                    android:paddingBottom="4dp"
+                                    android:textColor="?attr/colorPrimary"
+                                    android:textSize="12sp"
+                                    tools:text="Default for Karnataka" />
+                            </com.google.android.flexbox.FlexboxLayout>
                         </LinearLayout>
 
                         <com.google.android.material.textview.MaterialTextView
@@ -490,6 +497,7 @@
                                     android:id="@+id/til_camp_xray_device"
                                     style="@style/Widget.StopTb.FieldRowInput.Dropdown"
                                     android:hint="@string/camp_device_xray"
+                                    app:hintTextColor="?attr/colorOnSurfaceVariant"
                                     android:labelFor="@id/actv_camp_xray_device">
 
                                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
@@ -528,6 +536,7 @@
                                     android:id="@+id/til_camp_truenat_device"
                                     style="@style/Widget.StopTb.FieldRowInput.Dropdown"
                                     android:hint="@string/camp_device_truenat"
+                                    app:hintTextColor="?attr/colorOnSurfaceVariant"
                                     android:labelFor="@id/actv_camp_truenat_device">
 
                                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
