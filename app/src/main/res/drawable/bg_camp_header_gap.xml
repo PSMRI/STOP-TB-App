@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Transparent 8dp spacer between the Camp Devices title block and its status chip. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <size
+        android:width="8dp"
+        android:height="8dp" />
+    <solid android:color="@android:color/transparent" />
+</shape>
