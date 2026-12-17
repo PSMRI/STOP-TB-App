@@ -67,16 +67,16 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
 
-            <!-- 2. General Exam -->
+            <!-- 2. TB Screening (STOP-926: directly below Anthropometry) -->
             <include
-                android:id="@+id/row_general_exam"
+                android:id="@+id/row_tb_screening"
                 layout="@layout/rv_item_examine_form"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
 
-            <!-- 3. TB Screening -->
+            <!-- 3. General Exam -->
             <include
-                android:id="@+id/row_tb_screening"
+                android:id="@+id/row_general_exam"
                 layout="@layout/rv_item_examine_form"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
