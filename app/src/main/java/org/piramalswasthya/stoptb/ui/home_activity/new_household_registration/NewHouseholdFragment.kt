@@ -188,11 +188,17 @@ class NewHouseholdFragment : Fragment() {
 
 
         // Edit FAB
+        // Consent first; declining leaves the household in view mode
         binding.fabEdit.setOnClickListener {
-            editMode = true
-            viewModel.enableEditMode()
-            viewModel.setRecordExists(false)
+            if (viewModel.getIsConsentAgreed()) enterEditMode()
+            else showConsent { enterEditMode() }
         }
+    }
+
+    private fun enterEditMode() {
+        editMode = true
+        viewModel.enableEditMode()
+        viewModel.setRecordExists(false)
     }
 
     private fun observeViewModel() {
@@ -461,12 +467,22 @@ class NewHouseholdFragment : Fragment() {
                 if (!validateCurrentPage()) return
                 if (!validateLocationSection()) return
                 if (!viewModel.getIsConsentAgreed()) {
-                    consentAlert.show()
+                    // Agree saves straight away, no second Submit
+                    showConsent { viewModel.saveForm(asDoorLock = false) }
                     return
                 }
                 viewModel.saveForm(asDoorLock = false)
             }
         }
+    }
+
+    // Runs once when the user agrees; cleared on decline
+    private var onConsentAgreed: (() -> Unit)? = null
+
+    private fun showConsent(onAgreed: () -> Unit) {
+        if (consentAlert.isShowing) return
+        onConsentAgreed = onAgreed
+        consentAlert.show()
     }
 
     private val consentAlert by lazy {
@@ -484,12 +500,16 @@ class NewHouseholdFragment : Fragment() {
             alertBinding.checkBox.isChecked = !alertBinding.checkBox.isChecked
         }
         alertBinding.btnNegative.setOnClickListener {
+            onConsentAgreed = null
             alertDialog.dismiss()
         }
         alertBinding.btnPositive.setOnClickListener {
             if (alertBinding.checkBox.isChecked) {
                 viewModel.setConsentAgreed()
                 alertDialog.dismiss()
+                val pendingAction = onConsentAgreed
+                onConsentAgreed = null
+                pendingAction?.invoke()
             } else {
                 Toast.makeText(
                     context,
