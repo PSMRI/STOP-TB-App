@@ -67,14 +67,17 @@ class ServiceLocationActivity : BaseLocalizedActivity() {
             }
         }
     }
-    private val incompleteLocationAlert by lazy {
-        MaterialAlertDialogBuilder(this)
+    private var incompleteLocationAlert: AlertDialog? = null
+
+    private fun showMissingDetailsAlert(missing: List<String>) {
+        if (incompleteLocationAlert?.isShowing == true) return
+        incompleteLocationAlert = MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.missing_detail_title))
-            .setMessage(getString(R.string.missing_detail_message))
+            .setMessage(getString(R.string.missing_detail_message_dynamic, missing.joinToString("\n") { "\t$it" }))
             .setPositiveButton(getString(R.string.understood)) { dialog, _ ->
                 dialog.dismiss()
             }
-            .create()
+            .show()
     }
     private val exitAlert by lazy {
         MaterialAlertDialogBuilder(this)
@@ -106,8 +109,9 @@ class ServiceLocationActivity : BaseLocalizedActivity() {
         )
 
         binding.btnContinue.setOnClickListener {
-            if (!dataValid()) {
-                incompleteLocationAlert.show()
+            val missing = missingLocationFields()
+            if (missing.isNotEmpty()) {
+                showMissingDetailsAlert(missing)
                 return@setOnClickListener
             }
             if (!villageDefaultsValid()) return@setOnClickListener
@@ -206,8 +210,9 @@ class ServiceLocationActivity : BaseLocalizedActivity() {
 
     private fun saveVillageAndContinue() {
         // The village may have changed while the hub call was running.
-        if (!dataValid()) {
-            incompleteLocationAlert.show()
+        val missing = missingLocationFields()
+        if (missing.isNotEmpty()) {
+            showMissingDetailsAlert(missing)
             return
         }
         if (!villageDefaultsValid()) return
@@ -482,13 +487,17 @@ class ServiceLocationActivity : BaseLocalizedActivity() {
         }
     }
 
-    private fun dataValid(): Boolean {
-        return !(binding.actvStateDropdown.text.isNullOrBlank() ||
-                binding.actvDistrictDropdown.text.isNullOrBlank() ||
-                (viewModel.isTuRequired() && viewModel.selectedTuCount() == 0) ||
-                (viewModel.isHealthFacilityRequired() && viewModel.selectedHealthFacilityIndices().isEmpty()) ||
-                binding.actvVillageDropdown.text.isNullOrBlank())
-
+    private fun missingLocationFields(): List<String> = buildList {
+        if (binding.actvStateDropdown.text.isNullOrBlank())
+            add(getString(R.string.service_type_dd_state_text))
+        if (binding.actvDistrictDropdown.text.isNullOrBlank())
+            add(getString(R.string.service_type_dd_district_text))
+        if (viewModel.isTuRequired() && viewModel.selectedTuCount() == 0)
+            add(getString(R.string.service_type_dd_tu_text))
+        if (viewModel.isHealthFacilityRequired() && viewModel.selectedHealthFacilityIndices().isEmpty())
+            add(getString(R.string.service_type_dd_health_facility_text))
+        if (binding.actvVillageDropdown.text.isNullOrBlank())
+            add(getString(R.string.service_type_dd_village_text))
     }
 
     private fun showSelectedVillageDefaults() {
