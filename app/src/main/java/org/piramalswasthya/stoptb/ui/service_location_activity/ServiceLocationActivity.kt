@@ -388,15 +388,82 @@ class ServiceLocationActivity : BaseLocalizedActivity() {
         onDone: (Set<Int>) -> Unit
     ) {
         if (labels.isEmpty()) return
+        // Checked state by original index, so a choice survives the search filter changing the list.
         val checked = BooleanArray(labels.size) { it in initiallySelected }
-        MaterialAlertDialogBuilder(this)
+
+        // Same search box and look as the village dialog, with checkboxes for multiple choice.
+        val density = resources.displayMetrics.density
+        val maxListHeightPx = (resources.displayMetrics.heightPixels * 0.58f).toInt()
+        val rowHeightPx = (48 * density).toInt()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * density).toInt(), (8 * density).toInt(), (20 * density).toInt(), 0)
+        }
+        val searchInput = EditText(this).apply {
+            hint = getString(R.string.household_search)
+            setSingleLine(true)
+        }
+        val listView = ListView(this).apply { choiceMode = ListView.CHOICE_MODE_MULTIPLE }
+        container.addView(
+            searchInput,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        )
+        container.addView(
+            listView,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0)
+        )
+
+        var filteredIndices = labels.indices.toList()
+
+        fun refreshFilteredList(query: String) {
+            filteredIndices = labels.indices.filter { labels[it].contains(query, ignoreCase = true) }
+            // A new adapter clears the list's checks, so they are set again from [checked].
+            listView.adapter = ArrayAdapter(
+                this,
+                android.R.layout.simple_list_item_multiple_choice,
+                filteredIndices.map { labels[it] }
+            )
+            filteredIndices.forEachIndexed { position, originalIndex ->
+                listView.setItemChecked(position, checked[originalIndex])
+            }
+            listView.layoutParams = listView.layoutParams.apply {
+                height = minOf(filteredIndices.size * rowHeightPx, maxListHeightPx)
+            }
+        }
+
+        refreshFilteredList("")
+
+        listView.setOnItemClickListener { _, _, position, _ ->
+            checked[filteredIndices[position]] = listView.isItemChecked(position)
+        }
+        searchInput.doAfterTextChanged { text -> refreshFilteredList(text?.toString().orEmpty()) }
+
+        val dialog = AlertDialog.Builder(this)
             .setTitle(title)
-            .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setView(container)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 onDone(checked.indices.filter { checked[it] }.toSet())
             }
-            .show()
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.9f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+
+        val buttonPadding = (16 * density).toInt()
+        val actionTextColor = ContextCompat.getColor(this, R.color.md_theme_light_primary)
+        listOf(AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_POSITIVE).forEach { which ->
+            dialog.getButton(which)?.apply {
+                background = null
+                minWidth = 0
+                minimumWidth = 0
+                setTextColor(actionTextColor)
+                setPadding(buttonPadding, 0, buttonPadding, 0)
+            }
+        }
     }
 
     private fun showSearchableVillageDialog() {

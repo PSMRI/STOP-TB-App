@@ -270,7 +270,9 @@ data class User(
     val villages: List<LocationEntity>,
     val subCentre: String? = null,
     val assignedRoleScreenNames: List<String> = emptyList(),
-    val teamName: String? = null
+    val teamName: String? = null,
+    // "TU / Facility" per village id, from getUserDetail villageDetails. Display only.
+    val villageLocationLabels: Map<Int, String>? = null
 )
 
 
@@ -281,7 +283,9 @@ data class VillageDetailResponse(
     val villageName: String? = null,
     val pinCode: Any? = null,
     val residentialAreaId: Any? = null,
-    val residentialArea: String? = null
+    val residentialArea: String? = null,
+    val tuName: String? = null,
+    val facilityName: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -334,6 +338,16 @@ data class UserDetailsInResponse(
                 ?.let { villageDefaults -> villageId to villageDefaults }
         }.toMap()
 
+    /** "TU / Facility" per village id from [villageDetails]; a village with neither name is left out. */
+    fun villageLocationLabels(): Map<Int, String> =
+        villageDetails.orEmpty().mapNotNull { villageDetail ->
+            val villageId = villageDetail.villageId.toPlainString()?.toIntOrNull() ?: return@mapNotNull null
+            listOfNotNull(
+                villageDetail.tuName?.trim()?.takeIf { it.isNotEmpty() },
+                villageDetail.facilityName?.trim()?.takeIf { it.isNotEmpty() }
+            ).joinToString(" / ").takeIf { it.isNotEmpty() }?.let { label -> villageId to label }
+        }.toMap()
+
     // Accepts a JSON number or string (Moshi reads numbers in Any as Double), so a type mismatch from
     // the server can't fail the whole login.
     private fun Any?.toPlainString(): String? = when (this) {
@@ -366,7 +380,8 @@ data class UserDetailsInResponse(
             },
             villages = getLocationEntityList(villageId, villageName),
             subCentre = subCentre,
-            teamName = teamName
+            teamName = teamName,
+            villageLocationLabels = villageLocationLabels()
         )
     }
 

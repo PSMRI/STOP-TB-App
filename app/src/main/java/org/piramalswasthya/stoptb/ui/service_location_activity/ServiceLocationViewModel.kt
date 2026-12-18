@@ -74,8 +74,9 @@ class ServiceTypeViewModel @Inject constructor(
         get() = _selectedHealthFacility
     private var selectedTuIndices = linkedSetOf<Int>()
     private var selectedHealthFacilityIndices = linkedSetOf<Int>()
+    // Same text as the village's dropdown entry (with its TU / Facility), so the field matches the list.
     val selectedVillageName: String?
-        get() = selectedVillage?.localizedName()
+        get() = selectedVillage?.let { village -> withLocation(village, village.localizedName()) }
     val selectedTuName: String?
         get() = selectedTu?.localizedName()
     val selectedHealthFacilityName: String?
@@ -253,7 +254,7 @@ class ServiceTypeViewModel @Inject constructor(
                         tuDropdownEntries = tus.map { it.name }.toTypedArray()
                         healthFacilityDropdownEntries =
                             healthFacilities.map { it.name }.toTypedArray()
-                        villageDropdownEntries = user.villages.map { it.name }.toTypedArray()
+                        villageDropdownEntries = user.villages.map { withLocation(it, it.name) }.toTypedArray()
 
                     }
 
@@ -269,7 +270,7 @@ class ServiceTypeViewModel @Inject constructor(
                         healthFacilityDropdownEntries =
                             healthFacilities.map { it.nameHindi ?: it.name }.toTypedArray()
                         villageDropdownEntries =
-                            user.villages.map { it.nameHindi ?: it.name }.toTypedArray()
+                            user.villages.map { withLocation(it, it.nameHindi ?: it.name) }.toTypedArray()
                     }
 
                     ASSAMESE -> {
@@ -284,7 +285,7 @@ class ServiceTypeViewModel @Inject constructor(
                         healthFacilityDropdownEntries =
                             healthFacilities.map { it.nameAssamese ?: it.name }.toTypedArray()
                         villageDropdownEntries =
-                            user.villages.map { it.nameAssamese ?: it.name }.toTypedArray()
+                            user.villages.map { withLocation(it, it.nameAssamese ?: it.name) }.toTypedArray()
                     }
 
                 }
@@ -367,6 +368,10 @@ class ServiceTypeViewModel @Inject constructor(
         // Submitting this screen in camp mode is today's camp setup confirmation.
         if (showCampDevices) campConfigRepo.markConfirmedToday(user.userId)
     }
+
+    /** "Village [TU / Facility]" when getUserDetail sent a TU or facility for the village, else just [name]. */
+    private fun withLocation(village: LocationEntity, name: String): String =
+        user.villageLocationLabels?.get(village.id)?.let { label -> "$name [$label]" } ?: name
 
     private fun LocationEntity.localizedName(): String {
         return when (pref.getCurrentLanguage()) {
