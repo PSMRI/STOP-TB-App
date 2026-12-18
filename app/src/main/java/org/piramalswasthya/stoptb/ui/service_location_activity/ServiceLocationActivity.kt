@@ -109,6 +109,8 @@ class ServiceLocationActivity : BaseLocalizedActivity() {
         )
 
         binding.btnContinue.setOnClickListener {
+            // The user's location data loads asynchronously; nothing to validate until it has.
+            if (viewModel.state.value != ServiceTypeViewModel.State.SUCCESS) return@setOnClickListener
             val missing = missingLocationFields()
             if (missing.isNotEmpty()) {
                 showMissingDetailsAlert(missing)
