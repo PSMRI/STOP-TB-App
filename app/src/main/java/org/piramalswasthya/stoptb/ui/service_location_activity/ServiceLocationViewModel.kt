@@ -74,8 +74,9 @@ class ServiceTypeViewModel @Inject constructor(
         get() = _selectedHealthFacility
     private var selectedTuIndices = linkedSetOf<Int>()
     private var selectedHealthFacilityIndices = linkedSetOf<Int>()
+    // Same text as the village's dropdown entry (with its TU / Facility), so the field matches the list.
     val selectedVillageName: String?
-        get() = selectedVillage?.localizedName()
+        get() = selectedVillage?.let { village -> withLocation(village, village.localizedName()) }
     val selectedTuName: String?
         get() = selectedTu?.localizedName()
     val selectedHealthFacilityName: String?
@@ -235,10 +236,9 @@ class ServiceTypeViewModel @Inject constructor(
                 _selectedVillageDefaults = _selectedVillage?.let { pref.getVillageDefaults(it.id) }
                 _selectedTu = currentLocation?.tu
                 _selectedHealthFacility = currentLocation?.healthFacility
-                selectedTuIndices = pref.getSelectedTuIds().mapNotNull { id -> tus.indexOfFirst { it.id == id }.takeIf { it >= 0 } }.toCollection(linkedSetOf())
-                    .ifEmpty { linkedSetOf<Int>().apply { currentLocation?.tu?.let { selected -> tus.indexOfFirst { it.id == selected.id }.takeIf { it >= 0 }?.let(::add) } } }
-                selectedHealthFacilityIndices = pref.getSelectedHealthFacilityIds().mapNotNull { id -> healthFacilities.indexOfFirst { it.id == id }.takeIf { it >= 0 } }.toCollection(linkedSetOf())
-                    .ifEmpty { linkedSetOf<Int>().apply { currentLocation?.healthFacility?.let { selected -> healthFacilities.indexOfFirst { it.id == selected.id }.takeIf { it >= 0 }?.let(::add) } } }
+                // TU and Health Facility are hidden on this screen: every one assigned to the user is selected.
+                selectedTuIndices = tus.indices.toCollection(linkedSetOf())
+                selectedHealthFacilityIndices = healthFacilities.indices.toCollection(linkedSetOf())
                 _selectedTu = currentLocation?.tu?.takeIf { primary ->
                     selectedTuIndices.any { index -> tus[index].id == primary.id }
                 } ?: selectedTuIndices.firstOrNull()?.let { tus[it] }
@@ -253,7 +253,7 @@ class ServiceTypeViewModel @Inject constructor(
                         tuDropdownEntries = tus.map { it.name }.toTypedArray()
                         healthFacilityDropdownEntries =
                             healthFacilities.map { it.name }.toTypedArray()
-                        villageDropdownEntries = user.villages.map { it.name }.toTypedArray()
+                        villageDropdownEntries = user.villages.map { withLocation(it, it.name) }.toTypedArray()
 
                     }
 
@@ -269,7 +269,7 @@ class ServiceTypeViewModel @Inject constructor(
                         healthFacilityDropdownEntries =
                             healthFacilities.map { it.nameHindi ?: it.name }.toTypedArray()
                         villageDropdownEntries =
-                            user.villages.map { it.nameHindi ?: it.name }.toTypedArray()
+                            user.villages.map { withLocation(it, it.nameHindi ?: it.name) }.toTypedArray()
                     }
 
                     ASSAMESE -> {
@@ -284,7 +284,7 @@ class ServiceTypeViewModel @Inject constructor(
                         healthFacilityDropdownEntries =
                             healthFacilities.map { it.nameAssamese ?: it.name }.toTypedArray()
                         villageDropdownEntries =
-                            user.villages.map { it.nameAssamese ?: it.name }.toTypedArray()
+                            user.villages.map { withLocation(it, it.nameAssamese ?: it.name) }.toTypedArray()
                     }
 
                 }
@@ -346,14 +346,21 @@ class ServiceTypeViewModel @Inject constructor(
     fun isHealthFacilityRequired(): Boolean = healthFacilities.isNotEmpty()
 
     fun saveCurrentLocation(pinCode: String, residentialAreaId: Int) {
+        val village = selectedVillage!!
+        // New beneficiaries take the TU / facility saved here, so use the ones this village belongs to.
+        // Without a match from getUserDetail, keep the earlier choice.
+        val assignment = user.villageAssignments?.get(village.id)
+        val villageTu = assignment?.tuId?.let { tuId -> tus.firstOrNull { it.id == tuId } }
+        val villageHealthFacility = assignment?.healthFacilityId
+            ?.let { facilityId -> healthFacilities.firstOrNull { it.id == facilityId } }
         val locationRecord = LocationRecord(
             country = LocationEntity(1, "India"),
             state = user.state,
             district = user.district,
             block = user.block,
-            tu = selectedTu,
-            healthFacility = selectedHealthFacility,
-            village = selectedVillage!!
+            tu = villageTu ?: selectedTu,
+            healthFacility = villageHealthFacility ?: selectedHealthFacility,
+            village = village
         )
         pref.saveLocationRecord(locationRecord)
         pref.saveSelectedTuAndFacilityIds(
@@ -367,6 +374,10 @@ class ServiceTypeViewModel @Inject constructor(
         // Submitting this screen in camp mode is today's camp setup confirmation.
         if (showCampDevices) campConfigRepo.markConfirmedToday(user.userId)
     }
+
+    /** "Village [TU / Facility]" when getUserDetail sent a TU or facility for the village, else just [name]. */
+    private fun withLocation(village: LocationEntity, name: String): String =
+        user.villageLocationLabels?.get(village.id)?.let { label -> "$name [$label]" } ?: name
 
     private fun LocationEntity.localizedName(): String {
         return when (pref.getCurrentLanguage()) {

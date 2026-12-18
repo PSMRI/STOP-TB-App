@@ -126,8 +126,9 @@ class ServiceLocationActivity : BaseLocalizedActivity() {
                     ServiceTypeViewModel.State.SUCCESS -> {
                         binding.viewModel = viewModel
 
-                        binding.rowTu.visibility = if (viewModel.tuList.isNotEmpty()) View.VISIBLE else View.GONE
-                        binding.rowHealthFacility.visibility = if (viewModel.healthFacilityList.isNotEmpty()) View.VISIBLE else View.GONE
+                        // TU and Health Facility are not shown: every assigned one is selected by default (ViewModel) Confirmed with Dr. Mithun.
+                        binding.rowTu.visibility = View.GONE
+                        binding.rowHealthFacility.visibility = View.GONE
                         setUpCampDevices()
 
                         binding.actvStateDropdown.apply {
