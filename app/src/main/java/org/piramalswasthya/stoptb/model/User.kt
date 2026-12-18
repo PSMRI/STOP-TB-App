@@ -272,7 +272,15 @@ data class User(
     val assignedRoleScreenNames: List<String> = emptyList(),
     val teamName: String? = null,
     // "TU / Facility" per village id, from getUserDetail villageDetails. Display only.
-    val villageLocationLabels: Map<Int, String>? = null
+    val villageLocationLabels: Map<Int, String>? = null,
+    // TU / Health Facility id per village id, matched by name from villageDetails. Saved with the village.
+    val villageAssignments: Map<Int, VillageAssignment>? = null
+)
+
+/** The TU and Health Facility a village belongs to, as ids from the user's own [User.tus] / [User.healthFacilities]. */
+data class VillageAssignment(
+    val tuId: Int? = null,
+    val healthFacilityId: Int? = null
 )
 
 
@@ -348,6 +356,30 @@ data class UserDetailsInResponse(
             ).joinToString(" / ").takeIf { it.isNotEmpty() }?.let { label -> villageId to label }
         }.toMap()
 
+    /**
+     * TU / Health Facility id per village id: [villageDetails] sends only names, so each is looked up by name in
+     * the user's own [tus] / [healthFacilities] lists. A name with no single match is left out.
+     */
+    fun villageAssignments(
+        tus: List<LocationEntity>,
+        healthFacilities: List<LocationEntity>
+    ): Map<Int, VillageAssignment> =
+        villageDetails.orEmpty().mapNotNull { villageDetail ->
+            val villageId = villageDetail.villageId.toPlainString()?.toIntOrNull() ?: return@mapNotNull null
+            VillageAssignment(
+                tuId = tus.singleByName(villageDetail.tuName)?.id,
+                healthFacilityId = healthFacilities.singleByName(villageDetail.facilityName)?.id
+            ).takeIf { assignment -> assignment.tuId != null || assignment.healthFacilityId != null }
+                ?.let { assignment -> villageId to assignment }
+        }.toMap()
+
+    // Exact name first, then ignoring case; two or more matches is ambiguous, so none is picked.
+    private fun List<LocationEntity>.singleByName(name: String?): LocationEntity? {
+        val wanted = name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return filter { location -> location.name == wanted }.singleOrNull()
+            ?: filter { location -> location.name.equals(wanted, ignoreCase = true) }.singleOrNull()
+    }
+
     // Accepts a JSON number or string (Moshi reads numbers in Any as Double), so a type mismatch from
     // the server can't fail the whole login.
     private fun Any?.toPlainString(): String? = when (this) {
@@ -358,6 +390,7 @@ data class UserDetailsInResponse(
 
     fun toUser(password: String, subCentre: String? = null): User {
         val healthFacilityList = getLocationEntityList(healthFacilityId, healthFacilityName)
+        val tuList = getLocationEntityList(tuId, tuName)
         return User(
             userId = userId,
             name = name,
@@ -372,7 +405,7 @@ data class UserDetailsInResponse(
                 name = workingDistrictName?.takeIf { it.isNotBlank() } ?: blockName
             ),
             block = LocationEntity(id = blockId, name = blockName),
-            tus = getLocationEntityList(tuId, tuName),
+            tus = tuList,
             healthFacilities = healthFacilityList.ifEmpty {
                 subCentre?.takeIf { it.isNotBlank() }?.let {
                     listOf(LocationEntity(id = 0, name = it))
@@ -381,7 +414,8 @@ data class UserDetailsInResponse(
             villages = getLocationEntityList(villageId, villageName),
             subCentre = subCentre,
             teamName = teamName,
-            villageLocationLabels = villageLocationLabels()
+            villageLocationLabels = villageLocationLabels(),
+            villageAssignments = villageAssignments(tuList, healthFacilityList)
         )
     }
 

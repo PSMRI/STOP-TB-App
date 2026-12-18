@@ -346,14 +346,21 @@ class ServiceTypeViewModel @Inject constructor(
     fun isHealthFacilityRequired(): Boolean = healthFacilities.isNotEmpty()
 
     fun saveCurrentLocation(pinCode: String, residentialAreaId: Int) {
+        val village = selectedVillage!!
+        // New beneficiaries take the TU / facility saved here, so use the ones this village belongs to.
+        // Without a match from getUserDetail, keep the earlier choice.
+        val assignment = user.villageAssignments?.get(village.id)
+        val villageTu = assignment?.tuId?.let { tuId -> tus.firstOrNull { it.id == tuId } }
+        val villageHealthFacility = assignment?.healthFacilityId
+            ?.let { facilityId -> healthFacilities.firstOrNull { it.id == facilityId } }
         val locationRecord = LocationRecord(
             country = LocationEntity(1, "India"),
             state = user.state,
             district = user.district,
             block = user.block,
-            tu = selectedTu,
-            healthFacility = selectedHealthFacility,
-            village = selectedVillage!!
+            tu = villageTu ?: selectedTu,
+            healthFacility = villageHealthFacility ?: selectedHealthFacility,
+            village = village
         )
         pref.saveLocationRecord(locationRecord)
         pref.saveSelectedTuAndFacilityIds(
