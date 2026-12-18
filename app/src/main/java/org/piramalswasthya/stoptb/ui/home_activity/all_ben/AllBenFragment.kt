@@ -87,6 +87,8 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
      * Non-null => show BottomSheet whenever AllBenFragment resumes.
      */
     private var pendingExamineBenId: Long? = null
+    // The form opened last from the Examine sheet (ExamineBottomSheetFragment.FORM_*).
+    private var lastExamineForm: Int? = null
     // Latest showExamineBottomSheet call; an older call whose ID lookup finishes late is dropped.
     private var examineRequestId = 0
 
@@ -224,8 +226,17 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
             (canActOnPendingList && cardSource != args.source)
         binding.tvViewOnly.visibility =
             if (pendingList != null && !canActOnPendingList) View.VISIBLE else View.GONE
-        binding.tvSortLabel.visibility =
-            if (pendingList == PendingList.NAAT || pendingList == PendingList.CHEST_XRAY) View.VISIBLE else View.GONE
+        when (pendingList) {
+            PendingList.NAAT, PendingList.CHEST_XRAY -> {
+                binding.tvSortLabel.setText(R.string.pending_list_sort_label)
+                binding.tvSortLabel.visibility = View.VISIBLE
+            }
+            PendingList.SYMPTOMATIC -> {
+                binding.tvSortLabel.setText(R.string.pending_list_sort_name)
+                binding.tvSortLabel.visibility = View.VISIBLE
+            }
+            else -> binding.tvSortLabel.visibility = View.GONE
+        }
         Timber.d("RoleManager: showAbhaButton=${privilege.showAbhaButton}, showCallButton=${privilege.showCallButton}")
         val showAbhaButton = privilege.showAbhaButton && !isReadOnlyReferralList && !args.showContactTracingForms
         val showCallButton = privilege.showCallButton && !isReadOnlyReferralList
@@ -727,6 +738,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
     /** Navigate to the correct form based on [formIndex]. */
     override fun onNavigateToExamineForm(benId: Long, formIndex: Int, viewOnly: Boolean) {
         pendingExamineBenId = benId
+        lastExamineForm = formIndex
         when (formIndex) {
             ExamineBottomSheetFragment.FORM_ANTHROPOMETRY -> {
                 findNavController().navigate(
@@ -778,6 +790,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
     /** User manually swiped/dismissed BottomSheet — clear examine flow state. */
     override fun onExamineDismissed() {
         pendingExamineBenId = null
+        lastExamineForm = null
     }
 
     // -------------------------------------------------------------------------
@@ -801,7 +814,20 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         // without submitting a form, so they need to continue or cancel).
         val benId = pendingExamineBenId
         if (benId != null) {
-            showExamineBottomSheet(benId)
+            // A saved TB screening takes the beneficiary off the Symptomatic list, so the flow ends there.
+            if (PendingList.fromSource(args.source) == PendingList.SYMPTOMATIC &&
+                lastExamineForm == ExamineBottomSheetFragment.FORM_TB_SCREENING
+            ) {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    if (viewModel.hasTbScreening(benId)) {
+                        if (pendingExamineBenId == benId) pendingExamineBenId = null
+                    } else {
+                        showExamineBottomSheet(benId)
+                    }
+                }
+            } else {
+                showExamineBottomSheet(benId)
+            }
         }
     }
 
@@ -942,7 +968,8 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     }
                 }
 
-                if (PendingList.fromSource(args.source) != null) {
+                // Only NAAT / X-ray strips read row data and count days; Symptomatic's strip is fixed text.
+                if (PendingList.fromSource(args.source).let { list -> list == PendingList.NAAT || list == PendingList.CHEST_XRAY }) {
                     launch {
                         viewModel.pendingRows.collectLatest { rows -> benAdapter.submitPendingRows(rows) }
                     }

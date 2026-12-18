@@ -67,6 +67,10 @@ interface BenSearchQueries {
     @Query(BenListSql.PENDING_NAAT_PAGE)
     suspend fun pendingNaatPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
+    /** Pending List: Symptomatic. */
+    @Query(BenListSql.PENDING_SYMPTOMATIC_PAGE)
+    suspend fun pendingSymptomaticPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
     @Query(BenListSql.PENDING_XRAY_MATCHES_PAGE)
     suspend fun pendingXrayMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 

@@ -26,4 +26,8 @@
     <string name="pending_list_reason_xray_presumptive">एक्स-रे में संभावित</string>
     <string name="pending_list_reason_symptomatic">लक्षण वाले</string>
     <string name="pending_list_sort_label">रेफरल तिथि · सबसे पुराने पहले</string>
+    <string name="pending_list_anthropometry_done">लंबित · एंथ्रोपोमेट्री हो चुकी</string>
+    <string name="pending_list_pending">लंबित</string>
+    <string name="pending_list_reason_screening_not_done">टीबी स्क्रीनिंग नहीं हुई</string>
+    <string name="pending_list_sort_name">नाम अ–ज्ञ</string>
 </resources>

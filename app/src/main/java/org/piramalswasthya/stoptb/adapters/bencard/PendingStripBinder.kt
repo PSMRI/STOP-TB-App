@@ -19,7 +19,11 @@ class PendingStripBinder(private val binding: RvItemBenBinding) {
     private var strip: RvItemBenPendingStripBinding? = null
 
     fun bind(list: PendingList?, row: PendingRowInfo?) {
-        val content = if (list == null || row == null) null else PendingStripContent.of(list, row, System.currentTimeMillis())
+        val content = when {
+            list == PendingList.SYMPTOMATIC -> PendingStripContent.SYMPTOMATIC
+            list == null || row == null -> null
+            else -> PendingStripContent.of(list, row, System.currentTimeMillis())
+        }
         if (content == null) {
             strip?.root?.visibility = View.GONE
             return
@@ -27,14 +31,20 @@ class PendingStripBinder(private val binding: RvItemBenBinding) {
         val view = strip ?: inflate().also { strip = it }
         val context = view.root.context
         view.root.visibility = View.VISIBLE
-        view.tvPendingReferred.text = if (content.referredOn > 0) {
+        view.tvPendingReferred.text = if (content.undated) {
+            context.getString(R.string.pending_list_anthropometry_done)
+        } else if (content.referredOn > 0) {
             context.getString(R.string.pending_list_referred_on, DATE_FORMAT.get()!!.format(Date(content.referredOn)))
         } else {
             context.getString(R.string.pending_list_referred_unknown)
         }
-        view.tvPendingDays.visibility = if (content.daysPending != null) View.VISIBLE else View.GONE
-        content.daysPending?.let { days ->
-            view.tvPendingDays.text = context.resources.getQuantityString(R.plurals.pending_list_days, days, days)
+        view.tvPendingDays.visibility = if (content.undated || content.daysPending != null) View.VISIBLE else View.GONE
+        if (content.undated) {
+            view.tvPendingDays.text = context.getString(R.string.pending_list_pending)
+        } else {
+            content.daysPending?.let { days ->
+                view.tvPendingDays.text = context.resources.getQuantityString(R.plurals.pending_list_days, days, days)
+            }
         }
         view.llPendingReasons.visibility = if (content.reasons.isEmpty()) View.GONE else View.VISIBLE
         view.tvPendingReasons.text = content.reasons.joinToString(" · ") { reason -> context.getString(reason) }
@@ -59,8 +69,19 @@ data class PendingStripContent(
     val daysPending: Int?,
     val reasons: List<Int>,
     val invalid: Boolean,
+    /** No referral date: the strip says "Pending" instead of a day count (Symptomatic). */
+    val undated: Boolean = false,
 ) {
     companion object {
+        /** Symptomatic needs no row data: anthropometry done, TB screening not done. */
+        val SYMPTOMATIC = PendingStripContent(
+            referredOn = 0,
+            daysPending = null,
+            reasons = listOf(R.string.pending_list_reason_screening_not_done),
+            invalid = false,
+            undated = true,
+        )
+
         fun of(list: PendingList, row: PendingRowInfo, now: Long): PendingStripContent? = when (list) {
             PendingList.CHEST_XRAY -> PendingStripContent(
                 referredOn = row.xrayRef,

@@ -26,4 +26,8 @@
     <string name="pending_list_reason_xray_presumptive">X-ray presumptive</string>
     <string name="pending_list_reason_symptomatic">Symptomatic</string>
     <string name="pending_list_sort_label">Date referred · oldest first</string>
+    <string name="pending_list_anthropometry_done">PENDING · Anthropometry done</string>
+    <string name="pending_list_pending">Pending</string>
+    <string name="pending_list_reason_screening_not_done">TB screening not done</string>
+    <string name="pending_list_sort_name">Name A–Z</string>
 </resources>

@@ -159,6 +159,20 @@ object BenListSql {
     const val PENDING_XRAY_MATCHES_PAGE = FROM_MATCHES + " AND s.xrayPend = 1" + FILTERS + PENDING_XRAY_ORDER + PAGE
     const val PENDING_NAAT_MATCHES_PAGE = FROM_MATCHES + " AND s.tnPend = 1" + FILTERS + PENDING_NAAT_ORDER + PAGE
 
+    /**
+     * Pending List Symptomatic: anthropometry filled (BenDao.isAnthropometryFilled) and no TB
+     * screening saved. Name A-Z. Read per village: there is no name index, so a page sorts the
+     * village's matching rows (16 ms at 10k on a Mac, 0.5 s with 1M in one village).
+     */
+    private const val SYMPTOMATIC_WHERE = " AND isDeath = 0" +
+        " AND NOT EXISTS (SELECT 1 FROM TB_SCREENING sx WHERE sx.benId = BEN_BASIC_CACHE.benId)" +
+        " AND EXISTS (SELECT 1 FROM BENEFICIARY ax WHERE ax.beneficiaryId = BEN_BASIC_CACHE.benId" +
+        " AND (height IS NOT NULL OR weight IS NOT NULL OR bmi IS NOT NULL OR temperature IS NOT NULL)" +
+        " AND NOT " + ANTHROPOMETRY_BMI_OUT_OF_RANGE + ")"
+    private const val NAME_ORDER = " ORDER BY benName COLLATE NOCASE ASC, benSurname COLLATE NOCASE ASC, benId ASC"
+
+    const val PENDING_SYMPTOMATIC_PAGE = FROM_VILLAGES + SYMPTOMATIC_WHERE + FILTERS + NAME_ORDER + PAGE
+
     /** How many beneficiaries the search index matches, counting no further than :cap. */
     const val SEARCH_MATCH_COUNT =
         "SELECT COUNT(*) FROM (SELECT rowid FROM BEN_SEARCH_FTS WHERE BEN_SEARCH_FTS MATCH :ftsQuery LIMIT :cap)"

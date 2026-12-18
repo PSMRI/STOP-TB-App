@@ -242,6 +242,8 @@ class AllBenViewModel @Inject constructor(
         }
     }
 
+    suspend fun hasTbScreening(benId: Long): Boolean = tbRepo.getTBScreening(benId) != null
+
     suspend fun getBenFromId(benId: Long):Long{
         var benRegId = 0L
              val result = benRepo.getBenFromId(benId)
