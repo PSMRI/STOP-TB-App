@@ -236,10 +236,9 @@ class ServiceTypeViewModel @Inject constructor(
                 _selectedVillageDefaults = _selectedVillage?.let { pref.getVillageDefaults(it.id) }
                 _selectedTu = currentLocation?.tu
                 _selectedHealthFacility = currentLocation?.healthFacility
-                selectedTuIndices = pref.getSelectedTuIds().mapNotNull { id -> tus.indexOfFirst { it.id == id }.takeIf { it >= 0 } }.toCollection(linkedSetOf())
-                    .ifEmpty { linkedSetOf<Int>().apply { currentLocation?.tu?.let { selected -> tus.indexOfFirst { it.id == selected.id }.takeIf { it >= 0 }?.let(::add) } } }
-                selectedHealthFacilityIndices = pref.getSelectedHealthFacilityIds().mapNotNull { id -> healthFacilities.indexOfFirst { it.id == id }.takeIf { it >= 0 } }.toCollection(linkedSetOf())
-                    .ifEmpty { linkedSetOf<Int>().apply { currentLocation?.healthFacility?.let { selected -> healthFacilities.indexOfFirst { it.id == selected.id }.takeIf { it >= 0 }?.let(::add) } } }
+                // TU and Health Facility are hidden on this screen: every one assigned to the user is selected.
+                selectedTuIndices = tus.indices.toCollection(linkedSetOf())
+                selectedHealthFacilityIndices = healthFacilities.indices.toCollection(linkedSetOf())
                 _selectedTu = currentLocation?.tu?.takeIf { primary ->
                     selectedTuIndices.any { index -> tus[index].id == primary.id }
                 } ?: selectedTuIndices.firstOrNull()?.let { tus[it] }
