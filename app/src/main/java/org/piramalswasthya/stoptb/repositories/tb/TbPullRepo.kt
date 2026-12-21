@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.piramalswasthya.stoptb.configuration.EptbSymptoms
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
@@ -571,6 +572,12 @@ class TbPullRepo @Inject constructor(
                         } else {
                             existing?.otherSymptomsDetails
                         },
+                        eptbSymptoms = EptbSymptoms.fromServer(
+                            hasField = item.has("eptbSymptoms"),
+                            serverValue = item.optStringListOrNull("eptbSymptoms"),
+                            serverOtherSymptoms = item.optNullableBoolean("otherSymptoms"),
+                            existing = existing?.eptbSymptoms
+                        ),
                         referredForDigitalChestXray = item.optNullableBoolean("referredForDigitalChestXray"),
                         referredForSputumCollection = item.optNullableBoolean("referredForSputumCollection"),
                         sputumSampleSubmittedAt = item.optStringOrNull("sputumSampleSubmittedAt"),

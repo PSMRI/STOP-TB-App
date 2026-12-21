@@ -16,6 +16,20 @@
     <string name="decreased_activity_or_playfulness_children">Decreased activity or Playfulness (in Children)</string>
     <string name="others">Others</string>
     <string name="other_symptoms">Other symptoms</string>
+    <string name="eptb_symptoms">EPTB Symptoms</string>
+    <string name="other_eptb_symptoms">Other EPTB Symptoms</string>
+    <!-- Same options and order as EptbSymptoms.VALUES -->
+    <string-array name="eptb_symptoms_array">
+        <item>Swelling in the neck</item>
+        <item>Joint pain</item>
+        <item>Backache</item>
+        <item>Headache</item>
+        <item>Confusion</item>
+        <item>Blood in urine</item>
+        <item>Abdominal pain</item>
+        <item>Constipation</item>
+        <item>Other</item>
+    </string-array>
 
 
 

@@ -1098,6 +1098,12 @@
         <item>Weakness/fatigue</item>
         <item>Loss of appetite</item>
         <item>Regurgitation of food</item>
+        <item>Swelling in the neck</item>
+        <item>Joint pain</item>
+        <item>Backache</item>
+        <item>Confusion</item>
+        <item>Blood in urine</item>
+        <item>Constipation</item>
         <item>Others</item>
     </string-array>
 

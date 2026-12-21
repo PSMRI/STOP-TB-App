@@ -34,6 +34,23 @@ class TBScreeningSaveRequestTest {
     }
 
     @Test
+    fun `sends the selected EPTB symptoms as a list`() {
+        val json = adapter.toJson(requestFor(TBScreeningCache(benId = 1, otherSymptoms = true,
+            eptbSymptoms = listOf("Swelling in the neck", "Other"), otherSymptomsDetails = "Skin lesion")))
+
+        assertTrue(json, json.contains("\"eptbSymptoms\":[\"Swelling in the neck\",\"Other\"]"))
+        // "Other EPTB Symptoms" text goes in the existing field.
+        assertTrue(json, json.contains("\"otherSymptomsDetails\":\"Skin lesion\""))
+    }
+
+    @Test
+    fun `leaves EPTB symptoms out when none are selected`() {
+        assertFalse(adapter.toJson(requestFor(TBScreeningCache(benId = 1))).contains("eptbSymptoms"))
+        assertFalse(adapter.toJson(requestFor(TBScreeningCache(benId = 1, eptbSymptoms = emptyList())))
+            .contains("eptbSymptoms"))
+    }
+
+    @Test
     fun `re-send keeps the original visit date`() {
         val firstVisit = 1789324200000L
         val request = requestFor(TBScreeningCache(benId = 1, visitDate = firstVisit, visitCode = 10000100001234))

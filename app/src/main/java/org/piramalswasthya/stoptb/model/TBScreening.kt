@@ -44,6 +44,8 @@ data class TBScreeningCache(
     var decreasedActivityOrPlayfulnessInChildren: Boolean? = null,
     var otherSymptoms: Boolean? = null,
     var otherSymptomsDetails: String? = null,
+    // STOP-925: EPTB symptoms (English values, see EptbSymptoms), only when otherSymptoms = true.
+    var eptbSymptoms: List<String>? = null,
     var age: Boolean? = null,
     var diabetic: Boolean? = null,
     var tobaccoUser: Boolean? = null,
