@@ -262,7 +262,7 @@
         app:layout_constraintBottom_toTopOf="@id/btn_next_page"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/ll_quick_refresh"
+        app:layout_constraintTop_toBottomOf="@+id/ll_sort_toggle"
         tools:visibility="visible" />
 
     <FrameLayout
@@ -270,7 +270,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         app:layout_constraintBottom_toTopOf="@id/btn_next_page"
-        app:layout_constraintTop_toBottomOf="@+id/ll_quick_refresh">
+        app:layout_constraintTop_toBottomOf="@+id/ll_sort_toggle">
 
         <LinearLayout
             android:layout_width="wrap_content"

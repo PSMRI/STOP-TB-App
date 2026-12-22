@@ -7,6 +7,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
+import android.graphics.Rect
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.Toast
@@ -228,10 +229,12 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
             PendingList.NAAT, PendingList.CHEST_XRAY -> {
                 binding.tvSortLabel.visibility = View.GONE
                 setupSortToggle()
+                compactFirstCardGap()
             }
             PendingList.SYMPTOMATIC -> {
                 binding.tvSortLabel.setText(R.string.pending_list_sort_name)
                 binding.tvSortLabel.visibility = View.VISIBLE
+                compactFirstCardGap()
             }
             else -> binding.tvSortLabel.visibility = View.GONE
         }
@@ -1092,6 +1095,26 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 .setNegativeButton(R.string.cancel, null)
                 .show()
         }
+    }
+
+    /**
+     * Pending lists: the first card sits [R.dimen.pending_list_card_gap] below the sort chips / note.
+     * Without this the list's top margin plus the card's own margin leave 28dp on tablets.
+     * The card layout is shared with every list, so only the first card's offset changes here.
+     */
+    private fun compactFirstCardGap() {
+        val list = binding.rvAny
+        (list.layoutParams as ViewGroup.MarginLayoutParams).let { params ->
+            params.topMargin = 0
+            list.layoutParams = params
+        }
+        val firstCardOffset = resources.getDimensionPixelSize(R.dimen.pending_list_card_gap) -
+            resources.getDimensionPixelSize(R.dimen.margin_normal)
+        list.addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                if (parent.getChildAdapterPosition(view) == 0) outRect.top = firstCardOffset
+            }
+        })
     }
 
     /** Pending X-ray / NAAT: Oldest first / Newest first chips; the ViewModel remembers the choice. */
