@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.piramalswasthya.stoptb.configuration.EptbSymptoms
+import org.piramalswasthya.stoptb.configuration.TbHistory
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
@@ -577,6 +578,20 @@ class TbPullRepo @Inject constructor(
                             serverValue = item.optStringListOrNull("eptbSymptoms"),
                             serverOtherSymptoms = item.optNullableBoolean("otherSymptoms"),
                             existing = existing?.eptbSymptoms
+                        ),
+                        tbTreatmentCompletionDuration = TbHistory.fromServer(
+                            hasField = item.has("tbTreatmentCompletionDuration"),
+                            serverValue = item.optIntOrNull("tbTreatmentCompletionDuration"),
+                            serverHistoryOfTb = item.optNullableBoolean("historyOfTb"),
+                            existing = existing?.tbTreatmentCompletionDuration
+                        ),
+                        tbTreatmentCompletionDurationUnit = TbHistory.fromServer(
+                            hasField = item.has("tbTreatmentCompletionDurationUnit"),
+                            serverValue = TbHistory.UNITS.getOrNull(
+                                TbHistory.unitIndex(item.optStringOrNull("tbTreatmentCompletionDurationUnit"))
+                            ),
+                            serverHistoryOfTb = item.optNullableBoolean("historyOfTb"),
+                            existing = existing?.tbTreatmentCompletionDurationUnit
                         ),
                         referredForDigitalChestXray = item.optNullableBoolean("referredForDigitalChestXray"),
                         referredForSputumCollection = item.optNullableBoolean("referredForSputumCollection"),

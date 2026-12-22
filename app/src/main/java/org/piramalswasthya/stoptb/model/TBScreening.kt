@@ -46,6 +46,9 @@ data class TBScreeningCache(
     var otherSymptomsDetails: String? = null,
     // STOP-925: EPTB symptoms (English values, see EptbSymptoms), only when otherSymptoms = true.
     var eptbSymptoms: List<String>? = null,
+    // STOP-904: time since TB treatment completion; only when historyOfTb = true.
+    var tbTreatmentCompletionDuration: Int? = null,
+    var tbTreatmentCompletionDurationUnit: String? = null,
     var age: Boolean? = null,
     var diabetic: Boolean? = null,
     var tobaccoUser: Boolean? = null,

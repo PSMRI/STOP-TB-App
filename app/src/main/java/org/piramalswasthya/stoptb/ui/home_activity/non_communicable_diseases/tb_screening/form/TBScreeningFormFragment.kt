@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.R
 import androidx.activity.OnBackPressedCallback
 import org.piramalswasthya.stoptb.adapters.FormInputAdapter
+import org.piramalswasthya.stoptb.configuration.TBScreeningDataset
 import org.piramalswasthya.stoptb.databinding.FragmentNewFormBinding
 import org.piramalswasthya.stoptb.helpers.LocationCaptureHelper
 import org.piramalswasthya.stoptb.helpers.applyAutoFlowBackPolicyOnResume
@@ -101,8 +102,12 @@ class TBScreeningFormFragment : Fragment() {
                         } else {
                             viewModel.updateListOnValueChanged(formId, index)
                             // A headline reports index -1 from bind(): nothing was answered, so
-                            // there is nothing to redraw.
-                            if (formId != 27 && index >= 0) {
+                            // there is nothing to redraw. The treatment completion duration reports
+                            // each typed number; a full redraw would take the keyboard focus away.
+                            if (formId != 27 &&
+                                formId != TBScreeningDataset.TREATMENT_COMPLETION_DURATION_ID &&
+                                index >= 0
+                            ) {
                                 hardCodedListUpdate(16)
                             }
                         }

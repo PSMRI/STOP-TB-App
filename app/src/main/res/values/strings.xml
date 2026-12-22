@@ -818,6 +818,15 @@
     <string name="tb_status_asymptomatic_detail">No TB-related symptoms were identified</string>
     <string name="tb_status_symptomatic_detail">At least one TB-related symptom was identified</string>
     <string name="tb_symptom_status_pending">Answer the symptom questions. This status is set automatically.</string>
+    <!-- STOP-904: History of TB -->
+    <string name="tb_status_tb_care">TB Care</string>
+    <string name="tb_status_tb_care_detail">TB history, Treatment or Contact reported. Ensure screening and follow-up.</string>
+    <string name="tb_treatment_completion_period">Time Period Since TB Treatment Completion</string>
+    <string name="tb_treatment_completion_unit">Months / Years</string>
+    <string-array name="tb_treatment_completion_unit_array">
+        <item>Months</item>
+        <item>Years</item>
+    </string-array>
     <string name="risk_factors">Risk Factors</string>
     <string name="other_details">Other Details</string>
     <string name="tb_rise_of_fever">Rise of fever in evening</string>

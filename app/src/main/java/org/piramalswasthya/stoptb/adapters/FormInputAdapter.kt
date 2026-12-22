@@ -36,6 +36,7 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.children
@@ -48,6 +49,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.configuration.TbHistory
 import org.piramalswasthya.stoptb.databinding.LayoutMultiFileUploadBinding
 import org.piramalswasthya.stoptb.databinding.LayoutUploafFormBinding
 import org.piramalswasthya.stoptb.databinding.RvItemFormAgePickerViewV2Binding
@@ -1567,7 +1569,13 @@ class FormInputAdapter(
             isEnabled: Boolean,
             formValueListener: FormValueListener?
         ) {
+            val questionStyle = item.numberPickerQuestionStyle
+            if (questionStyle) {
+                // Detach the previous watcher before the bound text is set below.
+                textWatcher?.let { binding.etNumberInput.removeTextChangedListener(it) }
+            }
             binding.form = item
+            applyLayoutStyle(item)
 
             binding.etNumberInput.isEnabled = isEnabled
             binding.btnDecrement.isEnabled = isEnabled
@@ -1608,16 +1616,21 @@ class FormInputAdapter(
                 override fun afterTextChanged(editable: Editable?) {
 
                     if (internalUpdate) return
-                    // Empty / non-numeric text is mid-typing: hint only. item.value keeps the last valid
-                    // number and the box shows it again on focus loss, so no blocking error is stored.
+                    // Empty / non-numeric text: default picker treats it as mid-typing (hint only, keeps
+                    // the last valid number). Question style clears the answer so Submit is blocked.
                     if (editable.isNullOrBlank()) {
-                        showError(binding.root.resources.getString(R.string.value_cannot_be_empty))
+                        val msg = binding.root.resources.getString(R.string.value_cannot_be_empty)
+                        // Question style: an empty box is no answer, so Submit must not save the old number.
+                        if (questionStyle) clearValue(item, msg)
+                        showError(msg)
                         return
                     }
 
                     val inputValue = editable.toString().toIntOrNull()
                     if (inputValue == null) {
-                        showError(binding.root.resources.getString(R.string.enter_a_valid_number))
+                        val msg = binding.root.resources.getString(R.string.enter_a_valid_number)
+                        if (questionStyle) clearValue(item, msg)
+                        showError(msg)
                         return
                     }
 
@@ -1630,6 +1643,12 @@ class FormInputAdapter(
                             binding.root.resources.getString(R.string.minimum_allowed_value, minValue)
                         item.errorText = msg
                         showError(msg)
+
+                        if (questionStyle) {
+                            // Keep what was typed; the error stays until it is fixed and blocks Submit.
+                            item.value = inputValue.toString()
+                            return
+                        }
 
                         updateDisplay(validated)
                         updateValue(validated, item, formValueListener)
@@ -1644,9 +1663,21 @@ class FormInputAdapter(
                 }
             }
 
-            updateDisplay(currentValue)
+            // Question style starts at the minimum and stores it, so the shown number is what gets saved
+            // and + / - step from it.
+            // A box the user cleared (value gone, error kept) stays empty on redraw.
+            val clearedByUser = questionStyle && item.value.isNullOrBlank() && item.errorText != null
+            if (clearedByUser) showEmpty()
+            else {
+                if (questionStyle && item.value.isNullOrBlank()) item.value = minValue.toString()
+                updateDisplay(currentValue)
+            }
             // The box now shows a valid number, so any error left from an earlier edit is stale.
-            if (item.errorText != null && item.value?.toIntOrNull() != null) {
+            val shownValue = item.value?.toIntOrNull()
+            // Question style keeps an out-of-range value, so its error is stale only once in range.
+            if (item.errorText != null && shownValue != null && (!questionStyle ||
+                        validateValue(shownValue, minValue, maxValue, allowNegative) == shownValue)
+            ) {
                 item.errorText = null
                 hideError()
             }
@@ -1654,8 +1685,13 @@ class FormInputAdapter(
             binding.etNumberInput.addTextChangedListener(textWatcher)
             binding.etNumberInput.setOnFocusChangeListener { _, hasFocus ->
                 if (!hasFocus && binding.etNumberInput.text?.toString()?.toIntOrNull() == null) {
-                    updateDisplay(item.value?.toIntOrNull() ?: minValue)
-                    hideError()
+                    val lastValue = item.value?.toIntOrNull()
+                    // Question style: leave a cleared box empty rather than showing an unsaved number.
+                    if (questionStyle && lastValue == null) showEmpty()
+                    else updateDisplay(lastValue ?: minValue)
+                    // A range error on the restored value still applies; keep it visible.
+                    val error = item.errorText
+                    if (questionStyle && error != null) showError(error) else hideError()
                 }
             }
 
@@ -1664,6 +1700,8 @@ class FormInputAdapter(
             binding.btnDecrement.setOnClickListener {
                 currentValue = (item.value?.toIntOrNull() ?: minValue) - 1
                 currentValue = validateValue(currentValue, minValue, maxValue, allowNegative)
+                // The step always lands in range, so an empty or out-of-range error no longer applies.
+                if (questionStyle) item.errorText = null
                 hideError()
                 updateValue(currentValue, item, formValueListener)
                 updateDisplay(currentValue)
@@ -1672,6 +1710,7 @@ class FormInputAdapter(
             binding.btnIncrement.setOnClickListener {
                 currentValue = (item.value?.toIntOrNull() ?: minValue) + 1
                 currentValue = validateValue(currentValue, minValue, maxValue, allowNegative)
+                if (questionStyle) item.errorText = null
                 hideError()
                 updateValue(currentValue, item, formValueListener)
                 updateDisplay(currentValue)
@@ -1694,6 +1733,45 @@ class FormInputAdapter(
             binding.etNumberInput.setSelection(binding.etNumberInput.text!!.length)
             internalUpdate = false
 
+        }
+
+        private fun showEmpty() {
+            internalUpdate = true
+            binding.etNumberInput.setText("")
+            internalUpdate = false
+        }
+
+        /** Question style: no answer while the box is empty or not a number; Submit is blocked. */
+        private fun clearValue(item: FormElement, message: String) {
+            item.value = null
+            item.errorText = message
+        }
+
+        /** Default picker: bold centred title. Question style: like the other questions. */
+        private fun applyLayoutStyle(item: FormElement) {
+            val questionStyle = item.numberPickerQuestionStyle
+            val label = binding.tvLabel
+            if (questionStyle) {
+                // Apply the bound title now so it can be replaced with the starred one.
+                binding.executePendingBindings()
+                label.setTypeface(Typeface.create(label.typeface, Typeface.NORMAL), Typeface.NORMAL)
+                label.text = if (item.required) {
+                    SpannableString("${item.title} *").apply {
+                        setSpan(
+                            ForegroundColorSpan(Color.parseColor("#B00020")),
+                            length - 1, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
+                    }
+                } else item.title
+                binding.etNumberInput.filters = arrayOf(InputFilter.LengthFilter(item.etMaxLength))
+            } else {
+                label.setTypeface(label.typeface, Typeface.BOLD)
+                binding.etNumberInput.filters = emptyArray()
+            }
+            (binding.containerNumberPickerCard.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+                it.horizontalBias = if (questionStyle) 0f else 0.5f
+                binding.containerNumberPickerCard.layoutParams = it
+            }
         }
 
         private fun updateValue(
@@ -1740,6 +1818,14 @@ class FormInputAdapter(
             val no = entries?.getOrNull(1)
             binding.tvStatusLabel.text = title
             when {
+                // STOP-904: TB history, treatment or family contact reported.
+                value == TbHistory.TB_CARE_STATUS -> showResolved(
+                    label = context.getString(R.string.tb_status_tb_care),
+                    detail = context.getString(R.string.tb_status_tb_care_detail),
+                    background = R.color.tb_status_tb_care,
+                    icon = R.drawable.ic_exclamation_circle,
+                    showDetail = true
+                )
                 matches(value, yes, "YES") -> showResolved(
                     label = context.getString(R.string.tb_status_asymptomatic),
                     detail = context.getString(R.string.tb_status_asymptomatic_detail),
@@ -1761,7 +1847,13 @@ class FormInputAdapter(
             return value.equals(localized, ignoreCase = true) || value.equals(stored, ignoreCase = true)
         }
 
-        private fun showResolved(label: String, detail: String, background: Int, icon: Int) {
+        private fun showResolved(
+            label: String,
+            detail: String,
+            background: Int,
+            icon: Int,
+            showDetail: Boolean = false
+        ) {
             val context = binding.root.context
             val onBanner = ContextCompat.getColor(context, R.color.tb_status_on_banner)
             tintBanner(ContextCompat.getColor(context, background))
@@ -1775,7 +1867,7 @@ class FormInputAdapter(
             binding.tvStatusValue.setTextColor(onBanner)
             binding.tvStatusValue.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             binding.tvStatusValue.setTypeface(binding.tvStatusValue.typeface, Typeface.BOLD)
-            binding.tvStatusDetail.visibility = View.GONE
+            binding.tvStatusDetail.visibility = if (showDetail) View.VISIBLE else View.GONE
             binding.tvStatusDetail.text = detail
             binding.tvStatusDetail.setTextColor(onBanner)
             binding.llStatusBanner.contentDescription = "${binding.tvStatusLabel.text}: $label. $detail"

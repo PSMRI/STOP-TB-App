@@ -132,6 +132,8 @@
     <color name="dashboard_row_divider">#E4ECEA</color>
     <color name="tb_status_symptomatic">#B00020</color>
     <color name="tb_status_asymptomatic">#1B7A4B</color>
+    <!-- STOP-904 TB Care alert: orange, 4.6:1 contrast with the white banner text. -->
+    <color name="tb_status_tb_care">#C75000</color>
     <color name="tb_status_on_banner">#FFFFFF</color>
     <color name="tb_status_pending_bg">#E7EEEC</color>
     <color name="tb_status_pending_text">#5B7073</color>
