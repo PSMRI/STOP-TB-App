@@ -817,7 +817,8 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 lastExamineForm == ExamineBottomSheetFragment.FORM_TB_SCREENING
             ) {
                 viewLifecycleOwner.lifecycleScope.launch {
-                    if (viewModel.hasTbScreening(benId)) {
+                    // Camp Mode may have replaced a temporary ID while the form was open; the form saved under the current one.
+                    if (viewModel.hasTbScreening(benRepo.resolveCurrentBenId(benId))) {
                         if (pendingExamineBenId == benId) pendingExamineBenId = null
                     } else {
                         showExamineBottomSheet(benId)

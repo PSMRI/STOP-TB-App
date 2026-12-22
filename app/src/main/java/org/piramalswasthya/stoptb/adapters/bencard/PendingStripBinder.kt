@@ -50,7 +50,6 @@ class PendingStripBinder(private val binding: RvItemBenBinding) {
         }
         val hasReasons = content.reasons.isNotEmpty()
         view.llPendingReasons.visibility = if (hasReasons) View.VISIBLE else View.GONE
-        view.spacePendingEnd.visibility = if (hasReasons) View.GONE else View.VISIBLE
         if (hasReasons) {
             // Label and reasons in one view, so on a narrow card the pair shortens with an ellipsis.
             val label = context.getString(R.string.pending_list_referral_reason)
