@@ -113,6 +113,9 @@ class GeneralOpdFormViewModel @Inject constructor(
     /** Medicine cards are shown and mandatory only for "Drug Given" (PRD 5.3, AC-OPD-01/03). */
     fun requiresMedicine() = dataset.isDrugGiven()
 
+    /** Read from the dataset, not the list adapter, which shows a new radio row slightly later. */
+    fun hasDrugStatus() = dataset.selectedDrugStatus() != null
+
     fun hasAnyMedicine() = _medicines.value.orEmpty().any { it.medicine.isNotBlank() }
 
     private fun isReadOnly() = _recordExists.value == true || viewOnly

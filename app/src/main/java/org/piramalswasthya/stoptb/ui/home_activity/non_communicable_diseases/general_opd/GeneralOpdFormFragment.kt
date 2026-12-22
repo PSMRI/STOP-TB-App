@@ -168,6 +168,12 @@ class GeneralOpdFormFragment : Fragment() {
     private fun submitGeneralOpdForm() {
         // Drug Status first: it decides whether the medicine cards are required at all.
         if (!validateCurrentPage()) return
+        // The radio row may not have reached the adapter yet; never save a complaint without a status.
+        if (!viewModel.hasDrugStatus()) {
+            val message = "${getString(R.string.general_opd_drug_status)}: ${getString(R.string.form_input_empty_error)}"
+            Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+            return
+        }
         // Hidden cards (no status, rejected, not available) are not validated or saved.
         val requireMedicine = viewModel.requiresMedicine()
         if (requireMedicine && !binding.prescriptionEditor.validate(true)) {
