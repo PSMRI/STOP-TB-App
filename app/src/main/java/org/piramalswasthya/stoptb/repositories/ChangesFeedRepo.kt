@@ -8,6 +8,9 @@ import org.json.JSONObject
 import com.google.gson.Gson
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
+import org.piramalswasthya.stoptb.helpers.AmritApiCaller
+import org.piramalswasthya.stoptb.helpers.AmritCallResult
+import org.piramalswasthya.stoptb.helpers.RefreshBudget
 import org.piramalswasthya.stoptb.model.ClinicalAssessment
 import org.piramalswasthya.stoptb.model.CxrRetest
 import org.piramalswasthya.stoptb.model.dynamicEntity.ServerCounsellingResponseDto
@@ -81,7 +84,7 @@ fun isChangesFeedHealthy(feedActive: Boolean, hubUrl: String?, maxAgeMs: Long = 
 class ChangesFeedRepo @Inject constructor(
     private val api: AmritApiService,
     private val preferenceDao: PreferenceDao,
-    private val userRepo: UserRepo,
+    private val amritApiCaller: AmritApiCaller,
     private val benRepo: BenRepo,
     private val tbRepo: TBRepo,
     private val vitalRepo: VitalRepo,
@@ -145,18 +148,33 @@ class ChangesFeedRepo @Inject constructor(
         val scope = "${user.serviceMapId}|${villages.joinToString(",")}|${APPLIED_TYPES.joinToString(",")}"
 
         var token = preferenceDao.getChangesFeedToken(scope)
-        var refreshedToken = false
+        // One token refresh for the whole sync, shared by every page (was the refreshedToken flag).
+        val refreshBudget = RefreshBudget.shared()
         var pages = 0
         while (true) {
-            val response = api.getSyncChanges(
-                SyncChangesRequest(token, user.serviceMapId, villages, APPLIED_TYPES, PAGE_SIZE)
+            // Body statusCode of the last attempt, for the "not authorised" message as before.
+            var lastStatus = 0
+            // An expired login (body statusCode 401/5002) is refreshed and the page retried once
+            // inside AmritApiCaller.
+            val result = amritApiCaller.call(
+                request = {
+                    api.getSyncChanges(
+                        SyncChangesRequest(token, user.serviceMapId, villages, APPLIED_TYPES, PAGE_SIZE)
+                    )
+                },
+                readBody = { response ->
+                    response.body()?.string()?.also { lastStatus = JSONObject(it).optInt("statusCode") }
+                },
+                refreshBudget = refreshBudget,
+                // As before, an HTTP 401 is handled with the other HTTP errors below, not refreshed.
+                refreshOnHttp401 = false,
             )
-            if (!response.isSuccessful) {
-                when (val code = response.code()) {
+            val body = when (result) {
+                is AmritCallResult.Success -> JSONObject(result.body)
+                is AmritCallResult.HttpError -> when (val code = result.httpCode) {
                     // The server doesn't have the feed yet: use the full pull.
                     404, 405, 501 -> {
                         preferenceDao.setChangesFeedActive(false)
-                        preferenceDao.setHubCreatesReferralOrders(false)
                         return Outcome.UNSUPPORTED
                     }
                     // Hub busy or unreachable through a proxy: retry later.
@@ -164,18 +182,12 @@ class ChangesFeedRepo @Inject constructor(
                     // Any other server error: the worker falls back to the full pull.
                     else -> throw IllegalStateException("Changes feed HTTP $code")
                 }
+                is AmritCallResult.EmptyBody -> throw IOException("Changes feed: empty body")
+                is AmritCallResult.AuthFailed -> throw IllegalStateException("Changes feed: not authorised ($lastStatus)")
             }
-            val body = JSONObject(response.body()?.string() ?: throw IOException("Changes feed: empty body"))
-            when (val status = body.optInt("statusCode")) {
-                200 -> Unit
-                401, 5002 -> {
-                    if (!refreshedToken && userRepo.refreshTokenTmc(user.userName, user.password)) {
-                        refreshedToken = true
-                        continue
-                    }
-                    throw IllegalStateException("Changes feed: not authorised ($status)")
-                }
-                else -> throw IllegalStateException(
+            val status = body.optInt("statusCode")
+            if (status != 200) {
+                throw IllegalStateException(
                     "Changes feed failed: $status ${body.optString("errorMessage")}"
                 )
             }
@@ -186,11 +198,9 @@ class ChangesFeedRepo @Inject constructor(
             }
             if (!data.optBoolean("supported", false)) {
                 preferenceDao.setChangesFeedActive(false)
-                preferenceDao.setHubCreatesReferralOrders(false)
                 return Outcome.UNSUPPORTED
             }
             preferenceDao.setChangesFeedActive(true)
-            preferenceDao.setHubCreatesReferralOrders(data.optBoolean("createsReferralOrders", false))
 
             val items = data.optJSONArray("items") ?: JSONArray()
             applyPage(items)

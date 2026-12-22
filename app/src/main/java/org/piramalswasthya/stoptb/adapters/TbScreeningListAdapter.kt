@@ -93,7 +93,7 @@ class TbScreeningListAdapter(
             val isScreened = item.tb != null
             binding.btnFormTb.visibility =  View.VISIBLE
             binding.btnFormTb.text = binding.root.context.getString(
-                if (isScreened) R.string.view_screen else R.string.screening
+                if (isScreened) R.string.symptomatic_screening_completed else R.string.symptomatic_screening_pending
             )
             binding.btnFormTb.setBackgroundColor(
                 ContextCompat.getColor(

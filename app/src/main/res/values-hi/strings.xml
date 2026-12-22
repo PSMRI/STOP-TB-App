@@ -111,6 +111,26 @@
     <string name="view">देखें</string>
     <string name="home">होम</string>
     <string name="sync_records">रिकॉर्ड सिंक करें</string>
+    <string-array name="sync_records">
+        <item>लाभार्थी</item>
+        <item>सीबीएसी</item>
+        <item>टीबी स्क्रीनिंग</item>
+        <item>टीबी संदिग्ध</item>
+        <item>पात्र दंपति पंजीकरण</item>
+        <item>पात्र दंपति अनुवर्ती</item>
+        <item>गर्भवती महिला पंजीकरण</item>
+        <item>गर्भवती महिला प्रसवपूर्व देखभाल</item>
+        <item>उच्च जोखिम गर्भावस्था आकलन</item>
+        <item>उच्च जोखिम गर्भावस्था अनुवर्ती</item>
+        <item>उच्च जोखिम गैर-गर्भवती आकलन</item>
+        <item>उच्च जोखिम गैर-गर्भवती अनुवर्ती</item>
+        <item>मानवमितीय माप</item>
+        <item>सामान्य जाँच</item>
+        <item>ओपीडी</item>
+        <item>निदान</item>
+        <item>परामर्श</item>
+        <item>टीबी की पुष्टि</item>
+    </string-array>
     <string name="counselling_section_title_format">अनुभाग %1$s - %2$s</string>
     <string name="about">हमारे बारे में</string>
     <string name="help">सहायता</string>
@@ -614,6 +634,8 @@
     <string name="home_card_tb_screening_subtitle">टीबी स्क्रीनिंग शुरू करें और समीक्षा करें</string>
     <string name="home_card_tb_suspected_short_subtitle">संभावित टीबी मामलों पर फॉलो-अप करें</string>
     <string name="home_card_tb_confirmed_short_subtitle">पुष्ट टीबी रोगियों को ट्रैक करें</string>
+    <string name="icon_title_att_beneficiaries">एटीटी लाभार्थी</string>
+    <string name="home_card_att_beneficiaries_subtitle">वर्तमान में टीबी-रोधी दवा ले रहे</string>
     <string name="view_details">विवरण देखें</string>
     <string name="dashboard_tb_screening_subtitle">पहुंच और स्क्रीनिंग की मात्रा ट्रैक करें</string>
     <string name="dashboard_tb_suspected_subtitle">उच्च जोखिम वाले संदिग्ध मामलों पर फॉलो-अप करें</string>
@@ -716,6 +738,7 @@
     <string name="temperature_100_or_more">&gt;99 - बुखार</string>
     <string name="enter_weight_between_1_250_kg">वज़न 1 से 250 किलोग्राम के बीच दर्ज करें</string>
     <string name="enter_height_between_30_250_cm">ऊँचाई 30 से 250 सेंटीमीटर के बीच दर्ज करें</string>
+    <string name="bmi_should_be_between_5_99">BMI 5 से 99 के बीच होना चाहिए। कृपया ऊँचाई (सेंटीमीटर) और वज़न (किलोग्राम) जाँचें।</string>
     <string name="enter_temperature_between_90_110_f">तापमान 90 से 110 &#176;F के बीच दर्ज करें</string>
     <string name="anthropometry_age_gender_format">%1$d %2$s | %3$s</string>
     <string name="total_past_history_tb">टीबी का पूर्व इतिहास रखने वाले कुल लाभार्थी</string>
@@ -927,10 +950,7 @@
     <!-- TrueNat & RIF order lifecycle redesign -->
     <string name="order_status_fetching_from_device">डिवाइस से परिणाम प्राप्त हो रहा है…</string>
     <string name="order_status_manual_action_required">मैन्युअल कार्रवाई आवश्यक</string>
-    <string name="order_status_polling_stopped">डिवाइस पोलिंग बंद हो गई है — परिणाम स्वतः प्राप्त नहीं होंगे।</string>
     <string name="order_status_manual_unavailable">स्वचालित डिवाइस परिणाम उपलब्ध नहीं है। कृपया परीक्षण परिणाम मैन्युअल रूप से दर्ज करें।</string>
-    <string name="order_status_polling_stopped_title">डिवाइस पोलिंग बंद हो गई है।</string>
-    <string name="order_status_polling_stopped_desc">परिणाम स्वतः प्राप्त नहीं होंगे।</string>
     <string name="order_status_manual_unavailable_title">स्वचालित डिवाइस परिणाम उपलब्ध नहीं है।</string>
     <string name="order_status_manual_unavailable_desc">कृपया परीक्षण परिणाम मैन्युअल रूप से दर्ज करें।</string>
     <string name="order_status_hub_disconnected">हब जुड़ा नहीं है</string>
@@ -956,8 +976,6 @@
     <string name="error_camp_hub_not_connected">कैंप हब कनेक्ट नहीं है</string>
     <string name="error_http_code">HTTP त्रुटि %1$d</string>
     <string name="error_no_location_record_found">स्थान का कोई रिकॉर्ड नहीं मिला</string>
-    <string name="error_camp_mode_disabled">कैंप मोड बंद है</string>
-    <string name="error_camp_hub_disconnected">कैंप हब डिस्कनेक्ट हो गया है</string>
     <string name="error_manual_result_rejected">मैन्युअल परिणाम जमा करने का अनुरोध अस्वीकार कर दिया गया</string>
     <string name="error_push_order_failed">ऑर्डर भेजने में विफल</string>
     <string name="error_xray_not_for_pregnant">गर्भवती महिलाओं के लिए चेस्ट एक्स-रे का ऑर्डर नहीं दिया जाता</string>
@@ -978,6 +996,12 @@
 
     <!-- Diagnostics form — referral + denial / not-conducted strings -->
     <string name="tb_referred_for_digital_chest_xray">डिजिटल छाती एक्स-रे के लिए रेफर किया गया?</string>
+    <string name="tb_order_waiting_result">परिणाम की प्रतीक्षा है</string>
+    <string name="tb_order_not_created">ऑर्डर अभी नहीं बना है</string>
+    <string name="tb_order_invalid_retesting">अमान्य परीक्षण – दोबारा जांच हो रही है</string>
+    <string name="tb_order_failed_retry">ऑर्डर विफल – कार्ड से दोबारा प्रयास करें</string>
+    <string name="tb_order_not_conducted">नहीं किया गया – %1$s</string>
+    <string name="tb_order_closed">जांच बंद</string>
     <string name="tb_reason_for_denial_chest_xray">डिजिटल छाती एक्स-रे से इनकार का कारण</string>
     <string name="tb_reason_for_denial_chest_xray_other">इनकार का अन्य कारण बताएं (एक्स-रे)</string>
     <string name="tb_reason_not_conducted_xray">एक्स-रे न होने का कारण</string>
@@ -1078,7 +1102,7 @@
     <string name="loc_msg_enable_location_settings">इस डिवाइस पर लोकेशन बंद है। कृपया लोकेशन सेटिंग में इसे चालू करें, फिर वापस आकर रिफ्रेश दबाएं।</string>
     <string name="loc_detail_no_fix_no_cache">GPS स्थान प्राप्त नहीं हुआ और इस डिवाइस पर कोई पिछला स्थान सहेजा हुआ नहीं है।</string>
     <string name="loc_detail_timeout">60 सेकंड में कोई सिग्नल नहीं मिला। बिना इंटरनेट के GPS को स्थान प्राप्त करने में अधिक समय लग सकता है। खुले आसमान के नीचे जाकर पुनः प्रयास करें।</string>
-    <string name="loc_detail_watchdog_timeout">75 सेकंड में GPS ने प्रतिक्रिया नहीं दी। यदि स्क्रीन पर कोई लोकेशन डायलॉग अटका हुआ दिखे, तो बैक दबाएं और फिर रिफ्रेश पर टैप करें — या आगे बढ़ने के लिए GPS अनुपलब्ध चिह्नित करें।</string>
+    <string name="loc_detail_watchdog_timeout">75 सेकंड में GPS ने प्रतिक्रिया नहीं दी। यदि स्क्रीन पर कोई लोकेशन डायलॉग अटका हुआ दिखे, तो बैक दबाएं और फिर रिफ्रेश पर टैप करें।</string>
     <string name="loc_label_latitude">अक्षांश</string>
     <string name="loc_label_longitude">देशांतर</string>
     <string name="loc_label_digipin">DIGIPIN</string>
@@ -1087,7 +1111,7 @@
     <string name="loc_label_reason">GPS अनुपलब्धता का कारण</string>
     <string name="loc_hint_reason">कारण चुनें</string>
     <string name="loc_err_reason_required">कृपया एक कारण चुनें</string>
-    <string name="loc_err_location_required">कृपया स्थान कैप्चर करें या GPS अनुपलब्ध चिह्नित करें</string>
+    <string name="loc_err_location_required">कृपया स्थान कैप्चर करें: GPS चालू करें और रिफ्रेश पर टैप करें</string>
     <string name="loc_msg_no_signal">वर्तमान स्थान निर्धारित नहीं किया जा सका। कृपया खुले क्षेत्र में जाएँ और पुनः प्रयास करें।</string>
     <string name="loc_msg_outside_india">स्थान समर्थित भारतीय सीमा के बाहर है। कृपया GPS सिग्नल जांचें।</string>
     <string name="loc_msg_enable_gps">स्थान अनुमति आवश्यक है। कृपया सेटिंग में इसे अनुमति दें।</string>
@@ -1132,6 +1156,9 @@
     <string name="sync_tb_screening">टीबी स्क्रीनिंग</string>
     <string name="sync_tb_confirmed">टीबी की पुष्टि</string>
     <string name="sync_counselling">परामर्श</string>
+    <string name="sync_header_synced">सिंक हो गया</string>
+    <string name="sync_header_unsynced">सिंक नहीं हुआ</string>
+    <string name="sync_header_syncing">सिंक हो रहा है</string>
 
 
     <string name="home_village_at_a_glance">गाँव %1$s एक नज़र में</string>
@@ -1240,6 +1267,7 @@
     <string name="order_action_connect_network">रेफरल का पुनः प्रयास करने के लिए कृपया नेटवर्क कनेक्शन जांचें।</string>
     <string name="csv_no_data_to_export">निर्यात करने के लिए कोई डेटा नहीं</string>
     <string name="csv_downloaded">CSV डाउनलोड हो गया: %1$s</string>
+    <string name="order_screening_not_uploaded">स्क्रीनिंग अभी अपलोड नहीं हुई है। स्क्रीनिंग अपलोड होने के बाद कैंप हब ऑर्डर बनाएगा।</string>
 </resources>
 
 

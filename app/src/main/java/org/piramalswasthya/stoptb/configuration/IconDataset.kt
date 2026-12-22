@@ -364,8 +364,8 @@ class IconDataset @Inject constructor(
         val iconList = mutableListOf(
             Icon(
                 R.drawable.ic__ncd_eligibility,
-                resources.getString(R.string.icon_title_ncd_tb_screening),
-                resources.getString(R.string.home_card_tb_screening_subtitle),
+                resources.getString(R.string.symptomatic_screening),
+                resources.getString(R.string.symptomatic_screening_subtitle),
                 recordsRepo.tbScreeningListCount,
                 CdFragmentDirections.actionCdFragmentToTBScreeningListFragment()
             ),
@@ -383,6 +383,15 @@ class IconDataset @Inject constructor(
                 count = recordsRepo.tbConfirmedListCount,
                 navAction = CdFragmentDirections.actionCdFragmentToTBConfirmedListFragment(
                     restrictToAction = "VIEW_ONLY"
+                )
+            ),
+            Icon(
+                icon = R.drawable.ic_health_medicines,
+                title = resources.getString(R.string.icon_title_att_beneficiaries),
+                subtitle = resources.getString(R.string.home_card_att_beneficiaries_subtitle),
+                count = recordsRepo.attBeneficiariesListCount,
+                navAction = CdFragmentDirections.actionCdFragmentToAllBenFragment(
+                    source = BenListAdapter.ATT_BENEFICIARIES_SOURCE
                 )
             )
         )

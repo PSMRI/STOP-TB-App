@@ -16,6 +16,8 @@ import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.ClinicalAssessmentDao
 import org.piramalswasthya.stoptb.database.room.dao.CxrRetestDao
 import org.piramalswasthya.stoptb.model.CxrRetestListRow
+import org.piramalswasthya.stoptb.model.CxrRetest
+import org.piramalswasthya.stoptb.adapters.BenListAdapter
 import org.piramalswasthya.stoptb.database.room.paging.NoCountPagingSource
 import org.piramalswasthya.stoptb.database.room.paging.RankedSearchPages
 import org.piramalswasthya.stoptb.database.room.dao.DataMissingBenInfoDao
@@ -140,9 +142,10 @@ class RecordsRepo @Inject constructor(
             // The server's list (changes feed, ClinicalAssessmentRepo).
             10 -> clinicalAssessmentDao.listPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
             11 -> benDao.vulnerablePopulationPage(villageIds, filterType, q, fts, vulnerabilityCode, limit, offset, excludeIds)
+            BenListAdapter.ATT_BENEFICIARIES_SOURCE -> benDao.attBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
             // The screen pages CXR Assessment through cxrRetestPagedSource (it needs the request
             // on each row); this branch is for the CSV export.
-            12 -> cxrRetestDao.listPage(villageIds, filterType, q, fts, limit, offset, excludeIds).map { it.ben }
+            CxrRetest.CXR_LIST_SOURCE -> cxrRetestDao.listPage(villageIds, filterType, q, fts, limit, offset, excludeIds).map { it.ben }
             else -> benDao.allBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
         }
     }
@@ -171,6 +174,7 @@ class RecordsRepo @Inject constructor(
             // A short server list: its own page query is already cheap.
             10 -> clinicalAssessmentDao.listPage(villageIds, filterType, query, exact, limit, 0)
             11 -> benDao.vulnerablePopulationPage(villageIds, filterType, query, exact, vulnerabilityCode, limit, 0)
+            BenListAdapter.ATT_BENEFICIARIES_SOURCE -> benDao.attBenPage(villageIds, filterType, query, exact, limit, 0)
             else -> benDao.allBenPage(villageIds, filterType, query, exact, limit, 0)
         }
     }
@@ -184,7 +188,7 @@ class RecordsRepo @Inject constructor(
         BenSearchSql.toExactFtsQuery(query).ifEmpty { null }
 
     /**
-     * CXR Assessment list (source 12): one row per re-review / re-test request, so a beneficiary
+     * CXR Assessment list (source [CxrRetest.CXR_LIST_SOURCE]): one row per re-review / re-test request, so a beneficiary
      * with an X-ray and a NAAT request appears twice. Same search, filter and village rules as
      * [searchBenPagedSource].
      */
@@ -406,6 +410,9 @@ class RecordsRepo @Inject constructor(
             .flow.map { page -> page.map { row -> row.asTbSuspectedDomainModel() } }
     // Counted in SQL: was the whole Confirmed list loaded just for .size.
     val tbConfirmedListCount get() = tbCard { it.confirmed }
+
+    /** ATT Beneficiaries card (source 12 list). */
+    val attBeneficiariesListCount get() = tbCard { it.att }
 
     val benWithAbhaCount get() = benWithAbhaListCount
 

@@ -97,6 +97,7 @@ class DiagnosticOrderBinder(
         vital.tvOrderID.setTextOrHide(state.orderIdText)
 
         vital.hideExtras()
+        if (state.showScreeningNotUploaded) vital.tvScreeningNotUploaded.visibility = View.VISIBLE
         state.mainPill?.let { pill -> renderPill(pill, vital.mainPillViews()) }
         state.mtbStrip?.let { strip ->
             vital.llMtbSummaryStrip.visibility = View.VISIBLE
@@ -124,6 +125,7 @@ class DiagnosticOrderBinder(
         llMtbSummaryStrip.visibility = View.GONE
         viewRifDivider.visibility = View.GONE
         llRifBlock.visibility = View.GONE
+        tvScreeningNotUploaded.visibility = View.GONE
     }
 
     private fun renderRif(
@@ -232,7 +234,7 @@ class DiagnosticOrderBinder(
 
     private fun renderCaption(caption: PillCaption, views: PillViews) {
         val showsLastChecked = caption == PillCaption.FEED_AUTO_UPDATE || caption == PillCaption.LAST_CHECKED
-        val showsStopped = caption == PillCaption.HUB_DISCONNECTED || caption == PillCaption.POLLING_STOPPED
+        val showsStopped = caption == PillCaption.HUB_DISCONNECTED
         views.divider.visibility = if (showsLastChecked) View.VISIBLE else View.GONE
         views.lastCheckedCaption.visibility = if (showsLastChecked) View.VISIBLE else View.GONE
         views.pollingStoppedCaption.visibility = if (showsStopped) View.VISIBLE else View.GONE
@@ -245,10 +247,6 @@ class DiagnosticOrderBinder(
             PillCaption.HUB_DISCONNECTED -> {
                 views.messageTitle.text = context.getString(R.string.order_status_hub_disconnected_title)
                 views.messageText.text = context.getString(R.string.order_status_hub_disconnected_desc)
-            }
-            PillCaption.POLLING_STOPPED -> {
-                views.messageTitle.text = context.getString(R.string.order_status_polling_stopped_title)
-                views.messageText.text = context.getString(R.string.order_status_polling_stopped_desc)
             }
             PillCaption.NONE -> Unit
         }

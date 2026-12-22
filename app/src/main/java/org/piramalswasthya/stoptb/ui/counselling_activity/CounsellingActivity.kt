@@ -1,28 +1,22 @@
 package org.piramalswasthya.stoptb.ui.counselling_activity
 
 import android.app.DatePickerDialog
-import android.content.Context
 import android.os.Bundle
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.LinearLayoutManager
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
 import dagger.hilt.android.AndroidEntryPoint
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.adapters.dynamicAdapter.CounsellingDynamicAdapter
-import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.databinding.ActivityCounsellingBinding
-import org.piramalswasthya.stoptb.helpers.MyContextWrapper
 import org.piramalswasthya.stoptb.helpers.NetworkResponse
+import org.piramalswasthya.stoptb.helpers.TapjackingProtectionHelper
+import org.piramalswasthya.stoptb.ui.BaseLocalizedActivity
 import org.piramalswasthya.stoptb.model.CounsellingOverviewData
 import org.piramalswasthya.stoptb.model.dynamicEntity.*
 import timber.log.Timber
@@ -31,26 +25,10 @@ import java.util.Calendar
 import java.util.Locale
 
 @AndroidEntryPoint
-class CounsellingActivity : AppCompatActivity() {
+class CounsellingActivity : BaseLocalizedActivity() {
 
-    @EntryPoint
-    @InstallIn(SingletonComponent::class)
-    interface WrapperEntryPoint {
-        val pref: PreferenceDao
-    }
-
-    override fun attachBaseContext(newBase: Context) {
-        val pref = EntryPointAccessors.fromApplication(
-            newBase, WrapperEntryPoint::class.java
-        ).pref
-        super.attachBaseContext(
-            MyContextWrapper.wrap(
-                newBase,
-                newBase.applicationContext,
-                pref.getCurrentLanguage().symbol
-            )
-        )
-    }
+    override val tapjackingProtected: Boolean
+        get() = true
 
     private lateinit var binding: ActivityCounsellingBinding
     private val viewModel: CounsellingViewModel by viewModels()
@@ -63,6 +41,7 @@ class CounsellingActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityCounsellingBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        TapjackingProtectionHelper.enableTouchFiltering(this)
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.nsvContent) { view, insets ->
             val imeInset = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom

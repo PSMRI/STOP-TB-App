@@ -47,7 +47,6 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
         // at all (instead of the previous one-by-one sequential loop) is what actually shortens
         // a busy cycle's wall-clock time; this cap just keeps that from overwhelming the hub.
         private const val MAX_CONCURRENT_POLLS = 4
-        private const val DEVICE_CONFIG_MAX_AGE_MS = 10 * 60_000L
         private const val HUB_DOWN_RECHECK_SEC = 300L
     }
 
@@ -115,15 +114,10 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
                 }
 
                 // Retry any manually-entered results saved locally while the hub was
-                // disconnected (or a network failure happened) — Enter Result/Not Conducted are
-                // standing actions independent of device integration, so this must run
-                // regardless of the integration check below, not be skipped along with it.
+                // disconnected (or a network failure happened), or entered before the server
+                // had created the order.
                 preferenceDao.pruneLegacyLastCheckedTimes()
                 val hasPendingManualResultSync = tbRepo.retryPendingManualResultSyncs()
-
-                // Refresh vendor integration config dynamically before polling
-                // At most every 10 min (and on the first cycle / a hub change), not every cycle.
-                tbRepo.refreshDeviceIntegrationConfig(maxAgeMs = DEVICE_CONFIG_MAX_AGE_MS)
 
                 var hasInProgress = false
                 // The changes feed already brings every order's status on each pull, so the
@@ -151,18 +145,16 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
                     preferenceDao.removeFeedSkippedOrders(preferenceDao.getFeedSkippedOrders().toList())
                 }
 
-                if (!tbRepo.isXrayIntegrated() && !tbRepo.isTruenatIntegrated()) {
-                    Timber.d("Skipping automated result polling: no diagnostic devices are integrated")
-                } else if (useFeed) {
+                // A device order is PENDING (or INVALID while a TrueNat is retested); manual orders are
+                // MANUAL_ENTRY and never polled, so no integration check is needed.
+                if (useFeed) {
                     // Results arrive with the changes feed, which the camp loop pulls every 10 s
                     // while the app is open (and at once on resume); nothing is called here. The
                     // worker keeps waking while orders are pending so it can fall back to polling
                     // if the feed stops. Only a yes/no is needed: no pending row is loaded.
                     // While the first pull is pending, INVALID TrueNat orders keep the worker
                     // scheduled too: if that pull fails, direct polling takes them over.
-                    hasInProgress = tbRepo.hasPollableOrder(
-                        tbRepo.isXrayIntegrated(), tbRepo.isTruenatIntegrated(), invalidTrueNat = feedStarting
-                    )
+                    hasInProgress = tbRepo.hasPollableOrder(xray = true, truenat = true, invalidTrueNat = feedStarting)
                     if (hasInProgress) {
                         Timber.d("Pending diagnostic orders found, results come from the changes feed")
                         // Keeps the "Last checked" caption current: one write per cycle, not 3 per order.
@@ -182,15 +174,12 @@ class DiagnosticResultPollWorker @AssistedInject constructor(
                 data class PendingOrder(val benId: Long, val xray: Boolean, val trueNat: Boolean, val rif: Boolean)
 
                 val pendingOrders = activeList.mapNotNull { diag ->
-                    val xrayInProgress = tbRepo.isXrayIntegrated() &&
-                            diag.xrayOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) &&
+                    val xrayInProgress = diag.xrayOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) &&
                             diag.xrayOrderId.isRealOrderId()
-                    val trueNatInProgress = tbRepo.isTruenatIntegrated() &&
-                            (diag.trueNatOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) ||
+                    val trueNatInProgress = (diag.trueNatOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) ||
                                 (!feedActive && diag.trueNatOrderStatus.equals(OrderStatus.INVALID.name, ignoreCase = true))) &&
                             diag.trueNatOrderId.isRealOrderId()
-                    val rifInProgress = tbRepo.isTruenatIntegrated() &&
-                            diag.rifOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) &&
+                    val rifInProgress = diag.rifOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) &&
                             diag.rifOrderId.isRealOrderId()
                     if (xrayInProgress || trueNatInProgress || rifInProgress) {
                         PendingOrder(diag.benId, xrayInProgress, trueNatInProgress, rifInProgress)

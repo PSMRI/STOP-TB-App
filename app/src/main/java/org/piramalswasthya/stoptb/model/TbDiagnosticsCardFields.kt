@@ -56,5 +56,8 @@ data class TbDiagnosticsCardFields(
     // ── When the latest TB screening was saved (TB_SCREENING.visitDate) ──────
     // Lets the card tell a referral the camp hub is still turning into an order from one that
     // needs Retry Referral.
-    val latestScreeningAt: Long? = null
+    val latestScreeningAt: Long? = null,
+    // True while a TB screening of this beneficiary is not uploaded yet: the hub can't have
+    // created its referral orders.
+    val screeningNotUploaded: Boolean? = null
 )

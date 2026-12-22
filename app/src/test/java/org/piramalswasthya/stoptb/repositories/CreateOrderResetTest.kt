@@ -27,7 +27,6 @@ import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.User
 import org.piramalswasthya.stoptb.network.AmritApiService
 import org.piramalswasthya.stoptb.repositories.tb.BenIdLocks
-import org.piramalswasthya.stoptb.repositories.tb.DeviceIntegrationRepo
 import org.piramalswasthya.stoptb.repositories.tb.DiagnosticOrderRepo
 import org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo
 import org.piramalswasthya.stoptb.repositories.tb.TbPushRepo
@@ -114,7 +113,7 @@ class CreateOrderResetTest {
         return DiagnosticOrderRepo(
             tbDao, benDao, preferenceDao, api, context,
             mock(TbLocalRepo::class.java), mock(TbPushRepo::class.java),
-            DeviceIntegrationRepo(preferenceDao, api, mock(Context::class.java)), BenIdLocks(), vitalDao
+            BenIdLocks(), vitalDao
         )
     }
 

@@ -1812,8 +1812,39 @@ abstract class InAppDb : RoomDatabase() {
             }
         }
 
-        /** v78: CXR_RETEST_REQUEST holds the CXR Assessment list (CxrRetestRequest). */
+        // Server visitCode per screening. Adding a nullable column is instant at any table size,
+        // and the summary triggers don't read it.
         val MIGRATION_77_78 = object : Migration(77, 78) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                addTbScreeningVisitCodeIfMissing(database)
+            }
+        }
+
+        // STOP-964: height and weight entered the wrong way round give a BMI the server rejects
+        // (above 999.99), so the record never syncs. Drop that BMI once so it syncs; the wrong
+        // height and weight make the form ask for re-entry (see BenDao.isAnthropometryFilled).
+        val MIGRATION_78_79 = object : Migration(78, 79) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "UPDATE BENEFICIARY SET bmi = NULL WHERE isDraft = 0 AND syncState IN (0, 1) " +
+                        "AND processed IN ('N', 'U') AND (bmi < 5 OR bmi > 99)"
+                )
+            }
+        }
+
+        /**
+         * Guarded so it can run twice: release-2.6 test builds numbered their own migrations 78-80
+         * before release-2.5's 78/79 were merged in, so a device on one of those builds skips
+         * MIGRATION_77_78 and gets the column from MIGRATION_81_82 instead.
+         */
+        private fun addTbScreeningVisitCodeIfMissing(database: SupportSQLiteDatabase) {
+            if (!columnExists(database, "TB_SCREENING", "visitCode")) {
+                database.execSQL("ALTER TABLE `TB_SCREENING` ADD COLUMN `visitCode` INTEGER")
+            }
+        }
+
+        /** v80: CXR_RETEST_REQUEST holds the CXR Assessment list (CxrRetestRequest). */
+        val MIGRATION_79_80 = object : Migration(79, 80) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL(
                     "CREATE TABLE IF NOT EXISTS `CXR_RETEST_REQUEST` (`retestRequestId` INTEGER NOT NULL," +
@@ -1827,36 +1858,40 @@ abstract class InAppDb : RoomDatabase() {
         }
 
         /**
-         * v79: the Clinical Assessment list comes from the server (CLINICAL_ASSESSMENT_BEN, filled
+         * v81: the Clinical Assessment list comes from the server (CLINICAL_ASSESSMENT_BEN, filled
          * by the changes feed), so TB_BEN_SUMMARY loses caFixed / caD0 / caSym / caElig / caCand and
          * ind_tbsum_ca. The summary is derived data, so it is rebuilt; triggers are dropped first
          * because their UPDATE OF column lists come from TbBenSummarySql.COLUMNS.
          */
-        val MIGRATION_78_79 = object : Migration(78, 79) {
+        val MIGRATION_80_81 = object : Migration(80, 81) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL(
                     "CREATE TABLE IF NOT EXISTS `CLINICAL_ASSESSMENT_BEN` (`caBenId` INTEGER NOT NULL, PRIMARY KEY(`caBenId`))"
                 )
                 TbBenSummarySql.dropTriggers(database)
                 database.execSQL("DROP TABLE IF EXISTS `TB_BEN_SUMMARY`")
-                database.execSQL(TB_BEN_SUMMARY_CREATE_V79)
-                TB_BEN_SUMMARY_INDEXES_V79.forEach { database.execSQL(it) }
+                database.execSQL(TB_BEN_SUMMARY_CREATE_V81)
+                TB_BEN_SUMMARY_INDEXES_V81.forEach { database.execSQL(it) }
                 TbBenSummarySql.createTriggers(database)
                 database.execSQL(TbBenSummarySql.FILL)
             }
         }
 
-        /** v80: BENEFICIARY.tokenId, the server-issued token number shown after a TB screening. */
-        val MIGRATION_79_80 = object : Migration(79, 80) {
+        /**
+         * v82: BENEFICIARY.tokenId, the server-issued token number shown after a TB screening.
+         * Also adds TB_SCREENING.visitCode when missing (see [addTbScreeningVisitCodeIfMissing]).
+         */
+        val MIGRATION_81_82 = object : Migration(81, 82) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 if (!columnExists(database, "BENEFICIARY", "tokenId")) {
                     database.execSQL("ALTER TABLE BENEFICIARY ADD COLUMN tokenId INTEGER")
                 }
+                addTbScreeningVisitCodeIfMissing(database)
             }
         }
 
-        // Same SQL Room generates for TbBenSummary (schemas/78.json).
-        private const val TB_BEN_SUMMARY_CREATE_V79 = "CREATE TABLE IF NOT EXISTS `TB_BEN_SUMMARY` (`beneficiaryId` INTEGER NOT NULL," +
+        // Same SQL Room generates for TbBenSummary (schemas/81.json).
+        private const val TB_BEN_SUMMARY_CREATE_V81 = "CREATE TABLE IF NOT EXISTS `TB_BEN_SUMMARY` (`beneficiaryId` INTEGER NOT NULL," +
             " `hasScreening` INTEGER NOT NULL, `pregVitals` INTEGER NOT NULL, `xrayList` INTEGER NOT NULL," +
             " `xrayTier` INTEGER NOT NULL, `xrayKey` INTEGER NOT NULL, `tnOther` INTEGER NOT NULL," +
             " `tnTier` INTEGER NOT NULL, `tnKey` INTEGER NOT NULL, `hwc` INTEGER NOT NULL," +
@@ -1864,7 +1899,7 @@ abstract class InAppDb : RoomDatabase() {
             " `tptIndex` INTEGER NOT NULL, `knownTbCase` INTEGER NOT NULL, `lastVisit` INTEGER NOT NULL," +
             " `genKey` INTEGER NOT NULL, PRIMARY KEY(`beneficiaryId`))"
 
-        private val TB_BEN_SUMMARY_INDEXES_V79 = listOf(
+        private val TB_BEN_SUMMARY_INDEXES_V81 = listOf(
             "CREATE INDEX IF NOT EXISTS `ind_tbsum_xray` ON `TB_BEN_SUMMARY` (`xrayTier` ASC, `xrayKey` DESC, `beneficiaryId` DESC)",
             "CREATE INDEX IF NOT EXISTS `ind_tbsum_tn` ON `TB_BEN_SUMMARY` (`tnTier` ASC, `tnKey` DESC, `beneficiaryId` DESC)",
             "CREATE INDEX IF NOT EXISTS `ind_tbsum_hwc` ON `TB_BEN_SUMMARY` (`hwc` ASC, `genKey` DESC, `beneficiaryId` DESC)",
@@ -2468,7 +2503,7 @@ abstract class InAppDb : RoomDatabase() {
 
 
         // Bump together with a new MIGRATION_x_y added to MIGRATIONS below.
-        const val DB_VERSION = 80
+        const val DB_VERSION = 82
 
         // Oldest schema version that can be migrated in place.
         const val OLDEST_MIGRATABLE_VERSION = 2
@@ -2553,7 +2588,9 @@ abstract class InAppDb : RoomDatabase() {
             MIGRATION_76_77,
             MIGRATION_77_78,
             MIGRATION_78_79,
-            MIGRATION_79_80
+            MIGRATION_79_80,
+            MIGRATION_80_81,
+            MIGRATION_81_82
         )
 
         fun getInstance(appContext: Context): InAppDb {

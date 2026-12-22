@@ -13,7 +13,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
@@ -31,11 +30,11 @@ import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.databinding.FragmentDisplaySearchAndToggleRvButtonBinding
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.repositories.BenRepo
-import org.piramalswasthya.stoptb.model.BenBasicDomain
 import org.piramalswasthya.stoptb.model.Permission
 import org.piramalswasthya.stoptb.ui.home_activity.all_ben.examine.ExamineBottomSheetFragment
 import androidx.core.os.bundleOf
 import javax.inject.Inject
+import org.piramalswasthya.stoptb.ui.link_household.LinkHouseholdDialog
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
 
 @AndroidEntryPoint
@@ -236,34 +235,26 @@ class NonHHFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
     }
 
     private fun triggerLinkHouseholdFlow(benId: Long) {
-        val options = arrayOf("Link to Existing Household", "Create New Household")
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Link Household")
-            .setItems(options) { dialog, which ->
-                dialog.dismiss()
-                if (which == 0) {
-                    showExistingHouseholdSelectionDialog(benId)
-                } else {
-                    viewLifecycleOwner.lifecycleScope.launch {
-                        val ben = viewModel.getBenFromId(benId) ?: return@launch
-                        if (!LinkHouseholdAgeRules.canBeHeadOfFamily(LinkHouseholdAgeRules.knownDob(ben.dob))) {
-                            MaterialAlertDialogBuilder(requireContext())
-                                .setMessage(R.string.link_hh_hof_min_age)
-                                .setPositiveButton(android.R.string.ok, null)
-                                .show()
-                            return@launch
-                        }
-                        findNavController().navigate(
-                            NonHHFragmentDirections.actionNonHHFragmentToNewHouseholdFragment(
-                                hhId = 0L,
-                                isAshaFamily = "No",
-                                linkBenId = benId
-                            )
-                        )
+        LinkHouseholdDialog.showOptions(
+            requireContext(),
+            onLinkExisting = { showExistingHouseholdSelectionDialog(benId) },
+            onCreateNew = {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val ben = viewModel.getBenFromId(benId) ?: return@launch
+                    if (!LinkHouseholdAgeRules.canBeHeadOfFamily(LinkHouseholdAgeRules.knownDob(ben.dob))) {
+                        LinkHouseholdDialog.showHofMinAgeAlert(requireContext())
+                        return@launch
                     }
+                    findNavController().navigate(
+                        NonHHFragmentDirections.actionNonHHFragmentToNewHouseholdFragment(
+                            hhId = 0L,
+                            isAshaFamily = "No",
+                            linkBenId = benId
+                        )
+                    )
                 }
-            }
-            .show()
+            },
+        )
     }
 
     private fun showExistingHouseholdSelectionDialog(benId: Long) {
@@ -273,107 +264,11 @@ class NonHHFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     Toast.makeText(requireContext(), "No existing households found in this village", Toast.LENGTH_SHORT).show()
                     return@launch
                 }
-
-                data class HouseholdSearchItem(
-                    val displayText: String,
-                    val hhId: Long,
-                    val headName: String,
-                    val famName: String
-                )
-
-                val searchItems = hhList.map { hh ->
-                    val headName = hh.household.family?.familyHeadName ?: "No Head Name"
-                    val famName = hh.household.family?.familyName ?: ""
-                    val displayText = "Head: $headName $famName (HH ID: ${hh.household.householdId})"
-                    HouseholdSearchItem(displayText, hh.household.householdId, headName, famName)
-                }
-
-                val context = requireContext()
-                val container = android.widget.LinearLayout(context).apply {
-                    orientation = android.widget.LinearLayout.VERTICAL
-                    val paddingPx = (16 * context.resources.displayMetrics.density).toInt()
-                    setPadding(paddingPx, paddingPx, paddingPx, 0)
-                }
-
-                val searchInput = android.widget.EditText(context).apply {
-                    hint = "Search by Head Name or HH ID..."
-                    setSingleLine(true)
-                    maxLines = 1
-                    val searchIcon = androidx.core.content.ContextCompat.getDrawable(context, android.R.drawable.ic_menu_search)
-                    setCompoundDrawablesWithIntrinsicBounds(searchIcon, null, null, null)
-                    compoundDrawablePadding = (8 * context.resources.displayMetrics.density).toInt()
-                    val p = (10 * context.resources.displayMetrics.density).toInt()
-                    setPadding(p, p, p, p)
-                }
-                container.addView(searchInput)
-
-                val adapterList = searchItems.map { it.displayText }.toMutableList()
-                val arrayAdapter = android.widget.ArrayAdapter(context, android.R.layout.simple_list_item_1, adapterList)
-
-                var filteredItems = searchItems.toList()
-
-                val listView = android.widget.ListView(context).apply {
-                    adapter = arrayAdapter
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                        (300 * context.resources.displayMetrics.density).toInt()
-                    )
-                }
-                container.addView(listView)
-
-                val tvEmptyResult = android.widget.TextView(context).apply {
-                    text = "No matching result found"
-                    gravity = android.view.Gravity.CENTER
-                    visibility = android.view.View.GONE
-                    val p = (16 * context.resources.displayMetrics.density).toInt()
-                    setPadding(p, p, p, p)
-                    setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
-                }
-                container.addView(tvEmptyResult)
-
-                val dialog = MaterialAlertDialogBuilder(context)
-                    .setTitle("Select Household")
-                    .setView(container)
-                    .setNegativeButton("Cancel", null)
-                    .create()
-
-                searchInput.addTextChangedListener(object : TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                        val query = s.toString().trim()
-                        filteredItems = if (query.isEmpty()) {
-                            searchItems
-                        } else {
-                            searchItems.filter { item ->
-                                item.headName.contains(query, ignoreCase = true) ||
-                                item.famName.contains(query, ignoreCase = true) ||
-                                item.hhId.toString().contains(query, ignoreCase = true)
-                            }
-                        }
-                        arrayAdapter.clear()
-                        arrayAdapter.addAll(filteredItems.map { it.displayText })
-                        arrayAdapter.notifyDataSetChanged()
-
-                        if (filteredItems.isEmpty()) {
-                            listView.visibility = android.view.View.GONE
-                            tvEmptyResult.visibility = android.view.View.VISIBLE
-                        } else {
-                            listView.visibility = android.view.View.VISIBLE
-                            tvEmptyResult.visibility = android.view.View.GONE
-                        }
-                    }
-                    override fun afterTextChanged(s: Editable?) {}
-                })
-
-                listView.setOnItemClickListener { _, _, position, _ ->
-                    dialog.dismiss()
-                    if (position in filteredItems.indices) {
-                        val selected = filteredItems[position]
-                        showRelationshipSelectionDialog(benId, selected.hhId)
-                    }
-                }
-
-                dialog.show()
+                LinkHouseholdDialog.showHouseholdPicker(
+                    requireContext(),
+                    LinkHouseholdDialog.searchItems(hhList),
+                    searchHint = "Search by Head Name or HH ID...",
+                ) { hhId -> showRelationshipSelectionDialog(benId, hhId) }
             }
         }
     }
@@ -387,18 +282,11 @@ class NonHHFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
             // Relations the beneficiary's age doesn't fit are hidden; "Other" is always offered.
             val relations = LinkHouseholdAgeRules.allowedRelations(isFemale, LinkHouseholdAgeRules.knownDob(ben.dob), hof, hofSpouse)
 
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Select Relationship to HOF")
-                .setItems(relations.map { it.label }.toTypedArray()) { dialog, index ->
-                    dialog.dismiss()
-                    val selected = relations[index]
-                    val relationPos = selected.relationPos
-                    val relationName = selected.label
-                    viewModel.linkBenToHousehold(benId, hhId, relationPos, relationName)
-                    Toast.makeText(requireContext(), "Linked to household successfully", Toast.LENGTH_SHORT).show()
-                    org.piramalswasthya.stoptb.work.WorkerUtils.triggerAmritPushWorker(requireContext(), "DIRECT_SAVE")
-                }
-                .show()
+            LinkHouseholdDialog.showRelationshipPicker(requireContext(), relations) { selected ->
+                viewModel.linkBenToHousehold(benId, hhId, selected.relationPos, selected.label)
+                Toast.makeText(requireContext(), "Linked to household successfully", Toast.LENGTH_SHORT).show()
+                org.piramalswasthya.stoptb.work.WorkerUtils.triggerAmritPushWorker(requireContext(), "DIRECT_SAVE")
+            }
         }
     }
 

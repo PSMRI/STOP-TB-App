@@ -21,6 +21,7 @@ import org.piramalswasthya.stoptb.model.DashboardBreakdownCounts
 import org.piramalswasthya.stoptb.model.Gender
 import org.piramalswasthya.stoptb.model.LocationEntity
 import org.piramalswasthya.stoptb.model.LocationRecord
+import org.piramalswasthya.stoptb.model.mtbPositiveOnly
 
 /**
  * PR 5: each dashboard section's single breakdown query must give exactly the numbers the
@@ -152,6 +153,103 @@ class DashboardBreakdownEquivalenceTest {
         assertEquals(presumptiveTile.total, presumptiveTile.male + presumptiveTile.female + presumptiveTile.others)
         assertEquals(confirmedListTotal, db.benDao.getDashboardFilteredTbConfirmedCount(villages, 0L, 0L, "", 0, 0).first())
         assertTrue("seed should give presumptive and confirmed rows", presumptiveListTotal > 0 && confirmedListTotal > 0)
+    }
+
+    private fun resetMtbSources() {
+        db.openHelper.writableDatabase.apply {
+            execSQL("DELETE FROM TB_DIAGNOSTICS")
+            execSQL("DELETE FROM TB_SUSPECTED")
+            execSQL("UPDATE beneficiary SET isDeath = 0 WHERE beneficiaryId = $FIRST_BEN_ID")
+        }
+    }
+
+    private fun diagnostic(date: Long, result: String?, status: String?, conducted: Int? = 1, rif: String? = null) {
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO TB_DIAGNOSTICS (benId, visitDate, isConfirmed, syncState, isNaatConducted, naatResult, trueNatOrderStatus, chestXRayResult, trueNatRifResult) VALUES (?, ?, 0, 2, ?, ?, ?, 'Normal', ?)",
+            arrayOf(FIRST_BEN_ID, date, conducted, result, status, rif))
+    }
+
+    private fun suspected(date: Long, result: String, rif: String? = null) {
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO TB_SUSPECTED (benId, visitDate, hasSymptoms, isConfirmed, syncState, isNaatConducted, naatResult, mdrRifResult) VALUES (?, ?, 0, 0, 2, 1, ?, ?)",
+            arrayOf(FIRST_BEN_ID, date, result, rif))
+    }
+
+    private suspend fun mtbResults(start: Long = 0, end: Long = 0) =
+        tbDao.getDashboardMtbOutcomes(listOf(101, 101), "", start, end).first()
+
+    @Test fun xrayOnlyDiagnosticsDoNotHideSuspectedPositive() = runBlocking {
+        resetMtbSources()
+        suspected(BASE, "TB Positive")
+        diagnostic(BASE + 1, null, null, null)
+        diagnostic(BASE + 2, null, null, 0)
+        assertEquals(listOf("TB Positive"), mtbResults().map { it.mtbResult })
+    }
+
+    @Test fun completedDiagnosticsWithoutResultUseAvailableSuspectedResult() = runBlocking {
+        resetMtbSources()
+        suspected(BASE, "TB Positive")
+        diagnostic(BASE + 1, null, "COMPLETED")
+        assertEquals(listOf("TB Positive"), mtbResults().map { it.mtbResult })
+    }
+
+    @Test fun boundedPeriodUsesItsOwnResultInsteadOfLaterResult() = runBlocking {
+        resetMtbSources()
+        diagnostic(BASE, "TB Positive", "COMPLETED")
+        diagnostic(BASE + 100_000, "TB Negative", "COMPLETED")
+        assertEquals(listOf("TB Positive"), mtbResults(BASE, BASE + 10).map { it.mtbResult })
+        assertEquals(listOf("TB Negative"), mtbResults().map { it.mtbResult })
+        assertEquals(1, mtbResults().sumOf { it.count })
+    }
+
+    @Test fun diagnosticsOutsidePeriodCannotReplaceSuspectedResultInsidePeriod() = runBlocking {
+        resetMtbSources()
+        suspected(BASE, "TB Positive")
+        diagnostic(BASE + 100_000, "TB Negative", "COMPLETED")
+        assertEquals(listOf("TB Positive"), mtbResults(BASE, BASE + 10).map { it.mtbResult })
+    }
+
+    @Test fun suspectedSourceAlsoUsesLatestResultWithinSelectedPeriod() = runBlocking {
+        resetMtbSources()
+        suspected(BASE, "TB Positive")
+        suspected(BASE + 100_000, "TB Negative")
+        assertEquals(listOf("TB Positive"), mtbResults(BASE, BASE + 10).map { it.mtbResult })
+        assertEquals(listOf("TB Negative"), mtbResults().map { it.mtbResult })
+    }
+
+    @Test fun laterPendingRowCannotEraseBoundedOutcomeOrResurrectAllTimeLegacyResult() = runBlocking {
+        resetMtbSources()
+        suspected(BASE, "TB Positive")
+        diagnostic(BASE, "TB Positive", "COMPLETED")
+        diagnostic(BASE + 100_000, null, "PENDING", null)
+        assertEquals(listOf("TB Positive"), mtbResults(BASE, BASE + 10).map { it.mtbResult })
+        assertTrue(mtbResults().isEmpty())
+    }
+
+    @Test fun negativeMtbResultGivesNoRifCountEvenWithARifValue() = runBlocking {
+        resetMtbSources()
+        diagnostic(BASE, "TB Negative", "COMPLETED", rif = "Rif Resistance Detected")
+        val rows = mtbResults()
+        assertEquals(1, rows.sumOf { it.count })
+        assertEquals(0, rows.mtbPositiveOnly().sumOf { it.count })
+    }
+
+    @Test fun rifResultComesFromTheSameRowAsTheMtbResult() = runBlocking {
+        resetMtbSources()
+        suspected(BASE, "TB Positive", rif = "Non DR TB")
+        assertEquals(listOf("Non DR TB"), mtbResults().map { it.rifResult })
+        diagnostic(BASE + 1, "TB Positive", "COMPLETED", rif = "DR TB")
+        assertEquals(listOf("DR TB"), mtbResults().map { it.rifResult })
+        assertEquals(listOf(0), mtbResults().map { it.rifCategory() })
+    }
+
+    @Test fun closedInvalidIsReplacedByLatestSuccessfulResult() = runBlocking {
+        resetMtbSources()
+        diagnostic(BASE, "Invalid/Error", "CLOSED")
+        assertEquals(listOf("Invalid/Error"), mtbResults().map { it.mtbResult })
+        diagnostic(BASE + 1, "TB Negative", "COMPLETED")
+        assertEquals(listOf("TB Negative"), mtbResults().map { it.mtbResult })
+        assertEquals(1, mtbResults().sumOf { it.count })
     }
 
     private suspend fun seed() {

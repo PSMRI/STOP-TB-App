@@ -36,10 +36,8 @@ class FeedDiagnosticOrderMergeTest {
     private fun result(status: String, summary: String? = null, id: String = "ext-1") =
         OrderResultData(externalOrderId = id, status = status, resultSummary = summary)
 
-    private fun merge(
-        existing: TBDiagnosticsCache?, type: String, data: OrderResultData,
-        truenatIntegrated: Boolean = true, hubCreatesOrders: Boolean = false
-    ) = OrderResultMerger.mergeOrderResult(existing, benId, type, data, data.status ?: "IN_PROGRESS", truenatIntegrated, hubCreatesOrders)
+    private fun merge(existing: TBDiagnosticsCache?, type: String, data: OrderResultData) =
+        OrderResultMerger.mergeOrderResult(existing, benId, type, data, data.status ?: "IN_PROGRESS")
 
     /** An order in the `results` list shape: one entry per test. */
     private fun mtbOrder(
@@ -57,17 +55,16 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun pendingXrayOrderOnANewRow() {
         val merged = merge(null, "XRAY_CHEST", result("PENDING"))
-        assertEquals(OrderStatus.PENDING.name, merged.cache.xrayOrderStatus)
-        assertEquals("ext-1", merged.cache.xrayOrderId)
-        assertEquals(true, merged.cache.isReferredForDigitalChestXray)
-        assertFalse(merged.triggerTrueNat)
+        assertEquals(OrderStatus.PENDING.name, merged.xrayOrderStatus)
+        assertEquals("ext-1", merged.xrayOrderId)
+        assertEquals(true, merged.isReferredForDigitalChestXray)
     }
 
     @Test
     fun unrecognisedStatusIsHeldAsPending() {
         val merged = merge(null, "SPUTUM_TRUENAT", result("SOMETHING_NEW"))
-        assertEquals(OrderStatus.PENDING.name, merged.cache.trueNatOrderStatus)
-        assertEquals("ext-1", merged.cache.trueNatOrderId)
+        assertEquals(OrderStatus.PENDING.name, merged.trueNatOrderStatus)
+        assertEquals("ext-1", merged.trueNatOrderId)
     }
 
     @Test
@@ -78,32 +75,17 @@ class FeedDiagnosticOrderMergeTest {
             "SPUTUM_TRUENAT" to result("COMPLETED", "MTB Not Detected"),
             "MDR_RIF" to result("FAILED")
         )) {
-            val once = merge(null, type, data).cache.copy(syncState = SyncState.SYNCED)
-            val twice = merge(once, type, data).cache.copy(syncState = SyncState.SYNCED)
+            val once = merge(null, type, data).copy(syncState = SyncState.SYNCED)
+            val twice = merge(once, type, data).copy(syncState = SyncState.SYNCED)
             assertEquals("$type ${data.status}", once, twice)
         }
-    }
-
-    @Test
-    fun presumptiveXrayAsksForTrueNatOnlyWhenNoneExists() {
-        val presumptive = result("COMPLETED", "TB Presumptive")
-        assertTrue(merge(null, "XRAY_CHEST", presumptive).triggerTrueNat)
-        val withTrueNat = TBDiagnosticsCache(benId = benId, trueNatOrderStatus = OrderStatus.PENDING.name)
-        assertFalse(merge(withTrueNat, "XRAY_CHEST", presumptive).triggerTrueNat)
-        assertFalse(merge(null, "XRAY_CHEST", presumptive, truenatIntegrated = false).triggerTrueNat)
-    }
-
-    @Test
-    fun hubModeNeverAsksTheTabletForTheTrueNatOrder() {
-        val presumptive = result("COMPLETED", "TB Presumptive")
-        assertFalse(merge(null, "XRAY_CHEST", presumptive, hubCreatesOrders = true).triggerTrueNat)
     }
 
     // ── MTB and RIF on one order ─────────────────────────────────────────────
 
     @Test
     fun mtbPositiveWithoutRifKeepsTheOrderOpenForRif() { // M2 after the manual entry
-        val row = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive")).cache
+        val row = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive"))
         assertEquals(OrderStatus.PENDING.name, row.trueNatOrderStatus)
         assertEquals("TB Positive", row.naatResult)
         assertEquals(true, row.isTBConfirmed)
@@ -114,7 +96,7 @@ class FeedDiagnosticOrderMergeTest {
 
     @Test
     fun rifResultComesFromTheSameOrder() { // M2 after the poll, M6
-        val row = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "DR TB")).cache
+        val row = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "DR TB"))
         assertEquals(OrderStatus.COMPLETED.name, row.trueNatOrderStatus)
         assertEquals("DR TB", row.trueNatRifResult)
         assertEquals(OrderStatus.COMPLETED.name, row.rifOrderStatus)
@@ -124,8 +106,8 @@ class FeedDiagnosticOrderMergeTest {
 
     @Test
     fun vendorNegativeReplacingAManualPositiveClearsRif() {
-        val manualPositive = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive")).cache
-        val row = merge(manualPositive, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative")).cache
+        val manualPositive = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive"))
+        val row = merge(manualPositive, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative"))
         assertEquals("TB Negative", row.naatResult)
         assertEquals(false, row.isTBConfirmed)
         assertNull(row.rifOrderStatus)
@@ -136,8 +118,8 @@ class FeedDiagnosticOrderMergeTest {
 
     @Test
     fun vendorPositiveReplacingAManualNegativeAddsRif() { // M3
-        val manualNegative = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative")).cache
-        val row = merge(manualNegative, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "Non DR TB")).cache
+        val manualNegative = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative"))
+        val row = merge(manualNegative, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "Non DR TB"))
         assertEquals("TB Positive", row.naatResult)
         assertEquals("Non DR TB", row.trueNatRifResult)
         assertEquals(false, row.isDrTbConfirmed)
@@ -145,8 +127,8 @@ class FeedDiagnosticOrderMergeTest {
 
     @Test
     fun vendorRifReplacesTheManualRif() { // M4
-        val manual = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "Non DR TB")).cache
-        val row = merge(manual, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "DR TB")).cache
+        val manual = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "Non DR TB"))
+        val row = merge(manual, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "DR TB"))
         assertEquals("DR TB", row.trueNatRifResult)
         assertEquals(true, row.isDrTbConfirmed)
     }
@@ -154,7 +136,7 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun mtbClosedBeforeAnyResult() { // C1
         val row = merge(null, "SPUTUM_TRUENAT",
-            mtbOrder("CLOSED", reasonToCloseMTB = "Other: Patient refused sputum collection")).cache
+            mtbOrder("CLOSED", reasonToCloseMTB = "Other: Patient refused sputum collection"))
         assertEquals(OrderStatus.CLOSED.name, row.trueNatOrderStatus)
         assertNull(row.naatResult)
         assertEquals(false, row.isNaatConducted)
@@ -166,7 +148,7 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun rifClosedKeepsTheMtbResult() { // C3
         val row = merge(null, "SPUTUM_TRUENAT",
-            mtbOrder("CLOSED", mtb = "TB Positive", reasonToCloseMDRRIF = "Sample insufficient for MDR RIF")).cache
+            mtbOrder("CLOSED", mtb = "TB Positive", reasonToCloseMDRRIF = "Sample insufficient for MDR RIF"))
         assertEquals("TB Positive", row.naatResult)
         assertEquals(OrderStatus.CLOSED.name, row.rifOrderStatus)
         assertEquals("Sample insufficient for MDR RIF", row.reasonNotConductedRif)
@@ -179,7 +161,7 @@ class FeedDiagnosticOrderMergeTest {
             benId = benId, trueNatOrderId = "ext-mtb", trueNatOrderStatus = OrderStatus.PENDING.name,
             naatResult = "TB Positive", trueNatManualResultPendingSync = true
         )
-        val row = merge(local, "SPUTUM_TRUENAT", mtbOrder("PENDING")).cache
+        val row = merge(local, "SPUTUM_TRUENAT", mtbOrder("PENDING"))
         assertEquals("TB Positive", row.naatResult)
         assertEquals(true, row.trueNatManualResultPendingSync)
     }
@@ -188,20 +170,20 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun aLegacyRifOrderFillsRifOfALegacyMtbOrder() {
         val mtbPositive = merge(null, "SPUTUM_TRUENAT",
-            OrderResultData(externalOrderId = "ext-mtb", orderType = "MTB", status = "COMPLETED", resultSummary = "MTB detected")).cache
+            OrderResultData(externalOrderId = "ext-mtb", orderType = "MTB", status = "COMPLETED", resultSummary = "MTB detected"))
         val legacy = OrderResultData(externalOrderId = "ext-rif", orderType = "MDR_RIF", status = "COMPLETED", resultSummary = "Rif Resistance Detected")
-        val withLegacy = merge(mtbPositive, "MDR_RIF", legacy).cache
+        val withLegacy = merge(mtbPositive, "MDR_RIF", legacy)
         assertEquals("DR TB", withLegacy.trueNatRifResult)
 
-        val ownRif = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "Non DR TB")).cache
-        assertEquals("Non DR TB", merge(ownRif, "MDR_RIF", legacy).cache.trueNatRifResult)
+        val ownRif = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "Non DR TB"))
+        assertEquals("Non DR TB", merge(ownRif, "MDR_RIF", legacy).trueNatRifResult)
     }
     @Test
     fun aLegacyRifOrderNeverFillsANewMtbOrderWaitingForItsRif() {
-        val waiting = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive", id = "ext-new")).cache
+        val waiting = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive", id = "ext-new"))
         assertEquals("ext-new", waiting.rifOrderId)
         val legacy = OrderResultData(externalOrderId = "ext-old-rif", orderType = "MDR_RIF", status = "COMPLETED", resultSummary = "Rif Resistance Detected")
-        val after = merge(waiting, "MDR_RIF", legacy).cache
+        val after = merge(waiting, "MDR_RIF", legacy)
         assertNull(after.trueNatRifResult)
         assertEquals("ext-new", after.rifOrderId)
         assertEquals(OrderStatus.PENDING.name, after.rifOrderStatus)
@@ -211,9 +193,9 @@ class FeedDiagnosticOrderMergeTest {
     // TB_DIAGNOSTICS either (isKnownTbCase reads these flags).
     @Test
     fun error2AfterMtbPositiveClearsTheConfirmation() {
-        val positive = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive")).cache
+        val positive = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive"))
         assertEquals(true, positive.isTBConfirmed)
-        val invalid = merge(positive, "SPUTUM_TRUENAT", mtbOrder("INVALID", mtb = "Error-2")).cache
+        val invalid = merge(positive, "SPUTUM_TRUENAT", mtbOrder("INVALID", mtb = "Error-2"))
         assertNull(invalid.naatResult)
         assertEquals(false, invalid.isTBConfirmed)
         assertEquals(false, invalid.isConfirmed)
@@ -221,9 +203,9 @@ class FeedDiagnosticOrderMergeTest {
 
     @Test
     fun aPositiveLiquidCultureStillConfirmsWithoutAnMtbResult() {
-        val positive = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive")).cache
+        val positive = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive"))
             .copy(liquidCultureResult = "Positive")
-        val invalid = merge(positive, "SPUTUM_TRUENAT", mtbOrder("INVALID", mtb = "Error-2")).cache
+        val invalid = merge(positive, "SPUTUM_TRUENAT", mtbOrder("INVALID", mtb = "Error-2"))
         assertEquals(true, invalid.isTBConfirmed)
     }
 
@@ -232,7 +214,7 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun formSaveKeepsRepositoryOwnedFieldsFromTheStoredRow() {
         val stored = merge(null, "SPUTUM_TRUENAT",
-            mtbOrder("CLOSED", mtb = "TB Positive", reasonToCloseMDRRIF = "Patient refused")).cache
+            mtbOrder("CLOSED", mtb = "TB Positive", reasonToCloseMDRRIF = "Patient refused"))
         assertEquals("Patient refused", stored.reasonNotConductedRif)
         // The form, with RIF not open for entry, mapped the RIF reason away and holds a stale result.
         val form = stored.copy(reasonNotConductedRif = null, naatResult = "TB Negative", trueNatOrderStatus = "PENDING")
@@ -245,7 +227,7 @@ class FeedDiagnosticOrderMergeTest {
 
     @Test
     fun formSaveConfirmsTbOnAPositiveLiquidCultureItEntered() {
-        val stored = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative")).cache
+        val stored = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative"))
         assertEquals(false, stored.isTBConfirmed)
         val form = stored.copy(isLiquidCultureConducted = true, liquidCultureResult = "Positive", isTBConfirmed = true, isConfirmed = true)
         val saved = local.formRowOverStored(form, stored)
@@ -257,17 +239,17 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun olderServerFlatShapeStillReadsTheMtbResult() {
         val row = merge(null, "SPUTUM_TRUENAT",
-            OrderResultData(externalOrderId = "ext-1", orderType = "MTB", status = "COMPLETED", resultSummary = "MTB detected")).cache
+            OrderResultData(externalOrderId = "ext-1", orderType = "MTB", status = "COMPLETED", resultSummary = "MTB detected"))
         assertEquals("TB Positive", row.naatResult)
         assertEquals(true, row.isTBConfirmed)
     }
 
     @Test
     fun suspectedDropsRifOnceTheServerSaysMtbNegative() {
-        val positive = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "DR TB")).cache
+        val positive = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive", rif = "DR TB"))
         val suspected = suspectedFromDiagnostics(null, benId, positive)!!
         assertEquals("DR TB", suspected.mdrRifResult)
-        val negative = merge(positive, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative")).cache
+        val negative = merge(positive, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative"))
         val updated = suspectedFromDiagnostics(suspected.copy(syncState = SyncState.SYNCED), benId, negative)!!
         assertEquals("TB Negative", updated.sputumTestResult)
         assertNull(updated.mdrRifResult)
@@ -277,10 +259,10 @@ class FeedDiagnosticOrderMergeTest {
     // A manual MTB Detected later reported as Error-2 must not leave TB_SUSPECTED "TB confirmed".
     @Test
     fun suspectedDropsMtbResultWhenTheMachineReportsError2() {
-        val positive = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive")).cache
+        val positive = merge(null, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive"))
         val suspected = suspectedFromDiagnostics(null, benId, positive)!!
         assertEquals(true, suspected.isTBConfirmed)
-        val invalid = merge(positive, "SPUTUM_TRUENAT", mtbOrder("INVALID", mtb = "Error-2")).cache
+        val invalid = merge(positive, "SPUTUM_TRUENAT", mtbOrder("INVALID", mtb = "Error-2"))
         assertNull(invalid.naatResult)
         val updated = suspectedFromDiagnostics(suspected.copy(syncState = SyncState.SYNCED), benId, invalid)!!
         assertNull(updated.sputumTestResult)
@@ -294,12 +276,12 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun suspectedDropsEarlierResultsWhileANewOrderWaitsForItsResult() {
         val earlier = merge(null, "SPUTUM_TRUENAT",
-            mtbOrderWithRifStatus("CLOSED", mtb = "TB Positive", rif = "Invalid/Error", rifStatus = "CLOSED")).cache
+            mtbOrderWithRifStatus("CLOSED", mtb = "TB Positive", rif = "Invalid/Error", rifStatus = "CLOSED"))
         val existing = suspectedFromDiagnostics(null, benId, earlier)!!.copy(syncState = SyncState.SYNCED)
         assertEquals("TB Positive", existing.sputumTestResult)
         assertEquals("Invalid/Error", existing.mdrRifResult)
 
-        val newOrder = merge(earlier, "SPUTUM_TRUENAT", mtbOrder("PENDING", id = "ext-new")).cache
+        val newOrder = merge(earlier, "SPUTUM_TRUENAT", mtbOrder("PENDING", id = "ext-new"))
         assertEquals(false, newOrder.isTBConfirmed)
         val updated = suspectedFromDiagnostics(existing, benId, newOrder)!!
         assertNull(updated.sputumTestResult)
@@ -313,11 +295,11 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun suspectedDropsAnEarlierRifResultWhileTheNewOrderWaitsForItsRif() {
         val earlier = merge(null, "SPUTUM_TRUENAT",
-            mtbOrderWithRifStatus("CLOSED", mtb = "TB Positive", rif = "Invalid/Error", rifStatus = "CLOSED")).cache
+            mtbOrderWithRifStatus("CLOSED", mtb = "TB Positive", rif = "Invalid/Error", rifStatus = "CLOSED"))
         val existing = suspectedFromDiagnostics(null, benId, earlier)!!.copy(syncState = SyncState.SYNCED)
         assertEquals("Invalid/Error", existing.mdrRifResult)
 
-        val newOrderMtbPositive = merge(earlier, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive", id = "ext-new")).cache
+        val newOrderMtbPositive = merge(earlier, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive", id = "ext-new"))
         assertEquals("ext-new", newOrderMtbPositive.rifOrderId)
         val updated = suspectedFromDiagnostics(existing, benId, newOrderMtbPositive)!!
         assertEquals("TB Positive", updated.sputumTestResult)
@@ -329,9 +311,9 @@ class FeedDiagnosticOrderMergeTest {
     // Without any MTB order the diagnostics row says nothing about MTB, so the stored value stays.
     @Test
     fun suspectedKeepsItsMtbResultWhenThereIsNoMtbOrder() {
-        val withResult = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive")).cache
+        val withResult = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Positive"))
         val existing = suspectedFromDiagnostics(null, benId, withResult)!!.copy(syncState = SyncState.SYNCED)
-        val noMtbOrder = merge(null, "XRAY_CHEST", result("PENDING")).cache
+        val noMtbOrder = merge(null, "XRAY_CHEST", result("PENDING"))
         val updated = suspectedFromDiagnostics(existing, benId, noMtbOrder) ?: existing
         assertEquals("TB Positive", updated.sputumTestResult)
         assertEquals(true, updated.isTBConfirmed)
@@ -340,7 +322,7 @@ class FeedDiagnosticOrderMergeTest {
     // MTB Negative with a positive liquid culture confirms TB_SUSPECTED, as on TB_DIAGNOSTICS.
     @Test
     fun suspectedIsConfirmedByAPositiveLiquidCulture() {
-        val negative = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative")).cache
+        val negative = merge(null, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative"))
         val existing = suspectedFromDiagnostics(null, benId, negative)!!.copy(syncState = SyncState.SYNCED)
         assertEquals(false, existing.isTBConfirmed)
         val withCulture = negative.copy(isLiquidCultureConducted = true, liquidCultureResult = "Positive")
@@ -355,11 +337,11 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun suspectedDropsTheRifReasonOfAPreviousOrder() {
         val closed = merge(null, "SPUTUM_TRUENAT",
-            mtbOrder("CLOSED", mtb = "TB Positive", reasonToCloseMDRRIF = "Sample rejected", id = "ext-old")).cache
+            mtbOrder("CLOSED", mtb = "TB Positive", reasonToCloseMDRRIF = "Sample rejected", id = "ext-old"))
         val suspected = suspectedFromDiagnostics(null, benId, closed)!!.copy(syncState = SyncState.SYNCED)
         assertEquals("Sample rejected", suspected.reasonForRefusalMDRRIF)
 
-        val newOrderWaitingForRif = merge(closed, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive", id = "ext-new")).cache
+        val newOrderWaitingForRif = merge(closed, "SPUTUM_TRUENAT", mtbOrder("PENDING", mtb = "TB Positive", id = "ext-new"))
         assertNull(newOrderWaitingForRif.reasonNotConductedRif)
         val updated = suspectedFromDiagnostics(suspected, benId, newOrderWaitingForRif)!!
         assertNull(updated.reasonForRefusalMDRRIF)
@@ -369,12 +351,12 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun suspectedDropsTheMtbReasonOfAPreviousOrder() {
         val closed = merge(null, "SPUTUM_TRUENAT",
-            mtbOrder("CLOSED", reasonToCloseMTB = "Cartridge unavailable", id = "ext-old")).cache
+            mtbOrder("CLOSED", reasonToCloseMTB = "Cartridge unavailable", id = "ext-old"))
         val suspected = suspectedFromDiagnostics(null, benId, closed)!!.copy(syncState = SyncState.SYNCED)
         assertEquals("Cartridge unavailable", suspected.reasonForRefusalMTB)
 
         // A new order through the feed (e.g. raised by the server): the merge itself drops the reason.
-        val newOrder = merge(closed, "SPUTUM_TRUENAT", mtbOrder("PENDING", id = "ext-new")).cache
+        val newOrder = merge(closed, "SPUTUM_TRUENAT", mtbOrder("PENDING", id = "ext-new"))
         assertNull(newOrder.reasonNotConductedNaat)
         val updated = suspectedFromDiagnostics(suspected, benId, newOrder)!!
         assertNull(updated.reasonForRefusalMTB)
@@ -386,11 +368,11 @@ class FeedDiagnosticOrderMergeTest {
     fun suspectedDropsTheXrayReasonOfAPreviousOrder() {
         val closed = merge(null, "XRAY_CHEST", OrderResultData(
             externalOrderId = "ext-x-old", orderType = "XRAY_CHEST", status = "CLOSED", results = emptyList(),
-            reasonToCloseXray = "Other: Film jammed")).cache
+            reasonToCloseXray = "Other: Film jammed"))
         val suspected = suspectedFromDiagnostics(null, benId, closed)!!.copy(syncState = SyncState.SYNCED)
         assertEquals("Other", suspected.reasonForRefusalXray)
 
-        val newOrder = merge(closed, "XRAY_CHEST", result("PENDING", id = "ext-x-new")).cache
+        val newOrder = merge(closed, "XRAY_CHEST", result("PENDING", id = "ext-x-new"))
         assertNull(newOrder.reasonNotConductedChestXray)
         val updated = suspectedFromDiagnostics(suspected, benId, newOrder)!!
         assertNull(updated.reasonForRefusalXray)
@@ -401,10 +383,10 @@ class FeedDiagnosticOrderMergeTest {
     fun anXrayResultClearsTheNotConductedReasonOfTheSameOrder() {
         val closed = merge(null, "XRAY_CHEST", OrderResultData(
             externalOrderId = "ext-x", orderType = "XRAY_CHEST", status = "CLOSED", results = emptyList(),
-            reasonToCloseXray = "Power issue")).cache
+            reasonToCloseXray = "Power issue"))
         val withResult = merge(closed, "XRAY_CHEST", OrderResultData(
             externalOrderId = "ext-x", orderType = "XRAY_CHEST", status = "COMPLETED",
-            results = listOf(DiagnosticResultEntry(resultType = "XRAY_CHEST", providerStatus = "COMPLETED", resultSummary = "Normal")))).cache
+            results = listOf(DiagnosticResultEntry(resultType = "XRAY_CHEST", providerStatus = "COMPLETED", resultSummary = "Normal"))))
         assertEquals("Normal", withResult.chestXRayResult)
         assertNull(withResult.reasonNotConductedChestXray)
         val suspected = suspectedFromDiagnostics(null, benId, withResult)!!
@@ -416,7 +398,7 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun generalFormSaveKeepsStoredRifReasons() {
         val stored = merge(null, "SPUTUM_TRUENAT",
-            mtbOrder("CLOSED", mtb = "TB Positive", reasonToCloseMDRRIF = "Other: Cartridge expired")).cache
+            mtbOrder("CLOSED", mtb = "TB Positive", reasonToCloseMDRRIF = "Other: Cartridge expired"))
         assertEquals("Other", stored.reasonNotConductedRif)
         assertEquals("Cartridge expired", stored.reasonNotConductedRifOther)
         val form = stored.copy(reasonNotConductedRif = null, reasonNotConductedRifOther = null, chestXRayResult = "Normal")
@@ -431,7 +413,7 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun formSaveKeepsStoredMtbAndXrayCloseReasons() {
         val stored = merge(null, "SPUTUM_TRUENAT",
-            mtbOrder("CLOSED", reasonToCloseMTB = "Other: Sample leaked")).cache
+            mtbOrder("CLOSED", reasonToCloseMTB = "Other: Sample leaked"))
             .copy(reasonNotConductedChestXray = "Power issue")
         val form = stored.copy(reasonNotConductedNaat = null, reasonNotConductedNaatOther = null, reasonNotConductedChestXray = null)
         val saved = local.formRowOverStored(form, stored)
@@ -443,7 +425,7 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun suspectedKeepsTheRifReasonWhileTheRifTestIsClosed() {
         val closed = merge(null, "SPUTUM_TRUENAT",
-            mtbOrder("CLOSED", mtb = "TB Positive", reasonToCloseMDRRIF = "Sample rejected")).cache
+            mtbOrder("CLOSED", mtb = "TB Positive", reasonToCloseMDRRIF = "Sample rejected"))
         val suspected = suspectedFromDiagnostics(null, benId, closed)!!.copy(syncState = SyncState.SYNCED)
         // A later save of the same closed order (reason not carried on this copy) keeps it.
         val updated = suspectedFromDiagnostics(suspected, benId, closed.copy(reasonNotConductedRif = null))
@@ -461,18 +443,18 @@ class FeedDiagnosticOrderMergeTest {
 
     @Test
     fun invalidMtbRunIsNotStoredAsAResult() { // v4 T1
-        val row = merge(null, "SPUTUM_TRUENAT", mtbOrder("INVALID", mtb = "Error-2")).cache
+        val row = merge(null, "SPUTUM_TRUENAT", mtbOrder("INVALID", mtb = "Error-2"))
         assertEquals(OrderStatus.INVALID.name, row.trueNatOrderStatus)
         assertNull(row.naatResult)
         assertNull(row.rifOrderStatus)
-        val retested = merge(row, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative")).cache // T2
+        val retested = merge(row, "SPUTUM_TRUENAT", mtbOrder("COMPLETED", mtb = "TB Negative")) // T2
         assertEquals("TB Negative", retested.naatResult)
         assertEquals(OrderStatus.COMPLETED.name, retested.trueNatOrderStatus)
     }
 
     @Test
     fun invalidRifRunWaitsForTheRetest() { // v4 T3
-        val row = merge(null, "SPUTUM_TRUENAT", mtbOrderWithRifStatus("INVALID", "TB Positive", "Error-2", "INVALID")).cache
+        val row = merge(null, "SPUTUM_TRUENAT", mtbOrderWithRifStatus("INVALID", "TB Positive", "Error-2", "INVALID"))
         assertEquals("TB Positive", row.naatResult)
         assertNull(row.trueNatRifResult)
         assertEquals(OrderStatus.INVALID.name, row.rifOrderStatus)
@@ -480,7 +462,7 @@ class FeedDiagnosticOrderMergeTest {
 
     @Test
     fun manualRifInvalidClosesRif() {
-        val row = merge(null, "SPUTUM_TRUENAT", mtbOrderWithRifStatus("CLOSED", "TB Positive", "Invalid/Error", "CLOSED")).cache
+        val row = merge(null, "SPUTUM_TRUENAT", mtbOrderWithRifStatus("CLOSED", "TB Positive", "Invalid/Error", "CLOSED"))
         assertEquals(OrderStatus.CLOSED.name, row.trueNatOrderStatus)
         assertEquals(OrderStatus.CLOSED.name, row.rifOrderStatus)
         assertEquals("Invalid/Error", row.trueNatRifResult)
@@ -489,7 +471,7 @@ class FeedDiagnosticOrderMergeTest {
 
     @Test
     fun failedRifKeepsMtbAndMarksRifFailed() {
-        val row = merge(null, "SPUTUM_TRUENAT", mtbOrderWithRifStatus("FAILED", "TB Positive", null, "FAILED")).cache
+        val row = merge(null, "SPUTUM_TRUENAT", mtbOrderWithRifStatus("FAILED", "TB Positive", null, "FAILED"))
         assertEquals("TB Positive", row.naatResult)
         assertEquals(OrderStatus.FAILED.name, row.trueNatOrderStatus)
         assertEquals(OrderStatus.FAILED.name, row.rifOrderStatus)
@@ -497,7 +479,7 @@ class FeedDiagnosticOrderMergeTest {
 
     @Test
     fun suspectedRowIsCreatedOnceThenLeftAlone() {
-        val diag = merge(null, "XRAY_CHEST", result("PENDING")).cache.copy(syncState = SyncState.SYNCED)
+        val diag = merge(null, "XRAY_CHEST", result("PENDING")).copy(syncState = SyncState.SYNCED)
         val created = suspectedFromDiagnostics(null, benId, diag)
         assertNotNull(created)
         assertEquals(SyncState.UNSYNCED, created!!.syncState)
@@ -510,12 +492,12 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun feedRowIdIsStoredWithTheOrder() {
         val merged = OrderResultMerger.mergeOrderResult(
-            null, benId, "XRAY_CHEST", result("PENDING", id = "ext-9"), "PENDING", true, serverRowId = 9L
-        ).cache
+            null, benId, "XRAY_CHEST", result("PENDING", id = "ext-9"), "PENDING", serverRowId = 9L
+        )
         assertEquals(9L, merged.xrayOrderServerId)
         val mtb = OrderResultMerger.mergeOrderResult(
-            null, benId, "SPUTUM_TRUENAT", mtbOrder("PENDING"), "PENDING", true, serverRowId = 12L
-        ).cache
+            null, benId, "SPUTUM_TRUENAT", mtbOrder("PENDING"), "PENDING", serverRowId = 12L
+        )
         assertEquals(12L, mtb.trueNatOrderServerId)
     }
 
@@ -537,8 +519,8 @@ class FeedDiagnosticOrderMergeTest {
     @Test
     fun aResponseWithoutRowIdKeepsItForTheSameOrderAndDropsItForAnother() {
         val stored = TBDiagnosticsCache(benId = benId, xrayOrderId = "ext-1", xrayOrderStatus = "PENDING", xrayOrderServerId = 5L)
-        assertEquals(5L, merge(stored, "XRAY_CHEST", result("COMPLETED", "Normal", id = "ext-1")).cache.xrayOrderServerId)
-        assertNull(merge(stored, "XRAY_CHEST", result("PENDING", id = "ext-2")).cache.xrayOrderServerId)
+        assertEquals(5L, merge(stored, "XRAY_CHEST", result("COMPLETED", "Normal", id = "ext-1")).xrayOrderServerId)
+        assertNull(merge(stored, "XRAY_CHEST", result("PENDING", id = "ext-2")).xrayOrderServerId)
     }
 
     @Test
@@ -554,11 +536,11 @@ class FeedDiagnosticOrderMergeTest {
     fun aNewXrayOrderWithoutResultsDropsThePreviousResult() {
         val stored = TBDiagnosticsCache(benId = benId, xrayOrderId = "ext-1", xrayOrderStatus = "COMPLETED",
             chestXRayResult = "Normal", isChestXRayDone = true)
-        val merged = merge(stored, "XRAY_CHEST", result("PENDING", id = "ext-2")).cache
+        val merged = merge(stored, "XRAY_CHEST", result("PENDING", id = "ext-2"))
         assertEquals("ext-2", merged.xrayOrderId)
         assertNull(merged.chestXRayResult)
         // The same order with no results keeps what it had.
-        assertEquals("Normal", merge(stored, "XRAY_CHEST", result("COMPLETED", id = "ext-1")).cache.chestXRayResult)
+        assertEquals("Normal", merge(stored, "XRAY_CHEST", result("COMPLETED", id = "ext-1")).chestXRayResult)
     }
 
     @Test
@@ -579,7 +561,7 @@ class FeedDiagnosticOrderMergeTest {
     fun aNewCompletedXrayOrderWithoutResultsDropsThePreviousDoneFlag() {
         val stored = TBDiagnosticsCache(benId = benId, xrayOrderId = "ext-1", xrayOrderStatus = "COMPLETED",
             chestXRayResult = "Normal", isChestXRayDone = true)
-        val merged = merge(stored, "XRAY_CHEST", result("COMPLETED", id = "ext-2")).cache
+        val merged = merge(stored, "XRAY_CHEST", result("COMPLETED", id = "ext-2"))
         assertNull(merged.chestXRayResult)
         assertNull(merged.isChestXRayDone)
     }
@@ -588,12 +570,12 @@ class FeedDiagnosticOrderMergeTest {
     fun aRowIdWithoutAnOrderIdIsNotStored() {
         val stored = TBDiagnosticsCache(benId = benId, xrayOrderId = "ext-1", xrayOrderServerId = 100L)
         val noOrderId = OrderResultData(externalOrderId = null, status = "PENDING")
-        val merged = OrderResultMerger.mergeOrderResult(stored, benId, "XRAY_CHEST", noOrderId, "PENDING", true, serverRowId = 200L).cache
+        val merged = OrderResultMerger.mergeOrderResult(stored, benId, "XRAY_CHEST", noOrderId, "PENDING", serverRowId = 200L)
         assertEquals(100L, merged.xrayOrderServerId)
         val mtb = OrderResultMerger.mergeOrderResult(
             stored.copy(trueNatOrderId = "mtb-1", trueNatOrderServerId = 50L), benId, "SPUTUM_TRUENAT",
-            noOrderId.copy(orderType = "MTB"), "PENDING", true, serverRowId = 300L
-        ).cache
+            noOrderId.copy(orderType = "MTB"), "PENDING", serverRowId = 300L
+        )
         assertEquals(50L, mtb.trueNatOrderServerId)
     }
 }
