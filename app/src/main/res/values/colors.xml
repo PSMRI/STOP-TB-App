@@ -153,4 +153,5 @@
     <color name="camp_note_text">#6B4B00</color>
     <color name="camp_default_line_bg">#B3FFFFFF</color>
 
+    <color name="pending_strip_amber">#F2C14E</color>
 </resources>

@@ -11,11 +11,8 @@
     <string name="pending_list_dr_tb_subtitle">DR-TB की पुष्टि, अगला चरण बाकी</string>
     <string name="pending_list_priority_visits">प्राथमिकता विज़िट</string>
     <string name="pending_list_priority_visits_subtitle">घरेलू संपर्क, 60+ आयु, घर के अंदर वायु प्रदूषण</string>
-    <string name="pending_list_view_only">आपकी भूमिका के लिए केवल देखने हेतु</string>
-    <string name="pending_list_referral_reason">रेफरल का कारण</string>
+    <string name="pending_list_referral_reason">रेफरल का कारण:</string>
     <string name="pending_list_invalid_repeat">अमान्य: जाँच दोबारा करें</string>
-    <string name="pending_list_referred_on">लंबित · रेफर किया %1$s</string>
-    <string name="pending_list_referred_unknown">लंबित · रेफरल तिथि दर्ज नहीं</string>
     <plurals name="pending_list_days">
         <item quantity="one">%d दिन</item>
         <item quantity="other">%d दिन</item>
@@ -25,9 +22,14 @@
     <string name="pending_list_reason_pregnant">गर्भवती</string>
     <string name="pending_list_reason_xray_presumptive">एक्स-रे में संभावित</string>
     <string name="pending_list_reason_symptomatic">लक्षण वाले</string>
-    <string name="pending_list_sort_label">रेफरल तिथि · सबसे पुराने पहले</string>
-    <string name="pending_list_anthropometry_done">लंबित · एंथ्रोपोमेट्री हो चुकी</string>
     <string name="pending_list_pending">लंबित</string>
     <string name="pending_list_reason_screening_not_done">टीबी स्क्रीनिंग नहीं हुई</string>
     <string name="pending_list_sort_name">नाम अ–ज्ञ</string>
+    <string name="pending_list_sort_by_date">रेफ़रल की तारीख के अनुसार क्रम</string>
+    <string name="pending_list_sort_oldest">सबसे पुराने पहले</string>
+    <string name="pending_list_sort_newest">सबसे नए पहले</string>
+    <string name="pending_list_status">लंबित</string>
+    <string name="pending_list_referred_date">रेफर किया %1$s</string>
+    <string name="pending_list_referred_none">तिथि दर्ज नहीं</string>
+    <string name="pending_list_anthropometry">एंथ्रोपोमेट्री हो चुकी</string>
 </resources>

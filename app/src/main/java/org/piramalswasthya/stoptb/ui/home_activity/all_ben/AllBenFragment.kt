@@ -224,12 +224,10 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         }
         val showResultButton = args.source == 6 || args.source == 7 || args.source == 8 ||
             (canActOnPendingList && cardSource != args.source)
-        binding.tvViewOnly.visibility =
-            if (pendingList != null && !canActOnPendingList) View.VISIBLE else View.GONE
         when (pendingList) {
             PendingList.NAAT, PendingList.CHEST_XRAY -> {
-                binding.tvSortLabel.setText(R.string.pending_list_sort_label)
-                binding.tvSortLabel.visibility = View.VISIBLE
+                binding.tvSortLabel.visibility = View.GONE
+                setupSortToggle()
             }
             PendingList.SYMPTOMATIC -> {
                 binding.tvSortLabel.setText(R.string.pending_list_sort_name)
@@ -1092,6 +1090,20 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
+        }
+    }
+
+    /** Pending X-ray / NAAT: Oldest first / Newest first chips; the ViewModel remembers the choice. */
+    private fun setupSortToggle() {
+        binding.llSortToggle.visibility = View.VISIBLE
+        binding.chipSortOldest.setOnClickListener { viewModel.setNewestFirst(false) }
+        binding.chipSortNewest.setOnClickListener { viewModel.setNewestFirst(true) }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.newestFirst.collect { newestFirst ->
+                val view = _binding ?: return@collect
+                view.chipSortOldest.isSelected = !newestFirst
+                view.chipSortNewest.isSelected = newestFirst
+            }
         }
     }
 

@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
@@ -80,7 +81,8 @@ class AllBenViewModel @Inject constructor(
     private val vitalRepo: VitalRepo,
     val tbRepo: TBRepo,
     private val contactTracingRepo: IContactTracingRepository,
-    private val rowBadgeRepo: RowBadgeRepo
+    private val rowBadgeRepo: RowBadgeRepo,
+    private val preferenceDao: PreferenceDao,
 ) : ViewModel() {
 
     suspend fun isHouseholdMemberLimitReached(hhId: Long) = householdRepo.isMemberLimitReached(hhId)
@@ -123,6 +125,10 @@ class AllBenViewModel @Inject constructor(
     private val _vulnerabilityCode = MutableStateFlow("")
     val vulnerabilityCode: StateFlow<String> = _vulnerabilityCode.asStateFlow()
 
+    /** Pending X-ray / NAAT: newest referral first (remembered per list); other lists ignore it. */
+    private val _newestFirst = MutableStateFlow(preferenceDao.isPendingNewestFirst(sourceFromArgs))
+    val newestFirst: StateFlow<Boolean> = _newestFirst.asStateFlow()
+
     /** True once the current search text can offer/has used the "search other villages" fallback. */
     val canExpandSearchToBlock: Flow<Boolean> = combine(filterOrg, expandToBlock) { text, expanded ->
         text.isNotBlank() && !expanded
@@ -138,8 +144,8 @@ class AllBenViewModel @Inject constructor(
     val searchGeneration: StateFlow<Int> = _searchGeneration.asStateFlow()
 
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
-    val benList: Flow<PagingData<BenBasicDomain>> = combine(filterOrg, kindOrg, expandToBlock, _vulnerabilityCode) { text, kind, expanded, vulnerability ->
-        BenListQuery(text, kind, expanded, vulnerability)
+    val benList: Flow<PagingData<BenBasicDomain>> = combine(filterOrg, kindOrg, expandToBlock, _vulnerabilityCode, _newestFirst) { text, kind, expanded, vulnerability, newest ->
+        BenListQuery(text, kind, expanded, vulnerability, newest)
     }.debounce { query ->
         if (query.text.isEmpty()) 0L else 300L
     }.flatMapLatest { query ->
@@ -148,7 +154,7 @@ class AllBenViewModel @Inject constructor(
             // maxSize bounds memory and keeps the loaded-row id list (badge queries) small.
             config = PagingConfig(pageSize = 30, prefetchDistance = 10, maxSize = 300, enablePlaceholders = false)
         ) {
-            recordsRepo.searchBenPagedSource(query.text, query.kind, sourceFromArgs, query.expanded, query.vulnerabilityCode)
+            recordsRepo.searchBenPagedSource(query.text, query.kind, sourceFromArgs, query.expanded, query.vulnerabilityCode, query.newestFirst)
         }.flow.map { pagingData ->
             pagingData.map { it.asBasicDomainModel() }
         }
@@ -231,6 +237,12 @@ class AllBenViewModel @Inject constructor(
         _vulnerabilityCode.value = code
     }
 
+    fun setNewestFirst(newestFirst: Boolean) {
+        if (_newestFirst.value == newestFirst) return
+        preferenceDao.setPendingNewestFirst(sourceFromArgs, newestFirst)
+        _newestFirst.value = newestFirst
+    }
+
     fun fetchAbha(benId: Long) {
         _abha.value = null
         _benRegId.value = null
@@ -258,7 +270,7 @@ class AllBenViewModel @Inject constructor(
 
     fun downloadCsv(context: Context) {
         viewModelScope.launch {
-            val users = recordsRepo.searchBenOnce(filterOrg.value, kindOrg.value, sourceFromArgs, vulnerabilityCode = _vulnerabilityCode.value)
+            val users = recordsRepo.searchBenOnce(filterOrg.value, kindOrg.value, sourceFromArgs, vulnerabilityCode = _vulnerabilityCode.value, newestFirst = _newestFirst.value)
             if (users.isNotEmpty()) {
                 createCsvFile(context, users)
             } else {
@@ -473,5 +485,6 @@ private data class BenListQuery(
     val text: String,
     val kind: Int,
     val expanded: Boolean,
-    val vulnerabilityCode: String
+    val vulnerabilityCode: String,
+    val newestFirst: Boolean,
 )

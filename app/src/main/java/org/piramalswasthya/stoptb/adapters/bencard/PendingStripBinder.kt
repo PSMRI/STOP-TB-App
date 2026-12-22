@@ -1,5 +1,9 @@
 package org.piramalswasthya.stoptb.adapters.bencard
 
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.TypefaceSpan
 import android.view.View
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.configuration.PendingList
@@ -31,12 +35,10 @@ class PendingStripBinder(private val binding: RvItemBenBinding) {
         val view = strip ?: inflate().also { strip = it }
         val context = view.root.context
         view.root.visibility = View.VISIBLE
-        view.tvPendingReferred.text = if (content.undated) {
-            context.getString(R.string.pending_list_anthropometry_done)
-        } else if (content.referredOn > 0) {
-            context.getString(R.string.pending_list_referred_on, DATE_FORMAT.get()!!.format(Date(content.referredOn)))
-        } else {
-            context.getString(R.string.pending_list_referred_unknown)
+        view.tvPendingReferred.text = when {
+            content.undated -> context.getString(R.string.pending_list_anthropometry)
+            content.referredOn > 0 -> context.getString(R.string.pending_list_referred_date, DATE_FORMAT.get()!!.format(Date(content.referredOn)))
+            else -> context.getString(R.string.pending_list_referred_none)
         }
         view.tvPendingDays.visibility = if (content.undated || content.daysPending != null) View.VISIBLE else View.GONE
         if (content.undated) {
@@ -46,8 +48,19 @@ class PendingStripBinder(private val binding: RvItemBenBinding) {
                 view.tvPendingDays.text = context.resources.getQuantityString(R.plurals.pending_list_days, days, days)
             }
         }
-        view.llPendingReasons.visibility = if (content.reasons.isEmpty()) View.GONE else View.VISIBLE
-        view.tvPendingReasons.text = content.reasons.joinToString(" · ") { reason -> context.getString(reason) }
+        val hasReasons = content.reasons.isNotEmpty()
+        view.llPendingReasons.visibility = if (hasReasons) View.VISIBLE else View.GONE
+        view.spacePendingEnd.visibility = if (hasReasons) View.GONE else View.VISIBLE
+        if (hasReasons) {
+            // Label and reasons in one view, so on a narrow card the pair shortens with an ellipsis.
+            val label = context.getString(R.string.pending_list_referral_reason)
+            val reasons = content.reasons.joinToString(" · ") { reason -> context.getString(reason) }
+            view.tvPendingReasons.text = SpannableStringBuilder().apply {
+                append(label, ForegroundColorSpan(REASON_LABEL_COLOR), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                append("  ")
+                append(reasons, TypefaceSpan("sans-serif-medium"), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
         view.tvPendingInvalid.visibility = if (content.invalid) View.VISIBLE else View.GONE
     }
 
@@ -57,6 +70,7 @@ class PendingStripBinder(private val binding: RvItemBenBinding) {
     }
 
     private companion object {
+        const val REASON_LABEL_COLOR = 0xFFD3E6E3.toInt()
         val DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
             override fun initialValue() = SimpleDateFormat("dd-MM-yyyy", Locale.ENGLISH)
         }

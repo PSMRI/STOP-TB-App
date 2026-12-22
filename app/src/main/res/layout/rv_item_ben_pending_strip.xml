@@ -1,91 +1,142 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pending List card strip: date referred, days pending, referral reasons, Invalid tag. -->
+<!-- Pending List card strip, one line: status and date referred | referral reason | Invalid tag, days pending. -->
 <!-- Outer padding spaces the box from the status row above and the card's end below. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:paddingTop="12dp"
     android:paddingBottom="14dp">
 
-<LinearLayout
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:background="@drawable/bg_pending_strip"
-    android:orientation="vertical"
-    android:paddingHorizontal="8dp"
-    android:paddingVertical="6dp">
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/bg_pending_strip"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:minHeight="36dp"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingTop="5dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="5dp">
+
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_clock"
+            app:tint="@color/pending_strip_amber" />
+
+        <TextView
+            android:id="@+id/tv_pending_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:fontFamily="@font/roboto_medium"
+            android:letterSpacing="0.04"
+            android:maxLines="1"
+            android:text="@string/pending_list_status"
+            android:textColor="@color/pending_strip_amber"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="5dp"
+            android:importantForAccessibility="no"
+            android:text="·"
+            android:textColor="#B3FFFFFF"
+            android:textSize="12sp"
+            tools:ignore="HardcodedText" />
 
         <TextView
             android:id="@+id/tv_pending_referred"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="@android:color/white"
+            android:textSize="12sp"
+            tools:text="Referred 18-12-2026" />
+
+        <!-- Divider and reason; gone when the row has no reason. Takes the free width and ellipsizes. -->
+        <LinearLayout
+            android:id="@+id/ll_pending_reasons"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:textColor="#FFE3CF"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="16dp"
+                android:layout_marginHorizontal="10dp"
+                android:background="#4DFFFFFF" />
+
+            <ImageView
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_document_attach"
+                app:tint="@android:color/white" />
+
+            <TextView
+                android:id="@+id/tv_pending_reasons"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                tools:text="Referral reason:  Screening done" />
+        </LinearLayout>
+
+        <!-- Keeps the pills at the end when there is no reason. -->
+        <Space
+            android:id="@+id/space_pending_end"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tv_pending_invalid"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_status_pill"
+            android:backgroundTint="#CC1010"
+            android:fontFamily="@font/roboto_medium"
+            android:maxLines="1"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
+            android:text="@string/pending_list_invalid_repeat"
+            android:textColor="@android:color/white"
             android:textSize="11sp"
-            android:textStyle="bold"
-            tools:text="PENDING · Referred 07-12-2026" />
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/tv_pending_days"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
             android:background="@drawable/bg_status_pill"
-            android:backgroundTint="#FF8C00"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="2dp"
+            android:backgroundTint="@color/pending_strip_amber"
+            android:drawablePadding="4dp"
+            android:fontFamily="@font/roboto_medium"
+            android:gravity="center_vertical"
+            android:maxLines="1"
+            android:paddingStart="7dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="9dp"
+            android:paddingBottom="3dp"
             android:textColor="#1B1B1B"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            tools:text="9 days" />
+            android:textSize="12sp"
+            app:drawableStartCompat="@drawable/ic_clock_12"
+            tools:text="4 days" />
     </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/ll_pending_reasons"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:text="@string/pending_list_referral_reason"
-            android:textColor="#D3E6E3"
-            android:textSize="11sp" />
-
-        <TextView
-            android:id="@+id/tv_pending_reasons"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:textColor="@android:color/white"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            tools:text="Pregnant · Symptomatic" />
-    </LinearLayout>
-
-    <TextView
-        android:id="@+id/tv_pending_invalid"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:background="@drawable/bg_status_pill"
-        android:backgroundTint="#CC1010"
-        android:paddingHorizontal="8dp"
-        android:paddingVertical="2dp"
-        android:text="@string/pending_list_invalid_repeat"
-        android:textColor="@android:color/white"
-        android:textSize="11sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-</LinearLayout>
 </FrameLayout>

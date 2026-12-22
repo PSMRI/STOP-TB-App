@@ -159,6 +159,16 @@ object BenListSql {
     const val PENDING_XRAY_MATCHES_PAGE = FROM_MATCHES + " AND s.xrayPend = 1" + FILTERS + PENDING_XRAY_ORDER + PAGE
     const val PENDING_NAAT_MATCHES_PAGE = FROM_MATCHES + " AND s.tnPend = 1" + FILTERS + PENDING_NAAT_ORDER + PAGE
 
+    // Newest first: the same index read backwards, no extra sort.
+    private const val PENDING_XRAY_ORDER_NEWEST = " ORDER BY s.xrayRef DESC, s.beneficiaryId DESC"
+    private const val PENDING_NAAT_ORDER_NEWEST = " ORDER BY s.tnRef DESC, s.beneficiaryId DESC"
+    const val PENDING_XRAY_PAGE_NEWEST = FROM_SUMMARY_HEAD + "ind_tbsum_xray_pend" + FROM_SUMMARY_TAIL + " AND s.xrayPend = 1" +
+        FILTERS + PENDING_XRAY_ORDER_NEWEST + PAGE
+    const val PENDING_NAAT_PAGE_NEWEST = FROM_SUMMARY_HEAD + "ind_tbsum_tn_pend" + FROM_SUMMARY_TAIL + " AND s.tnPend = 1" +
+        FILTERS + PENDING_NAAT_ORDER_NEWEST + PAGE
+    const val PENDING_XRAY_MATCHES_PAGE_NEWEST = FROM_MATCHES + " AND s.xrayPend = 1" + FILTERS + PENDING_XRAY_ORDER_NEWEST + PAGE
+    const val PENDING_NAAT_MATCHES_PAGE_NEWEST = FROM_MATCHES + " AND s.tnPend = 1" + FILTERS + PENDING_NAAT_ORDER_NEWEST + PAGE
+
     /**
      * Pending List Symptomatic: anthropometry filled (BenDao.isAnthropometryFilled) and no TB
      * screening saved. Name A-Z. Read per village: there is no name index, so a page sorts the
