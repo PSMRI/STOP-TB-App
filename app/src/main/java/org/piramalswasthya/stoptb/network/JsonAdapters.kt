@@ -367,6 +367,8 @@ data class TBScreeningSaveRequest(
     val decreasedActivityOrPlayfulnessInChildren: Boolean?,
     val otherSymptoms: Boolean?,
     val otherSymptomsDetails: String? = null,
+    // STOP-925: multi-select, English values; null unless otherSymptoms = true.
+    val eptbSymptoms: List<String>? = null,
     val contactWithTBPatient: Boolean?,
     val symptomatic: String?,
     val referredForDigitalChestXray: Boolean?,
@@ -408,6 +410,7 @@ data class TBScreeningSaveRequest(
                 decreasedActivityOrPlayfulnessInChildren = cache.decreasedActivityOrPlayfulnessInChildren,
                 otherSymptoms = cache.otherSymptoms,
                 otherSymptomsDetails = cache.otherSymptomsDetails,
+                eptbSymptoms = cache.eptbSymptoms?.takeIf { it.isNotEmpty() },
                 contactWithTBPatient = cache.contactWithTBPatient,
                 symptomatic = cache.sympotomatic ?: cache.asymptomatic,
                 referredForDigitalChestXray = cache.referredForDigitalChestXray,

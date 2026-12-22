@@ -15,6 +15,19 @@
     <string name="decreased_activity_or_playfulness_children">बच्चों में गतिविधि या खेलने की इच्छा में कमी</string>
     <string name="others">अन्य</string>
     <string name="other_symptoms">अन्य लक्षण</string>
+    <string name="eptb_symptoms">EPTB लक्षण</string>
+    <string name="other_eptb_symptoms">अन्य EPTB लक्षण</string>
+    <string-array name="eptb_symptoms_array">
+        <item>गर्दन में सूजन</item>
+        <item>जोड़ों में दर्द</item>
+        <item>कमर दर्द</item>
+        <item>सिरदर्द</item>
+        <item>भ्रम</item>
+        <item>पेशाब में खून</item>
+        <item>पेट दर्द</item>
+        <item>कब्ज</item>
+        <item>अन्य</item>
+    </string-array>
 
     <string name="ok">ठीक है</string>
     <string name="tb_screening">टीबी जांच</string>

@@ -25,7 +25,15 @@ internal object BundledChiefComplaints {
         ChiefComplaintMasterCache(18, "Weakness/fatigue"),
         ChiefComplaintMasterCache(19, "Loss of appetite"),
         ChiefComplaintMasterCache(20, "Regurgitation of food"),
-        ChiefComplaintMasterCache(21, "Others")
+        ChiefComplaintMasterCache(21, "Others"),
+        // STOP-925: EPTB symptoms from TB Screening, pre-selected in General OPD (EptbSymptoms).
+        // Headache (2), Abdominal pain (12) and Other -> Others (21) use the existing entries.)
+        ChiefComplaintMasterCache(22, "Swelling in the neck"),
+        ChiefComplaintMasterCache(23, "Joint pain"),
+        ChiefComplaintMasterCache(24, "Backache"),
+        ChiefComplaintMasterCache(25, "Confusion"),
+        ChiefComplaintMasterCache(26, "Blood in urine"),
+        ChiefComplaintMasterCache(27, "Constipation")
     )
 
     fun resolveIds(names: List<String>): List<Int>? = names.map { name ->

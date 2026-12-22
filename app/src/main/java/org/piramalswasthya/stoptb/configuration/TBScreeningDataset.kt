@@ -156,16 +156,45 @@ class TBScreeningDataset(
         hasDependants = true
     )
 
+    /**
+     * STOP-925: shown as "Other EPTB Symptoms", only when "Other" is chosen in [eptbSymptoms];
+     * mandatory then. Still saved and sent as otherSymptomsDetails, so the server is unchanged.
+     */
     private val otherSymptomsDetails = FormElement(
         id = 27,
         inputType = InputType.EDIT_TEXT,
-        title = resources.getString(R.string.other_symptoms),
+        title = resources.getString(R.string.other_eptb_symptoms),
         required = false,
         isEnabled = false,
         etMaxLength = 200,
         showCharacterCounter = true,
         isAlphanumeric = true
     )
+
+    /** STOP-925: shown only when Others = Yes; mandatory then (at least one option). */
+    private val eptbSymptoms = FormElement(
+        id = 28,
+        inputType = InputType.CHECKBOXES,
+        title = resources.getString(R.string.eptb_symptoms),
+        entries = resources.getStringArray(R.array.eptb_symptoms_array)
+            .takeIf { it.size == EptbSymptoms.VALUES.size }
+            ?: EptbSymptoms.VALUES.toTypedArray(),
+        required = true,
+        hasDependants = true,
+        showAsMultiSelectDialog = true
+    )
+
+    /**
+     * A screening saved before STOP-925 can hold "Other symptoms" text without "Other" chosen in
+     * EPTB Symptoms. Such a record opens read-only; keep showing its text instead of hiding it.
+     */
+    private var showSavedOtherDetailsWithoutOther = false
+
+    /**
+     * Screening saved before STOP-925: Others = Yes but no EPTB symptoms (mandatory for new ones).
+     * It opens read-only, so the empty EPTB Symptoms box is not shown.
+     */
+    private var isPreEptbScreening = false
 
     private val otherDetailsHeading = FormElement(
         id = 20,
@@ -436,6 +465,9 @@ class TBScreeningDataset(
 
         if (saved == null) {
             otherSymptomsDetails.value = null
+            eptbSymptoms.value = null
+            showSavedOtherDetailsWithoutOther = false
+            isPreEptbScreening = false
             dateOfVisit.value = getDateFromLong(System.currentTimeMillis())
             val selectedIndexes = mutableSetOf<Int>()
             val pregnancyIndex = riskFactorOptions.indexOfFirst { it.code == "PREGNANCY" }
@@ -463,6 +495,10 @@ class TBScreeningDataset(
             decreasedActivityOrPlayfulnessInChildren.value = boolToYesNo(saved.decreasedActivityOrPlayfulnessInChildren)
             others.value              = boolToYesNo(saved.otherSymptoms)
             otherSymptomsDetails.value = saved.otherSymptomsDetails
+            eptbSymptoms.value       = EptbSymptoms.toSelection(saved.eptbSymptoms)
+            showSavedOtherDetailsWithoutOther = !saved.otherSymptomsDetails.isNullOrBlank() &&
+                    !EptbSymptoms.hasOther(eptbSymptoms.value)
+            isPreEptbScreening = EptbSymptoms.isPreEptbScreening(saved.otherSymptoms, saved.eptbSymptoms)
             historyOfTB.value        = boolToYesNo(saved.historyOfTb)
             currentlyTakingDrugs.value = boolToYesNo(saved.takingAntiTBDrugs)
             familyHistoryTB.value    = boolToYesNo(saved.familySufferingFromTB)
@@ -540,7 +576,14 @@ class TBScreeningDataset(
             others.id -> {
                 others.value = yesNoFromIndex(index)
                 updateOtherSymptomsDetailsState()
-                triggerDependants(others, index, 0, listOf(otherSymptomsDetails))
+                triggerDependants(others, index, 0, listOf(eptbSymptoms), listOf(otherSymptomsDetails))
+            }
+            eptbSymptoms.id -> {
+                // Shows or hides "Other EPTB Symptoms" as "Other" is chosen or dropped.
+                updateOtherSymptomsDetailsState()
+                return triggerDependants(
+                    eptbSymptoms, if (otherSymptomsDetails.isEnabled) 0 else 1, 0, listOf(otherSymptomsDetails)
+                )
             }
             historyOfTB.id          -> historyOfTB.value          = yesNoFromIndex(index)
             currentlyTakingDrugs.id -> currentlyTakingDrugs.value = yesNoFromIndex(index)
@@ -564,7 +607,11 @@ class TBScreeningDataset(
     }
 
     private fun updateOtherSymptomsDetailsState() {
-        val enabled = isYes(others)
+        if (!isYes(others)) {
+            eptbSymptoms.value = null
+            eptbSymptoms.errorText = null
+        }
+        val enabled = isOtherEptbDetailsShown()
         otherSymptomsDetails.isEnabled = enabled
         otherSymptomsDetails.required = enabled
         if (!enabled) {
@@ -572,6 +619,10 @@ class TBScreeningDataset(
             otherSymptomsDetails.errorText = null
         }
     }
+
+    /** "Other EPTB Symptoms" is shown when Others = Yes and "Other" is chosen in EPTB Symptoms. */
+    private fun isOtherEptbDetailsShown(): Boolean =
+        isYes(others) && (EptbSymptoms.hasOther(eptbSymptoms.value) || showSavedOtherDetailsWithoutOther)
 
     private fun applyAutoSelectedRiskFactors(
         ben: BenRegCache?,
@@ -699,7 +750,8 @@ class TBScreeningDataset(
             form.failureToGainWeightInChildren = if (isChildBeneficiary) isYes(failureToGainWeightInChildren) else null
             form.decreasedActivityOrPlayfulnessInChildren = if (isChildBeneficiary) isYes(decreasedActivityOrPlayfulnessInChildren) else null
             form.otherSymptoms         = others.value?.takeIf { it.isNotBlank() }?.let { isYes(others) }
-            form.otherSymptomsDetails = if (isYes(others)) otherSymptomsDetails.value?.trim() else null
+            form.otherSymptomsDetails = if (isOtherEptbDetailsShown()) otherSymptomsDetails.value?.trim() else null
+            form.eptbSymptoms = if (isYes(others)) EptbSymptoms.fromSelection(eptbSymptoms.value) else null
             form.historyOfTb           = isYes(historyOfTB)
             form.takingAntiTBDrugs     = isYes(currentlyTakingDrugs)
             form.familySufferingFromTB = isYes(familyHistoryTB)
@@ -850,7 +902,10 @@ class TBScreeningDataset(
             add(decreasedActivityOrPlayfulnessInChildren)
         }
         add(others)
-        if (isYes(others)) add(otherSymptomsDetails)
+        if (isYes(others)) {
+            if (!isPreEptbScreening) add(eptbSymptoms)
+            if (isOtherEptbDetailsShown()) add(otherSymptomsDetails)
+        }
         addAll(listOf(
             otherDetailsHeading,
             historyOfTB,

@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.piramalswasthya.stoptb.configuration.EptbSymptoms
 import org.piramalswasthya.stoptb.configuration.GeneralOpdDataset
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
@@ -178,8 +179,14 @@ class GeneralOpdFormViewModel @Inject constructor(
                     savedStateHandle.get<ArrayList<String>>("opdChiefComplaints") else null
                 val restoredDrugStatus = if (restoring && savedStateHandle.contains("opdDrugStatus"))
                     savedStateHandle.get<String>("opdDrugStatus") else generalOpdCache.drugStatus
+                // STOP-925: a new OPD starts with the EPTB symptoms chosen in TB Screening; the user can change them.
+                val screeningComplaints = if (restoring && restoredComplaints == null) {
+                    tbRepo.getTBScreening(benId)?.let {
+                        EptbSymptoms.opdChiefComplaints(it.otherSymptoms, it.eptbSymptoms)
+                    }
+                } else null
                 dataset.setUpPage(generalOpdCache.copy(
-                    chiefComplaints = restoredComplaints ?: generalOpdCache.chiefComplaints,
+                    chiefComplaints = restoredComplaints ?: screeningComplaints ?: generalOpdCache.chiefComplaints,
                     drugStatus = restoredDrugStatus
                 ))
                 _savedDrugStatus.value = dataset.savedDrugStatusElement(generalOpdCache.drugStatus)

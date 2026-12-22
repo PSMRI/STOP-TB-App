@@ -23,6 +23,19 @@
     <string name="decreased_activity_or_playfulness_children">শিশুৰ কাৰ্যকলাপ বা খেলাৰ আগ্ৰহ হ্ৰাস</string>
     <string name="others">অন্যান্য</string>
     <string name="other_symptoms">অন্যান্য লক্ষণ</string>
+    <string name="eptb_symptoms">EPTB লক্ষণ</string>
+    <string name="other_eptb_symptoms">অন্যান্য EPTB লক্ষণ</string>
+    <string-array name="eptb_symptoms_array">
+        <item>ডিঙিত ফুলা</item>
+        <item>গাঁঠিৰ বিষ</item>
+        <item>পিঠিৰ বিষ</item>
+        <item>মূৰৰ বিষ</item>
+        <item>বিভ্ৰান্তি</item>
+        <item>প্ৰস্ৰাৱত তেজ</item>
+        <item>পেটৰ বিষ</item>
+        <item>কোষ্ঠকাঠিন্য</item>
+        <item>অন্যান্য</item>
+    </string-array>
 
 
 
