@@ -31,8 +31,14 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         const val CHANGES_FEED_ACTIVE = "changes_feed_active"
         const val VILLAGE_DEFAULTS_KEY = "village_defaults_by_village_id"
         const val VILLAGE_MASTER_DEFAULTS_KEY = "village_master_defaults_by_village_id"
-        const val HUB_CREATES_REFERRAL_ORDERS = "hub_creates_referral_orders"
         const val FEED_SKIPPED_ORDERS = "feed_skipped_orders"
+        const val CAMP_DEVICE_CONFIG = "camp_device_config"
+        const val CAMP_DEVICE_CONFIG_SEEN_AT = "camp_device_config_seen_at"
+        const val CAMP_DEVICE_CONFIG_HUB = "camp_device_config_hub"
+        const val CAMP_SETUP_CONFIRMED = "camp_setup_confirmed"
+        const val CAMP_HUB_RECONNECTED_AT = "camp_hub_reconnected_at"
+        const val CAMP_HUB_DISCONNECTED_AT = "camp_hub_disconnected_at"
+        const val RECENT_SCREENING_UPLOADS = "recent_screening_uploads"
     }
 
     fun deleteAmritToken() {
@@ -313,14 +319,6 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         pref.edit().putBoolean(CHANGES_FEED_ACTIVE, active).apply()
     }
 
-    // True once the server's changes feed reported that it creates the X-ray / TrueNat orders a
-    // screening refers for. Until then (older hub, no feed, central server) the tablet keeps
-    // placing those orders itself.
-    fun hubCreatesReferralOrders(): Boolean = pref.getBoolean(HUB_CREATES_REFERRAL_ORDERS, false)
-
-    fun setHubCreatesReferralOrders(value: Boolean) {
-        pref.edit().putBoolean(HUB_CREATES_REFERRAL_ORDERS, value).apply()
-    }
 
     // Orders whose changes-feed row was skipped, as "benId|orderType", written by older builds.
     // Nothing adds entries now; they are only cleared.
@@ -415,8 +413,6 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         val key = context.getString(R.string.PREF_camp_hub_url)
         val previous = runCatching { pref.getString(key, null) }.getOrNull()
         val editor = pref.edit().putString(key, url)
-        // A different hub has not said it creates referral orders yet.
-        if (previous != url) editor.putBoolean(HUB_CREATES_REFERRAL_ORDERS, false)
         if (editor.commit()) {
             org.piramalswasthya.stoptb.helpers.CampConnectionDiagnostics.addressChanged(context, previous, url)
         }
@@ -441,13 +437,30 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
 
     fun setCampHubConnected(connected: Boolean) {
         val key = context.getString(R.string.PREF_camp_hub_connected)
+        val wasConnected = pref.getBoolean(key, false)
         val editor = pref.edit().putBoolean(key, connected)
-        // Hubs share one address, so a reconnect may be to a different (older) laptop. Until its
-        // changes feed answers again the tablet places screening orders itself; the hub's
-        // duplicate check absorbs any overlap.
-        if (connected && !pref.getBoolean(key, false)) editor.putBoolean(HUB_CREATES_REFERRAL_ORDERS, false)
+        // When the hub last dropped and came back, so the cards can give the hub its full
+        // order-creation window after an outage.
+        if (connected && !wasConnected) editor.putLong(CAMP_HUB_RECONNECTED_AT, System.currentTimeMillis())
+        if (!connected && wasConnected) editor.putLong(CAMP_HUB_DISCONNECTED_AT, System.currentTimeMillis())
         editor.commit()
+        if (connected != wasConnected) campHubStateVersion++
     }
+
+    /** Bumped whenever the hub connects or drops, so cached card values are re-read at once. */
+    @Volatile
+    var campHubStateVersion = 0
+        private set
+
+    /** "benId:uploadedAt" pairs for screenings uploaded in the last hub window. */
+    fun getRecentScreeningUploads(): String? = pref.getString(RECENT_SCREENING_UPLOADS, null)
+
+    fun setRecentScreeningUploads(value: String) {
+        pref.edit().putString(RECENT_SCREENING_UPLOADS, value).apply()
+    }
+
+    fun getCampHubReconnectedAt(): Long = pref.getLong(CAMP_HUB_RECONNECTED_AT, 0L)
+    fun getCampHubDisconnectedAt(): Long = pref.getLong(CAMP_HUB_DISCONNECTED_AT, 0L)
 
     fun isCampHubConnected(): Boolean {
         val key = context.getString(R.string.PREF_camp_hub_connected)
@@ -542,21 +555,25 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
             pref.edit().putLong("last quick refresh timestamp", value).apply()
         }
 
-    fun setXrayIntegrated(integrated: Boolean) {
-        pref.edit().putBoolean("xray_integrated", integrated).apply()
+    /** Last camp device setup read from the hub (raw JSON), when, and from which hub. */
+    fun saveCampDeviceConfig(json: String, seenAtMs: Long, hubUrl: String?) {
+        pref.edit()
+            .putString(CAMP_DEVICE_CONFIG, json)
+            .putLong(CAMP_DEVICE_CONFIG_SEEN_AT, seenAtMs)
+            .putString(CAMP_DEVICE_CONFIG_HUB, hubUrl)
+            .apply()
     }
 
-    fun getXrayIntegrated(): Boolean {
-        return pref.getBoolean("xray_integrated", true)
-    }
+    fun getCampDeviceConfigJson(): String? = pref.getString(CAMP_DEVICE_CONFIG, null)
+    fun getCampDeviceConfigSeenAt(): Long = pref.getLong(CAMP_DEVICE_CONFIG_SEEN_AT, 0L)
+    fun getCampDeviceConfigHub(): String? = pref.getString(CAMP_DEVICE_CONFIG_HUB, null)
 
-    fun setTruenatIntegrated(integrated: Boolean) {
-        pref.edit().putBoolean("truenat_integrated", integrated).apply()
-    }
-
-    fun getTruenatIntegrated(): Boolean {
-        return pref.getBoolean("truenat_integrated", true)
-    }
+    /** "yyyy-MM-dd|userId" of the last camp setup confirmed on this tablet. */
+    var campSetupConfirmed: String?
+        get() = pref.getString(CAMP_SETUP_CONFIRMED, null)
+        set(value) {
+            pref.edit().putString(CAMP_SETUP_CONFIRMED, value).apply()
+        }
 
     /**
      * When order results were last checked, shown as the "Last checked" caption on pending

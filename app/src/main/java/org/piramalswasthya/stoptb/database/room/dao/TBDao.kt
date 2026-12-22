@@ -21,7 +21,8 @@ interface TBDao :
     TbDashboardQueries,
     TbBadgeQueries,
     TbDiagnosticOrderQueries,
-    TbDashboardBreakdownQueries {
+    TbDashboardBreakdownQueries,
+    TptDashboardQueries {
 
     @Query("SELECT * FROM TB_SCREENING WHERE benId =:benId limit 1")
     suspend fun getTbScreening(benId: Long): TBScreeningCache?
@@ -158,6 +159,13 @@ interface TBDao :
 
     @Query("SELECT * FROM TB_SCREENING WHERE id = :id")
     suspend fun getTbScreeningById(id: Int): TBScreeningCache?
+
+    /**
+     * Stores the hub's visitCode without touching anything else, so a pending edit stays
+     * UNSYNCED. Writes only a changed value; the summary triggers don't read this column.
+     */
+    @Query("UPDATE TB_SCREENING SET visitCode = :visitCode WHERE id = :id AND visitCode IS NOT :visitCode")
+    suspend fun setTbScreeningVisitCode(id: Int, visitCode: Long): Int
 
     @Query("SELECT * FROM TB_CONFIRMED_TREATMENT WHERE id = :id")
     suspend fun getTbConfirmedById(id: Int): TBConfirmedTreatmentCache?

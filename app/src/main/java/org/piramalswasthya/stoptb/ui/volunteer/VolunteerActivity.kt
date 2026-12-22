@@ -13,12 +13,10 @@ import android.os.SystemClock
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
-import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.text.HtmlCompat
@@ -32,11 +30,7 @@ import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.NavigationUI
 import androidx.navigation.ui.setupWithNavController
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
 import dagger.hilt.android.AndroidEntryPoint
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
 import org.piramalswasthya.stoptb.BuildConfig
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
@@ -45,15 +39,16 @@ import org.piramalswasthya.stoptb.databinding.ActivityVolunteerBinding
 import org.piramalswasthya.stoptb.helpers.AutoFlowBackNavigationHost
 import org.piramalswasthya.stoptb.helpers.ImageUtils
 import org.piramalswasthya.stoptb.helpers.Languages
-import org.piramalswasthya.stoptb.helpers.MyContextWrapper
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.helpers.TapjackingProtectionHelper
 import org.piramalswasthya.stoptb.helpers.TokenExpiryManager
 import org.piramalswasthya.stoptb.model.AppRole
 import timber.log.Timber
+import org.piramalswasthya.stoptb.ui.BaseLocalizedActivity
 import org.piramalswasthya.stoptb.ui.abha_id_activity.AbhaIdActivity
 import org.piramalswasthya.stoptb.ui.home_activity.sync.SyncBottomSheetFragment
 import org.piramalswasthya.stoptb.ui.login_activity.LoginActivity
+import org.piramalswasthya.stoptb.repositories.tb.CampDeviceConfigRepo
 import org.piramalswasthya.stoptb.ui.service_location_activity.ServiceLocationActivity
 import org.piramalswasthya.stoptb.ui.volunteer.fragment.VolunteerViewModel
 import org.piramalswasthya.stoptb.work.WorkerUtils
@@ -70,12 +65,14 @@ import kotlinx.coroutines.launch
 @Volatile private var lastDestroyWasConfigChange = false
 
 @AndroidEntryPoint
-class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
+class VolunteerActivity : BaseLocalizedActivity(), AutoFlowBackNavigationHost {
 
     private var autoFlowBackNavigationBlocked: Boolean = false
     private var refreshMenuItem: MenuItem? = null
     private var showQuickRefreshAction: Boolean = false
     private var quickRefreshActionEnabled: Boolean = true
+    private var hasRoleBottomNavTabs: Boolean = false
+    private var isHomeTabSelected: Boolean = true
 
     /** Reacts to camp-hub connection changes: refreshes the offline banner and, when camp mode
      *  is on and the hub is connected, resets sync backoff and triggers push + quick pull. */
@@ -127,12 +124,6 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
         }
     }
 
-    @EntryPoint
-    @InstallIn(SingletonComponent::class)
-    interface WrapperEntryPoint {
-        val pref: PreferenceDao
-    }
-
     @Inject
     lateinit var pref: PreferenceDao
 
@@ -144,6 +135,9 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
 
     @Inject
     lateinit var tokenExpiryManager: TokenExpiryManager
+
+    @Inject
+    lateinit var campDeviceConfigRepo: CampDeviceConfigRepo
 
     private var sessionExpiredDialog: androidx.appcompat.app.AlertDialog? = null
 
@@ -217,29 +211,10 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
     }
     private lateinit var appBarConfiguration: AppBarConfiguration
 
-    override fun attachBaseContext(newBase: Context) {
-        val pref = EntryPointAccessors.fromApplication(
-            newBase, WrapperEntryPoint::class.java
-        ).pref
-        super.attachBaseContext(
-            MyContextWrapper.wrap(
-                newBase,
-                newBase.applicationContext,
-                pref.getCurrentLanguage().symbol
-            )
-        )
-    }
-
-    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
-        return if (TapjackingProtectionHelper.isTouchAllowed(this, ev)) {
-            super.dispatchTouchEvent(ev)
-        } else {
-            false
-        }
-    }
+    override val tapjackingProtected: Boolean
+        get() = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        TapjackingProtectionHelper.applyWindowSecurity(this)
         super.onCreate(savedInstanceState)
         if (pref.isReauthenticationRequired()) {
             startActivity(Intent(this, LoginActivity::class.java).apply {
@@ -290,8 +265,11 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
 
         // Redirect to ServiceLocationActivity if location not set (multi-village users), or if the
         // selected village's Pincode / Residential Area haven't been captured yet (incl. auto-set single-village users)
+        // In camp mode the screen is also shown once a day per user to confirm the camp devices.
         val selectedVillageId = pref.getLocationRecord()?.village?.id
-        if (selectedVillageId == null || pref.getVillageDefaults(selectedVillageId)?.isComplete != true) {
+        val campSetupDue = pref.isCampModeEnabled() &&
+                pref.getLoggedInUser()?.let { user -> !campDeviceConfigRepo.isConfirmedToday(user.userId) } == true
+        if (selectedVillageId == null || pref.getVillageDefaults(selectedVillageId)?.isComplete != true || campSetupDue) {
             val intent = Intent(this, ServiceLocationActivity::class.java)
             intent.putExtra("fromVolunteer", true)
             startActivity(intent)
@@ -336,8 +314,8 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
      * tapping a tab updates [RoleManager.activeRole], which every migrated screen already
      * reads via [RoleManager.privilegesForActiveRole].
      *
-     * Only shown on the Home screen (volunteerHomeFragment) — role switching only affects
-     * Home-screen content, and most other screens read [RoleManager.privilegesForActiveRole]
+     * Only shown on the Home page of volunteerHomeFragment — role switching only affects
+     * Home-page content, and most other screens read [RoleManager.privilegesForActiveRole]
      * once at build time rather than reactively, so leaving the bar visible elsewhere would
      * let a role switch silently go stale on whatever screen the user is looking at.
      */
@@ -350,6 +328,7 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
         )
         val itemIdToRole = roleToItemId.entries.associate { (role, id) -> id to role }
         val visibleRoles = roleManager.assignedRoles.filter { it in roleToItemId }
+        hasRoleBottomNavTabs = visibleRoles.isNotEmpty()
         Timber.d("RoleManager: bottomNav visibleTabs=$visibleRoles, activeRole=${roleManager.activeRole.value}")
 
         binding.bottomNavRole.menu.let { menu ->
@@ -357,7 +336,7 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
                 menu.findItem(id)?.isVisible = role in visibleRoles
             }
         }
-        if (visibleRoles.isEmpty()) {
+        if (!hasRoleBottomNavTabs) {
             binding.bottomNavRole.visibility = View.GONE
             return
         }
@@ -384,17 +363,30 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
             }
         }
 
-        // Visible on Home only; addOnDestinationChangedListener fires immediately with the
-        // current destination, so this also sets the correct initial state.
+        // The Home and Dashboard pages share one destination, so page selection is checked too.
+        // addOnDestinationChangedListener fires immediately for the initial destination.
         navController.addOnDestinationChangedListener { _, destination, _ ->
-            binding.bottomNavRole.visibility =
-                if (destination.id == R.id.volunteerHomeFragment) View.VISIBLE else View.GONE
+            updateRoleBottomNavVisibility(destination.id)
             // Back on Home from any in-app module: re-check form versions, so a single-role
             // Counselling user (who never switches tabs) still picks up a server-side upgrade.
             if (destination.id == R.id.volunteerHomeFragment && roleManager.activeRole.value == AppRole.COUNSELING) {
                 viewModel.checkFormVersions()
             }
         }
+    }
+
+    fun setHomeTabSelected(selected: Boolean) {
+        isHomeTabSelected = selected
+        updateRoleBottomNavVisibility()
+    }
+
+    private fun updateRoleBottomNavVisibility(destinationId: Int? = navController.currentDestination?.id) {
+        binding.bottomNavRole.visibility =
+            if (hasRoleBottomNavTabs && destinationId == R.id.volunteerHomeFragment && isHomeTabSelected) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
     }
 
     private fun askForPermissions() {

@@ -306,12 +306,15 @@
         <action
             android:id="@+id/action_cdFragment_to_TBConfirmedListFragment"
             app:destination="@id/TBConfirmedListFragment" />
+        <action
+            android:id="@+id/action_cdFragment_to_allBenFragment"
+            app:destination="@id/allBenFragment" />
     </fragment>
 
     <fragment
         android:id="@+id/TBScreeningListFragment"
         android:name="org.piramalswasthya.stoptb.ui.home_activity.non_communicable_diseases.tb_screening.list.TBScreeningListFragment"
-        android:label="@string/tb_screening_list">
+        android:label="@string/symptomatic_screening_list">
         <action
             android:id="@+id/action_TBScreeningListFragment_to_TBScreeningFormFragment"
             app:destination="@id/TBScreeningFormFragment" />

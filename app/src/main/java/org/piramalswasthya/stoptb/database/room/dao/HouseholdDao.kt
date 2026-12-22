@@ -84,8 +84,13 @@ interface HouseholdDao {
     @Query("DELETE  FROM HOUSEHOLD WHERE isDraft=1")
     suspend fun deleteDraftHousehold()
 
-    @Query("UPDATE HOUSEHOLD SET processed = 'P' WHERE householdId in(:hhId)")
-    suspend fun householdSyncedWithServer(vararg hhId: Long)
+    /**
+     * Marks a household synced only if it is unchanged since it was read for upload
+     * ([uploadedUpdatedTimeStamp]); an edit saved while the upload was in flight stays pending.
+     * Returns 1 if marked, 0 if not.
+     */
+    @Query("UPDATE HOUSEHOLD SET processed = 'P' WHERE householdId = :hhId AND updatedTimeStamp IS :uploadedUpdatedTimeStamp")
+    suspend fun householdSyncedWithServer(hhId: Long, uploadedUpdatedTimeStamp: Long?): Int
 
     @Query("UPDATE HOUSEHOLD SET householdId  = :newId WHERE householdId = :oldId ")
     suspend fun substituteHouseholdId(oldId: Long, newId: Long)

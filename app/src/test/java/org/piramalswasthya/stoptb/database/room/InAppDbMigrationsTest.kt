@@ -40,29 +40,38 @@ class InAppDbMigrationsTest {
         assertTrue(InAppDb.MIGRATIONS.any { it.endVersion == InAppDb.DB_VERSION })
     }
 
-    /** A BENEFICIARY table whose PRAGMA table_info lists [columns]. */
-    private fun dbWithBeneficiaryColumns(vararg columns: String): SupportSQLiteDatabase {
+    /** A cursor over PRAGMA table_info rows listing [columns]. */
+    private fun tableInfoCursor(vararg columns: String): Cursor {
         val cursor = mock(Cursor::class.java)
         var row = -1
         `when`(cursor.moveToNext()).thenAnswer { ++row < columns.size }
         `when`(cursor.getColumnIndexOrThrow("name")).thenReturn(0)
         `when`(cursor.getString(0)).thenAnswer { columns[row] }
+        return cursor
+    }
+
+    /**
+     * BENEFICIARY lists [columns]; TB_SCREENING already has visitCode, which MIGRATION_81_82
+     * also checks.
+     */
+    private fun dbWithBeneficiaryColumns(vararg columns: String): SupportSQLiteDatabase {
         val db = mock(SupportSQLiteDatabase::class.java)
-        `when`(db.query("PRAGMA table_info(BENEFICIARY)")).thenReturn(cursor)
+        `when`(db.query("PRAGMA table_info(BENEFICIARY)")).thenReturn(tableInfoCursor(*columns))
+        `when`(db.query("PRAGMA table_info(TB_SCREENING)")).thenReturn(tableInfoCursor("id", "visitCode"))
         return db
     }
 
     @Test
-    fun migration79To80AddsNullableTokenId() {
+    fun migration81To82AddsNullableTokenId() {
         val db = dbWithBeneficiaryColumns("beneficiaryId", "benRegId")
-        InAppDb.MIGRATION_79_80.migrate(db)
+        InAppDb.MIGRATION_81_82.migrate(db)
         verify(db).execSQL("ALTER TABLE BENEFICIARY ADD COLUMN tokenId INTEGER")
     }
 
     @Test
-    fun migration79To80SkipsAnExistingTokenId() {
+    fun migration81To82SkipsAnExistingTokenId() {
         val db = dbWithBeneficiaryColumns("beneficiaryId", "tokenId")
-        InAppDb.MIGRATION_79_80.migrate(db)
+        InAppDb.MIGRATION_81_82.migrate(db)
         verify(db, never()).execSQL(anyString())
     }
 }

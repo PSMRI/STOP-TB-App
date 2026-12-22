@@ -93,6 +93,8 @@ class DashboardFragment : Fragment() {
         }
         viewModel.trueNat.observe(viewLifecycleOwner) {
             adapter.updateIndicator(DashboardListAdapter.ID_MTB, it)
+        }
+        viewModel.rif.observe(viewLifecycleOwner) {
             adapter.updateIndicator(DashboardListAdapter.ID_RIF, it)
         }
         viewModel.liquidCulture.observe(viewLifecycleOwner) {
@@ -110,6 +112,9 @@ class DashboardFragment : Fragment() {
         viewModel.abhaCount.observe(viewLifecycleOwner) {
             adapter.updateIndicator(DashboardListAdapter.ID_ABHA, it)
         }
+        viewModel.tpt.observe(viewLifecycleOwner) { counts ->
+            adapter.updateIndicator(DashboardListAdapter.ID_TPT, counts.breakdown, counts.byGroup)
+        }
     }
 
     private fun setupFilters() {
@@ -121,16 +126,6 @@ class DashboardFragment : Fragment() {
                 viewModel.applyFilters(current.copy(periodKey = periodKey))
             }
         }
-
-        val villageNames = mutableListOf(getString(R.string.filter_all_villages))
-        villageNames.addAll(viewModel.villageList.map { viewModel.villageDisplayName(it) })
-        bindDropdown(binding.actvVillage, villageNames) { position ->
-            val villageId = if (position == 0) 0 else viewModel.villageList[position - 1].id
-            val current = viewModel.filters.value ?: DashboardFilterState()
-            if (current.villageId != villageId) {
-                viewModel.applyFilters(current.copy(villageId = villageId))
-            }
-        }
     }
 
     private fun bindFilterSelection(state: DashboardFilterState) {
@@ -138,18 +133,7 @@ class DashboardFragment : Fragment() {
         if (binding.actvPeriod.text?.toString() != periodText) {
             binding.actvPeriod.setText(periodText, false)
         }
-        val villageText = villageLabel(state.villageId)
-        if (binding.actvVillage.text?.toString() != villageText) {
-            binding.actvVillage.setText(villageText, false)
-        }
         adapter.updatePeriod(periodText)
-    }
-
-    private fun villageLabel(villageId: Int): String {
-        if (villageId == 0) return getString(R.string.filter_all_villages)
-        val village = viewModel.villageList.firstOrNull { it.id == villageId }
-            ?: return getString(R.string.filter_all_villages)
-        return viewModel.villageDisplayName(village)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -228,6 +212,8 @@ class DashboardFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        binding.tvVillageName.text = viewModel.selectedVillageName().orEmpty()
+        viewModel.refreshCurrentVillage()
         // Only the visible ViewPager2 page is RESUMED; off-screen pages stay STARTED.
         viewModel.setDashboardVisible(true)
     }

@@ -292,6 +292,8 @@ class HouseholdFormDataset(context: Context, language: Languages) : Dataset(cont
             val isPlaceholderPhone = saved.familyHeadPhoneNo == 9999999999L
             mobileNoHeadOfFamily.value = saved.familyHeadPhoneNo?.toString()?.takeIf { !isPlaceholderPhone }
             mobileNotAvailable.value = if (isPlaceholderPhone) "0" else null
+            // Same state as ticking the box, otherwise the empty disabled field blocks Submit on edit
+            mobileNoHeadOfFamily.required = !isPlaceholderPhone
             mobileNotAvailable.isEnabled = false
             saved.familyHeadName?.takeIf { it.isNotEmpty() }?.let { firstNameHeadOfFamily.inputType = TEXT_VIEW }
             saved.familyName?.takeIf { it.isNotEmpty() }?.let { lastNameHeadOfFamily.inputType = TEXT_VIEW }
@@ -1010,6 +1012,10 @@ class HouseholdFormDataset(context: Context, language: Languages) : Dataset(cont
 
     fun isTotalMembersValid(): Boolean = getTotalMembers() >= minRequiredMembers
 
+    fun getMinRequiredMembers(): Int = minRequiredMembers.toInt()
+
+    fun getMaxMembers(): Int = totalMembersInHousehold.max?.toInt() ?: 99
+
     fun isRegisteredAtCampSite(): Boolean = registeredAtCampSite.getPosition() == 0 // entries = [Yes, No]
 
     fun enableEditMode() {
@@ -1018,5 +1024,6 @@ class HouseholdFormDataset(context: Context, language: Languages) : Dataset(cont
         if (mobileNoHeadOfFamily.inputType == TEXT_VIEW) mobileNoHeadOfFamily.inputType = EDIT_TEXT
         mobileNotAvailable.isEnabled = true
         mobileNoHeadOfFamily.isEnabled = !isMobileNotAvailableChecked()
+        mobileNoHeadOfFamily.required = !isMobileNotAvailableChecked()
     }
 }

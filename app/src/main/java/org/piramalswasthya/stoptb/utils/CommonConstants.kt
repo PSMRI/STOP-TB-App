@@ -45,5 +45,9 @@ class CommonConstants {
             "OTHER",
             "NOT_APPLICABLE"
         )
+
+        /** Risk factor ID as used by the forms: position in [RISK_FACTOR_CODES] + 1, or -1 if unknown. */
+        fun riskFactorId(code: String): Int =
+            RISK_FACTOR_CODES.indexOf(code).let { index -> if (index >= 0) index + 1 else -1 }
     }
 }

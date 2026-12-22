@@ -39,8 +39,6 @@ class GeneralOpdStaticMasterModeTest {
         val api = mock(AmritApiService::class.java)
         val repo = TBRepo(
             mock(TBDao::class.java, RETURNS_DEEP_STUBS),
-        org.piramalswasthya.stoptb.repositories.tb.DeviceIntegrationRepo(
-            mock(PreferenceDao::class.java), mock(AmritApiService::class.java), mock(Context::class.java)),
         org.piramalswasthya.stoptb.repositories.tb.GeneralOpdRepo(
             mock(TBDao::class.java, RETURNS_DEEP_STUBS), db, mock(DrugMasterRepo::class.java), api, preferences),
         mock(org.piramalswasthya.stoptb.repositories.tb.TbPushRepo::class.java),
@@ -64,8 +62,6 @@ class GeneralOpdStaticMasterModeTest {
         val api = mock(AmritApiService::class.java)
         val repo = TBRepo(
             mock(TBDao::class.java, RETURNS_DEEP_STUBS),
-        org.piramalswasthya.stoptb.repositories.tb.DeviceIntegrationRepo(
-            mock(PreferenceDao::class.java), mock(AmritApiService::class.java), mock(Context::class.java)),
         org.piramalswasthya.stoptb.repositories.tb.GeneralOpdRepo(
             mock(TBDao::class.java, RETURNS_DEEP_STUBS), db, mock(DrugMasterRepo::class.java), api, preferences),
         mock(org.piramalswasthya.stoptb.repositories.tb.TbPushRepo::class.java),

@@ -15,6 +15,7 @@ data class TbCardCounts(
     val screened: Int = 0,
     val presumptive: Int = 0,
     val confirmed: Int = 0,
+    val att: Int = 0,
 )
 
 /** Referrals screen card counts of one village ([BenCountQueries.villageReferralCardCounts]). */
@@ -63,6 +64,16 @@ internal const val ABNORMAL_VITALS_CONDITION = """(
  */
 internal const val LIQUID_CULTURE_REFERRAL_CONDITION = """(
     benId IN (SELECT beneficiaryId FROM TB_BEN_SUMMARY WHERE lc = 1)
+)"""
+
+/**
+ * STOP-964: saved height and weight give a BMI outside 5–99 (entered the wrong way round). Such
+ * anthropometry doesn't count as filled, so the form opens for re-entry. Same BMI as
+ * AnthropometryViewModel.calculateBmi, same range as AnthropometryFragment.
+ */
+internal const val ANTHROPOMETRY_BMI_OUT_OF_RANGE = """(
+    IFNULL(height, 0) > 0 AND IFNULL(weight, 0) > 0
+    AND ROUND(weight * 10000.0 / (height * height), 1) NOT BETWEEN 5 AND 99
 )"""
 
 @Dao
@@ -118,8 +129,23 @@ interface BenDao :
     """)
     suspend fun backfillNikshayIdFromTbRecords(): Int
 
-    @Query("UPDATE BENEFICIARY SET loc_village_id = :villageId, loc_village_name = :villageName, loc_village_nameHindi = :villageNameHindi, loc_village_nameAssamese = :villageNameAssamese, pinCode = :pinCode, residentialAreaId = :residentialAreaId, residentialArea = :residentialArea WHERE householdId = :householdId")
-    suspend fun updateVillageOfHouseholdMembers(
+    /**
+     * Gives members the household's village / Pincode / Residential Area and marks only the members
+     * that actually changed for upload. A member without its own GPS is sent with the household's GPS,
+     * so it also counts as changed when [householdGpsChanged]. Members still waiting for server registration stay 'N'.
+     * Returns how many members changed.
+     */
+    @Query("""UPDATE BENEFICIARY SET loc_village_id = :villageId, loc_village_name = :villageName,
+        loc_village_nameHindi = :villageNameHindi, loc_village_nameAssamese = :villageNameAssamese,
+        pinCode = :pinCode, residentialAreaId = :residentialAreaId, residentialArea = :residentialArea,
+        syncState = :unsynced,
+        serverUpdatedStatus = CASE WHEN processed = 'N' THEN serverUpdatedStatus ELSE 2 END,
+        processed = CASE WHEN processed = 'N' THEN 'N' ELSE 'U' END
+        WHERE householdId = :householdId AND (loc_village_id IS NOT :villageId
+            OR pinCode IS NOT :pinCode OR residentialAreaId IS NOT :residentialAreaId
+            OR residentialArea IS NOT :residentialArea
+            OR (:householdGpsChanged AND gpsLatitude IS NULL))""")
+    suspend fun updateChangedHouseholdMembersLocation(
         householdId: Long,
         villageId: Int,
         villageName: String,
@@ -127,8 +153,10 @@ interface BenDao :
         villageNameAssamese: String?,
         pinCode: String?,
         residentialAreaId: Int,
-        residentialArea: String?
-    )
+        residentialArea: String?,
+        householdGpsChanged: Boolean,
+        unsynced: SyncState = SyncState.UNSYNCED
+    ): Int
 
     @Query("UPDATE  BENEFICIARY SET isSpouseAdded = 1 , syncState = :unsynced ,processed = :proccess , serverUpdatedStatus =:updateStatus WHERE householdId = :householdId AND familyHeadRelationPosition = 19")
     suspend fun updateHofSpouseAdded(
@@ -315,6 +343,7 @@ interface BenDao :
                 OR bmi IS NOT NULL
                 OR temperature IS NOT NULL
             )
+            AND NOT $ANTHROPOMETRY_BMI_OUT_OF_RANGE
         """)
 
 
@@ -325,6 +354,7 @@ interface BenDao :
         SELECT beneficiaryId FROM BENEFICIARY
         WHERE beneficiaryId IN (:benIds) AND isDeactivate = 0 AND isDraft = 0
         AND (height IS NOT NULL OR weight IS NOT NULL OR bmi IS NOT NULL OR temperature IS NOT NULL)
+        AND NOT $ANTHROPOMETRY_BMI_OUT_OF_RANGE
     """)
     fun getAnthropometryFilledBenIdsIn(benIds: Collection<Long>): Flow<List<Long>>
 
@@ -332,7 +362,8 @@ interface BenDao :
     @Query("""
         SELECT EXISTS(SELECT 1 FROM BENEFICIARY
         WHERE beneficiaryId = :benId AND isDeactivate = 0 AND isDraft = 0
-        AND (height IS NOT NULL OR weight IS NOT NULL OR bmi IS NOT NULL OR temperature IS NOT NULL))
+        AND (height IS NOT NULL OR weight IS NOT NULL OR bmi IS NOT NULL OR temperature IS NOT NULL)
+        AND NOT $ANTHROPOMETRY_BMI_OUT_OF_RANGE)
     """)
     fun isAnthropometryFilled(benId: Long): Flow<Boolean>
 

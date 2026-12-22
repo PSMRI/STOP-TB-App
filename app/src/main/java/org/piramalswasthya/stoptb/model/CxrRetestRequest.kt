@@ -79,8 +79,11 @@ object CxrRetest {
         }
     }
 
-    /** The CXR Assessment list's source number (BenListAdapter.CXR_ASSESSMENT_SOURCE). */
-    const val CXR_LIST_SOURCE = 12
+    /**
+     * The CXR Assessment list's source number (BenListAdapter.CXR_ASSESSMENT_SOURCE).
+     * 12 is ATT Beneficiaries (BenListAdapter.ATT_BENEFICIARIES_SOURCE, release-2.5).
+     */
+    const val CXR_LIST_SOURCE = 13
 
     /** Digital Chest X-ray / TrueNat referral lists, whose order card the CXR card reuses. */
     const val XRAY_LIST_SOURCE = 6

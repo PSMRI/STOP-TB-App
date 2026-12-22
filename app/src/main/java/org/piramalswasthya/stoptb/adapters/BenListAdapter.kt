@@ -15,6 +15,7 @@ import org.piramalswasthya.stoptb.adapters.bencard.DiagnosticOrderBinder
 import org.piramalswasthya.stoptb.adapters.bencard.OrderButtonResolver
 import org.piramalswasthya.stoptb.adapters.bencard.OrderCardInput
 import org.piramalswasthya.stoptb.adapters.bencard.OrderCardPrefs
+import org.piramalswasthya.stoptb.adapters.bencard.RecentScreeningUploads
 import org.piramalswasthya.stoptb.adapters.bencard.isMissingOrderId
 import org.piramalswasthya.stoptb.configuration.TBScreeningDataset
 import org.piramalswasthya.stoptb.database.room.SyncState
@@ -68,6 +69,9 @@ class BenListAdapter(
 
         /** AllBenFragment `source` for the CXR Assessment list (re-review / re-test requests, STOP-891). */
         const val CXR_ASSESSMENT_SOURCE = CxrRetest.CXR_LIST_SOURCE
+
+        /** AllBenFragment `source` for the ATT Beneficiaries list (currently taking anti-TB drugs). */
+        const val ATT_BENEFICIARIES_SOURCE = 12
 
         /** Filter value for Tribal-NPVTG / Tribal-PVTG; matches the 'TRIBAL' literal in BenDao's source 11 clause. */
         const val VULNERABILITY_TRIBAL_CODE = "TRIBAL"
@@ -192,6 +196,7 @@ class BenListAdapter(
                     prefs = OrderCardPrefs.read(pref, item.benId, orderType, tbDiag),
                     canActOnReferral = roleManager?.privilegesUnion()?.canActOnReferral == true,
                     retryInFlight = retryInFlight,
+                    screeningUploadedAt = RecentScreeningUploads.uploadedAt(item.benId, pref),
                     showOrderIds = BuildConfig.FLAVOR.contains("uat", ignoreCase = true),
                     cxrOrderType = cxrOrderType,
                 )

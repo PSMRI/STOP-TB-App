@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.ui.loadedIds
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.configuration.HouseholdSpouseRelations
+import org.piramalswasthya.stoptb.configuration.OptionOrdering
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.repositories.BenRepo
 import org.piramalswasthya.stoptb.adapters.BenListAdapter
@@ -62,7 +63,12 @@ import javax.inject.Inject
 class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
     private companion object {
-        val READ_ONLY_REFERRAL_SOURCES = setOf(5, 6, 7, 8, 10, BenListAdapter.CXR_ASSESSMENT_SOURCE)
+        // ATT Beneficiaries (12) is view-only too: the list is shown, rows open nothing.
+        val READ_ONLY_REFERRAL_SOURCES = setOf(
+            5, 6, 7, 8, 10,
+            BenListAdapter.CXR_ASSESSMENT_SOURCE,
+            BenListAdapter.ATT_BENEFICIARIES_SOURCE
+        )
     }
 
     private data class SearchUiState(
@@ -969,10 +975,12 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 getString(R.string.icon_title_tpt_module)
             } else if (args.source == 10) {
                 getString(R.string.referral_clinical_assessment)
-            } else if (args.source == BenListAdapter.VULNERABLE_POPULATION_SOURCE) {
-                getString(R.string.icon_title_vulnerable_population)
+            } else if (args.source == BenListAdapter.ATT_BENEFICIARIES_SOURCE) {
+                getString(R.string.icon_title_att_beneficiaries)
             } else if (args.source == BenListAdapter.CXR_ASSESSMENT_SOURCE) {
                 getString(R.string.referral_cxr_assessment)
+            } else if (args.source == BenListAdapter.VULNERABLE_POPULATION_SOURCE) {
+                getString(R.string.icon_title_vulnerable_population)
             } else {
                 getString(R.string.icon_title_ben)
             }
@@ -987,6 +995,8 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 R.drawable.ic_health_test_tubes
             } else if (args.source == 10) {
                 R.drawable.ic_clinical_assessment
+            } else if (args.source == BenListAdapter.ATT_BENEFICIARIES_SOURCE) {
+                R.drawable.ic_health_medicines
             } else {
                 R.drawable.ic__ben
             }
@@ -1009,10 +1019,11 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         val options: List<Pair<String, String>> = buildList {
             add("" to getString(R.string.all))
             add(BenListAdapter.VULNERABILITY_TRIBAL_CODE to getString(R.string.vulnerability_tribal))
-            CommonConstants.RISK_FACTOR_CODES.forEachIndexed { index, code ->
-                if (code == "OTHER" || code == "NOT_APPLICABLE") return@forEachIndexed
-                riskFactorLabels.getOrNull(index)?.let { add(code to it) }
+            val riskFactors = CommonConstants.RISK_FACTOR_CODES.mapIndexedNotNull { index, code ->
+                if (code == "OTHER" || code == "NOT_APPLICABLE") return@mapIndexedNotNull null
+                riskFactorLabels.getOrNull(index)?.let { label -> code to label }
             }
+            addAll(OptionOrdering.sortAlphabetically(riskFactors, label = { option -> option.second }))
         }
 
         fun renderSelected(code: String) {
@@ -1098,8 +1109,10 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
         val relationList = baseList.toMutableList()
         val commonRelations = resources.getStringArray(R.array.nbr_relationship_to_head)
-        val unmarriedFilter =
-            resources.getStringArray(R.array.nbr_relationship_to_head_unmarried_filter).toSet()
+        // Hidden for an unmarried HoF. Taken by position from the gender list shown (male/female
+        // arrays share positions: Husband/Wife, Son/Daughter, Father/Mother in Law, Grand Son/Daughter,
+        // Son/Daughter in Law), so the labels match in every language.
+        val unmarriedFilter = listOf(2, 4, 6, 7, 8).mapNotNull { baseList.getOrNull(it) }.toSet()
 
         if (context.fatherRegistered) relationList.remove(commonRelations[1])
         if (context.motherRegistered) relationList.remove(commonRelations[0])

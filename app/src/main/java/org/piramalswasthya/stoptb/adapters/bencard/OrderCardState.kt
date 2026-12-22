@@ -27,8 +27,8 @@ data class OrderButtonSpec(
     val iconGravityEnd: Boolean = true,
 )
 
-/** What sits next to the status pill: last-checked caption or a "polling stopped" banner. */
-enum class PillCaption { NONE, FEED_AUTO_UPDATE, LAST_CHECKED, HUB_DISCONNECTED, POLLING_STOPPED }
+/** What sits next to the status pill: last-checked caption or a "hub disconnected" banner. */
+enum class PillCaption { NONE, FEED_AUTO_UPDATE, LAST_CHECKED, HUB_DISCONNECTED }
 
 sealed interface PillState {
     data object Hidden : PillState
@@ -75,22 +75,23 @@ data class OrderCardState(
     val mainPill: PillState? = null,
     val mtbStrip: ResultStrip? = null,
     val rif: RifBlockState? = null,
+    /** "Screening not uploaded yet" note beside Retry Referral. */
+    val showScreeningNotUploaded: Boolean = false,
 )
 
 /** The preference values the order block reads. */
 data class OrderCardPrefs(
     val campModeEnabled: Boolean = false,
-    val hubCreatesReferralOrders: Boolean = false,
     val campHubConnected: Boolean = false,
+    /** Wall-clock times the hub last came back / last dropped (0 = never). */
+    val hubReconnectedAt: Long = 0L,
+    val hubDisconnectedAt: Long = 0L,
     val changesFeedActive: Boolean = false,
     val lastCheckedAt: Long = 0L,
     val manualXrayResult: String? = null,
     val manualTrueNatResult: String? = null,
     val manualRifResult: String? = null,
 ) {
-    /** Camp hub that creates the referral orders itself. */
-    val hubCreatesOrders: Boolean get() = campModeEnabled && hubCreatesReferralOrders
-
     val hubDisconnected: Boolean get() = campModeEnabled && !campHubConnected
 
     companion object {
@@ -102,20 +103,25 @@ data class OrderCardPrefs(
         private const val SHARED_TTL_MS = 1_000L
         @Volatile private var shared: OrderCardPrefs? = null
         @Volatile private var sharedReadAt = Long.MIN_VALUE
+        @Volatile private var sharedHubVersion = -1
 
         private fun sharedPrefs(pref: PreferenceDao): OrderCardPrefs {
             val now = SystemClock.uptimeMillis()
             val cached = shared
-            if (cached != null && now - sharedReadAt < SHARED_TTL_MS) return cached
+            // A hub reconnect or drop changes the card's wait at once, so it skips the cache.
+            val hubVersion = pref.campHubStateVersion
+            if (cached != null && now - sharedReadAt < SHARED_TTL_MS && hubVersion == sharedHubVersion) return cached
             return OrderCardPrefs(
                 campModeEnabled = pref.isCampModeEnabled(),
-                hubCreatesReferralOrders = pref.hubCreatesReferralOrders(),
                 campHubConnected = pref.isCampHubConnected(),
+                hubReconnectedAt = pref.getCampHubReconnectedAt(),
+                hubDisconnectedAt = pref.getCampHubDisconnectedAt(),
                 changesFeedActive = pref.isChangesFeedActive(),
                 lastCheckedAt = pref.getLastCheckedTime(0L, ""),
             ).also { fresh ->
                 shared = fresh
                 sharedReadAt = now
+                sharedHubVersion = hubVersion
             }
         }
 

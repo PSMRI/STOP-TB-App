@@ -81,7 +81,10 @@ interface TbBadgeQueries {
                 "xrayManualResultPendingSync, trueNatManualResultPendingSync, " +
                 "rifManualResultPendingSync, " +
                 "(SELECT MAX(s.visitDate) FROM TB_SCREENING s WHERE s.benId = TB_DIAGNOSTICS.benId) " +
-                "AS latestScreeningAt FROM TB_DIAGNOSTICS"
+                "AS latestScreeningAt, " +
+                "EXISTS(SELECT 1 FROM TB_SCREENING s WHERE s.benId = TB_DIAGNOSTICS.benId AND s.syncState != 2 " +
+                "AND s.visitDate = (SELECT MAX(s2.visitDate) FROM TB_SCREENING s2 WHERE s2.benId = TB_DIAGNOSTICS.benId)) " +
+                "AS screeningNotUploaded FROM TB_DIAGNOSTICS"
     )
     fun getAllTbDiagnosticsCardFields(): Flow<List<TbDiagnosticsCardFields>>
 
@@ -130,7 +133,10 @@ interface TbBadgeQueries {
                 "xrayManualResultPendingSync, trueNatManualResultPendingSync, " +
                 "rifManualResultPendingSync, " +
                 "(SELECT MAX(s.visitDate) FROM TB_SCREENING s WHERE s.benId = TB_DIAGNOSTICS.benId) " +
-                "AS latestScreeningAt FROM TB_DIAGNOSTICS" +
+                "AS latestScreeningAt, " +
+                "EXISTS(SELECT 1 FROM TB_SCREENING s WHERE s.benId = TB_DIAGNOSTICS.benId AND s.syncState != 2 " +
+                "AND s.visitDate = (SELECT MAX(s2.visitDate) FROM TB_SCREENING s2 WHERE s2.benId = TB_DIAGNOSTICS.benId)) " +
+                "AS screeningNotUploaded FROM TB_DIAGNOSTICS" +
                 " WHERE benId IN (:benIds)"
     )
     fun getTbDiagnosticsCardFieldsIn(benIds: Collection<Long>): Flow<List<TbDiagnosticsCardFields>>

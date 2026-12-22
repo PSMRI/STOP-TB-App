@@ -342,13 +342,15 @@ interface BenCountQueries {
     suspend fun villagePresumptiveCount(villageIds: List<Int>): Int
 
     /**
-     * The three Tuberculosis cards in one pass: TB screened (TB_BEN_SUMMARY.hasScreening),
-     * [BenTbListQueries.getTbPresumptiveListCount] and [BenTbListQueries.getTbConfirmedListCount].
+     * The four Tuberculosis cards in one pass: TB screened (TB_BEN_SUMMARY.hasScreening),
+     * [BenTbListQueries.getTbPresumptiveListCount], [BenTbListQueries.getTbConfirmedListCount]
+     * and ATT Beneficiaries ([BenSearchQueries.attBenPage], source 12).
      */
     @Query(
         "SELECT COUNT(CASE WHEN s.hasScreening = 1 THEN 1 END) AS screened," +
             " COUNT(CASE WHEN s.presumptive = 1 THEN 1 END) AS presumptive," +
-            " COUNT(CASE WHEN b.benId IN " + TbCaseSql.CONFIRMED_BEN_IDS + " THEN 1 END) AS confirmed" +
+            " COUNT(CASE WHEN b.benId IN " + TbCaseSql.CONFIRMED_BEN_IDS + " THEN 1 END) AS confirmed," +
+            " COUNT(CASE WHEN b.benId IN " + BenListSql.ATT_BEN_IDS + " THEN 1 END) AS att" +
             " FROM BEN_BASIC_CACHE b LEFT JOIN TB_BEN_SUMMARY s ON s.beneficiaryId = b.benId" +
             " WHERE b.villageId = :villageId AND b.isDeactivate = 0 AND b.isDeath = 0"
     )
