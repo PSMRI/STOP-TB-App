@@ -29,7 +29,9 @@ data class GeneralOpdSaveRequest(
     val providerServiceMapID: Int,
     val createdBy: String,
     val chiefComplaints: List<GeneralOpdComplaintRequest>,
-    val prescription: GeneralOpdPrescriptionRequest
+    val prescription: GeneralOpdPrescriptionRequest,
+    /** Drug Given / Drug Rejected by Beneficiary / Drug Not Available; null for older records. */
+    val drugStatus: String? = null
 ) {
     companion object {
         fun from(cache: GeneralOpdCache, prescriptions: List<GeneralOpdPrescription>,
@@ -52,7 +54,8 @@ data class GeneralOpdSaveRequest(
             require(prescriptions.sortedBy { it.position }.map { it.medicine } == cache.medications.orEmpty())
             return GeneralOpdSaveRequest(submissionId, beneficiaryRegID, providerServiceMapID, createdBy,
                 names.mapIndexed { index, name -> GeneralOpdComplaintRequest(ids[index], name) },
-                GeneralOpdPrescriptionRequest(cache.notes.orEmpty(), drugs))
+                GeneralOpdPrescriptionRequest(cache.notes.orEmpty(), drugs),
+                cache.drugStatus)
         }
 
         internal fun durationUnit(value: String): String = when (value.trim().lowercase(Locale.ENGLISH)) {

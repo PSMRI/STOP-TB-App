@@ -17,6 +17,7 @@ import org.piramalswasthya.stoptb.configuration.EptbSymptoms
 import org.piramalswasthya.stoptb.configuration.GeneralOpdDataset
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
+import org.piramalswasthya.stoptb.model.FormElement
 import org.piramalswasthya.stoptb.model.GeneralOpdCache
 import org.piramalswasthya.stoptb.model.OpdMedicineDraft
 import org.piramalswasthya.stoptb.model.OpdDrugMasters
@@ -76,10 +77,17 @@ class GeneralOpdFormViewModel @Inject constructor(
 
     private val _notesVisible = MutableLiveData(false)
     val notesVisible: LiveData<Boolean> = _notesVisible
+
+    /** Submit stays disabled until a chief complaint is selected; Skip covers "no complaint". */
+    private val _submitEnabled = MutableLiveData(false)
+    val submitEnabled: LiveData<Boolean> = _submitEnabled
+
     private val _notes = MutableLiveData<String>()
     val notes: LiveData<String> = _notes
     private val _savedChiefComplaintText = MutableLiveData<String>()
     val savedChiefComplaintText: LiveData<String> = _savedChiefComplaintText
+    private val _savedDrugStatus = MutableLiveData<FormElement?>()
+    val savedDrugStatus: LiveData<FormElement?> = _savedDrugStatus
     private val _drugMasters = MutableLiveData<OpdDrugMasters>()
     val drugMasters: LiveData<OpdDrugMasters> = _drugMasters
 
@@ -103,7 +111,23 @@ class GeneralOpdFormViewModel @Inject constructor(
         savedStateHandle["opdNotes"] = value
     }
 
-    fun requiresMedicine() = dataset.hasChiefComplaint()
+    /** Medicine cards are shown and mandatory only for "Drug Given" (PRD 5.3, AC-OPD-01/03). */
+    fun requiresMedicine() = dataset.isDrugGiven()
+
+    /** Read from the dataset, not the list adapter, which shows a new radio row slightly later. */
+    fun hasDrugStatus() = dataset.selectedDrugStatus() != null
+
+    fun hasAnyMedicine() = _medicines.value.orEmpty().any { it.medicine.isNotBlank() }
+
+    private fun isReadOnly() = _recordExists.value == true || viewOnly
+
+    private fun refreshSectionVisibility() {
+        // A record saved before Drug Status existed has no status but may have medicines.
+        _prescriptionVisible.value = dataset.isDrugGiven() ||
+            (isReadOnly() && _medicines.value.orEmpty().any { it.hasData() })
+        _notesVisible.value = dataset.hasChiefComplaint()
+        _submitEnabled.value = dataset.hasChiefComplaint()
+    }
 
     init {
         viewModelScope.launch {
@@ -150,23 +174,26 @@ class GeneralOpdFormViewModel @Inject constructor(
                             })
                     }.ifEmpty { if (existing != null || viewOnly) emptyList() else listOf(OpdMedicineDraft()) }
                 }
-                val restoredComplaints = if (existing == null && !viewOnly)
+                val restoring = existing == null && !viewOnly
+                val restoredComplaints = if (restoring)
                     savedStateHandle.get<ArrayList<String>>("opdChiefComplaints") else null
+                val restoredDrugStatus = if (restoring && savedStateHandle.contains("opdDrugStatus"))
+                    savedStateHandle.get<String>("opdDrugStatus") else generalOpdCache.drugStatus
                 // STOP-925: a new OPD starts with the EPTB symptoms chosen in TB Screening; the user can change them.
-                val screeningComplaints = if (existing == null && !viewOnly && restoredComplaints == null) {
+                val screeningComplaints = if (restoring && restoredComplaints == null) {
                     tbRepo.getTBScreening(benId)?.let {
                         EptbSymptoms.opdChiefComplaints(it.otherSymptoms, it.eptbSymptoms)
                     }
                 } else null
                 dataset.setUpPage(generalOpdCache.copy(
-                    chiefComplaints = restoredComplaints ?: screeningComplaints ?: generalOpdCache.chiefComplaints
+                    chiefComplaints = restoredComplaints ?: screeningComplaints ?: generalOpdCache.chiefComplaints,
+                    drugStatus = restoredDrugStatus
                 ))
+                _savedDrugStatus.value = dataset.savedDrugStatusElement(generalOpdCache.drugStatus)
                 _recordExists.value = existing != null
                 _medicines.value = loadedMedicines
                 _notes.value = savedStateHandle.get<String>("opdNotes") ?: generalOpdCache.notes.orEmpty()
-                _prescriptionVisible.value = dataset.hasChiefComplaint() ||
-                    _medicines.value.orEmpty().any { it.hasData() }
-                _notesVisible.value = dataset.hasChiefComplaint()
+                refreshSectionVisibility()
                 // Show cached options immediately; a failed network refresh must not block the form.
                 if (existing == null && !viewOnly) {
                     if (drugMasterRepo.refreshMasters()) _drugMasters.value = drugMasterRepo.getCachedMasters()
@@ -179,9 +206,8 @@ class GeneralOpdFormViewModel @Inject constructor(
             dataset.updateList(formId, index)
             dataset.mapValues(generalOpdCache)
             savedStateHandle["opdChiefComplaints"] = ArrayList(generalOpdCache.chiefComplaints.orEmpty())
-            _prescriptionVisible.value = dataset.hasChiefComplaint() ||
-                _medicines.value.orEmpty().any { it.hasData() }
-            _notesVisible.value = dataset.hasChiefComplaint()
+            savedStateHandle["opdDrugStatus"] = generalOpdCache.drugStatus
+            refreshSectionVisibility()
         }
     }
 
@@ -189,7 +215,10 @@ class GeneralOpdFormViewModel @Inject constructor(
         if (_recordExists.value == null || _recordExists.value == true || viewOnly ||
             _state.value == State.SAVING || _state.value == State.SAVE_SUCCESS) return
         dataset.mapValues(generalOpdCache)
-        val rows = _medicines.value.orEmpty().filter { it.medicine.isNotBlank() }.map { it.copy() }
+        // Rejected / not available: the complaint is saved without medicines (AC-OPD-03).
+        val rows = if (dataset.isDrugGiven())
+            _medicines.value.orEmpty().filter { it.medicine.isNotBlank() }.map { it.copy() }
+        else emptyList()
         generalOpdCache.medications = rows.map { it.medicine }.takeIf { it.isNotEmpty() }
         // The legacy API has one common frequency/duration; keep differing details locally.
         generalOpdCache.frequency = rows.map { it.frequency }.distinct().singleOrNull()
