@@ -1075,7 +1075,14 @@
     <string name="duration">Duration</string>
     <string name="notes_remarks">Notes / Remarks</string>
     <string name="general_opd_submitted">General OPD submitted</string>
-    <string name="general_opd_medication_required_error">Medication is required when a chief complaint is selected.</string>
+    <string name="general_opd_medication_required_error">Medication is required when drug is given.</string>
+    <string name="general_opd_drug_status">Drug Status</string>
+    <!-- Order must match GeneralOpdDrugStatus (Given, Rejected, Not Available). -->
+    <string-array name="general_opd_drug_status_array">
+        <item>Drug Given</item>
+        <item>Drug Rejected by Beneficiary</item>
+        <item>Drug Not Available</item>
+    </string-array>
 
     <string-array name="general_opd_chief_complaint_array">
         <item>Fever</item>

@@ -817,7 +817,13 @@
     <string name="duration">अवधि</string>
     <string name="notes_remarks">नोट्स / टिप्पणी</string>
     <string name="general_opd_submitted">जनरल ओपीडी सबमिट हो गया</string>
-    <string name="general_opd_medication_required_error">मुख्य शिकायत चुनने पर दवा भरना जरूरी है।</string>
+    <string name="general_opd_medication_required_error">दवा दिए जाने पर दवा भरना जरूरी है।</string>
+    <string name="general_opd_drug_status">दवा की स्थिति</string>
+    <string-array name="general_opd_drug_status_array">
+        <item>दवा दी गई</item>
+        <item>लाभार्थी ने दवा लेने से मना किया</item>
+        <item>दवा उपलब्ध नहीं</item>
+    </string-array>
 
     <string-array name="general_opd_chief_complaint_array">
         <item>बुखार</item>

@@ -8,6 +8,13 @@ import org.piramalswasthya.stoptb.configuration.FormDataModel
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.network.GeneralOpdDTO
 
+/** General OPD "Drug Status" values, as stored and synced (English, in the order shown). */
+object GeneralOpdDrugStatus {
+    const val GIVEN = "Drug Given"
+    const val REJECTED = "Drug Rejected by Beneficiary"
+    const val NOT_AVAILABLE = "Drug Not Available"
+}
+
 @Entity(
     tableName = "GENERAL_OPD",
     foreignKeys = [ForeignKey(
@@ -34,7 +41,9 @@ data class GeneralOpdCache(
     var serverUpdatedDate: Long? = null,
     var syncState: SyncState = SyncState.UNSYNCED,
     val submissionId: String? = null,
-    val chiefComplaintIds: List<Int>? = null
+    val chiefComplaintIds: List<Int>? = null,
+    /** English value from [GeneralOpdDrugStatus]; null on records saved before it existed. */
+    var drugStatus: String? = null
 ) : FormDataModel {
     fun toDTO(): GeneralOpdDTO = GeneralOpdDTO(
         id = id.toLong(),
