@@ -17,6 +17,7 @@ import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.adapters.FormInputAdapter
 import org.piramalswasthya.stoptb.databinding.FragmentGeneralOpdFormBinding
 import org.piramalswasthya.stoptb.helpers.applyManagedFlowBackPolicyOnResume
+import org.piramalswasthya.stoptb.model.FormElement
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.work.WorkerUtils
@@ -66,6 +67,7 @@ class GeneralOpdFormFragment : Fragment() {
                 binding.form.root.visibility = if (readOnly) View.GONE else View.VISIBLE
                 binding.savedChiefComplaintLayout.visibility = if (readOnly) View.VISIBLE else View.GONE
                 binding.savedChiefComplaint.setText(viewModel.savedChiefComplaintText.value.orEmpty())
+                showSavedDrugStatus(readOnly, viewModel.savedDrugStatus.value)
                 val adapter = FormInputAdapter(
                     formValueListener = FormInputAdapter.FormValueListener { formId, index ->
                         viewModel.updateListOnValueChanged(formId, index)
@@ -95,6 +97,10 @@ class GeneralOpdFormFragment : Fragment() {
         viewModel.savedChiefComplaintText.observe(viewLifecycleOwner) {
             binding.savedChiefComplaint.setText(it)
         }
+        viewModel.savedDrugStatus.observe(viewLifecycleOwner) {
+            val readOnly = viewModel.recordExists.value == true || viewModel.viewOnly
+            showSavedDrugStatus(readOnly, it)
+        }
         viewModel.drugMasters.observe(viewLifecycleOwner) {
             binding.prescriptionEditor.setMasters(it)
         }
@@ -111,6 +117,11 @@ class GeneralOpdFormFragment : Fragment() {
         }
         viewModel.notesVisible.observe(viewLifecycleOwner) {
             binding.notesLayout.visibility = if (it) View.VISIBLE else View.GONE
+        }
+        viewModel.submitEnabled.observe(viewLifecycleOwner) {
+            binding.btnSubmit.isEnabled = it
+            // The theme's button colour has no disabled state, so fade it as the login button does.
+            binding.btnSubmit.alpha = if (it) 1f else 0.45f
         }
         viewModel.notes.observe(viewLifecycleOwner) {
             if (binding.notes.text.toString() != it) binding.notes.setText(it)
@@ -155,13 +166,30 @@ class GeneralOpdFormFragment : Fragment() {
     }
 
     private fun submitGeneralOpdForm() {
-        if (!binding.prescriptionEditor.validate(viewModel.requiresMedicine())) {
-            Toast.makeText(requireContext(), R.string.opd_complete_medicine, Toast.LENGTH_SHORT).show()
+        // Drug Status first: it decides whether the medicine cards are required at all.
+        if (!validateCurrentPage()) return
+        // Hidden cards (no status, rejected, not available) are not validated or saved.
+        val requireMedicine = viewModel.requiresMedicine()
+        if (requireMedicine && !binding.prescriptionEditor.validate(true)) {
+            val message = if (viewModel.hasAnyMedicine()) R.string.opd_complete_medicine
+                else R.string.general_opd_medication_required_error
+            Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
             return
         }
-        if (validateCurrentPage()) {
-            viewModel.saveForm()
+        viewModel.saveForm()
+    }
+
+    /** Saved records show Drug Status as the form's radio row, disabled, not as a text box. */
+    private fun showSavedDrugStatus(readOnly: Boolean, element: FormElement?) {
+        val list = binding.savedDrugStatusList
+        if (!readOnly || element == null) {
+            list.visibility = View.GONE
+            return
         }
+        val adapter = list.adapter as? FormInputAdapter
+            ?: FormInputAdapter(isEnabled = false).also { list.adapter = it }
+        adapter.submitList(listOf(element))
+        list.visibility = View.VISIBLE
     }
 
     private val medicineListener: (List<org.piramalswasthya.stoptb.model.OpdMedicineDraft>) -> Unit = {

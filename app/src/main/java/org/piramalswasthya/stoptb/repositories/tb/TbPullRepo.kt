@@ -678,6 +678,7 @@ class TbPullRepo @Inject constructor(
                                         "${it.durationCount} ${it.durationUnit}"
                                     } else item.optStringOrNull("duration") ?: existing?.duration,
                                     notes = item.optStringOrNull("notes") ?: existing?.notes,
+                                    drugStatus = item.optStringOrNull("drugStatus") ?: existing?.drugStatus,
                                     serverUpdatedDate = serverUpdatedDate.takeIf { it > 0L },
                                     syncState = SyncState.SYNCED
                                 )
