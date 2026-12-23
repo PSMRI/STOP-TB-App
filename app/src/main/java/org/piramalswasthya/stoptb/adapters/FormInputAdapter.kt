@@ -1663,15 +1663,8 @@ class FormInputAdapter(
                 }
             }
 
-            // Question style starts at the minimum and stores it, so the shown number is what gets saved
-            // and + / - step from it.
-            // A box the user cleared (value gone, error kept) stays empty on redraw.
-            val clearedByUser = questionStyle && item.value.isNullOrBlank() && item.errorText != null
-            if (clearedByUser) showEmpty()
-            else {
-                if (questionStyle && item.value.isNullOrBlank()) item.value = minValue.toString()
-                updateDisplay(currentValue)
-            }
+            // Question style: no number until the user picks one; the empty box shows the grey hint.
+            if (questionStyle && item.value.isNullOrBlank()) showEmpty() else updateDisplay(currentValue)
             // The box now shows a valid number, so any error left from an earlier edit is stale.
             val shownValue = item.value?.toIntOrNull()
             // Question style keeps an out-of-range value, so its error is stale only once in range.
@@ -1698,7 +1691,9 @@ class FormInputAdapter(
 
 
             binding.btnDecrement.setOnClickListener {
-                currentValue = (item.value?.toIntOrNull() ?: minValue) - 1
+                // Question style: the first step from an empty box picks the minimum.
+                val current = item.value?.toIntOrNull()
+                currentValue = if (questionStyle && current == null) minValue else (current ?: minValue) - 1
                 currentValue = validateValue(currentValue, minValue, maxValue, allowNegative)
                 // The step always lands in range, so an empty or out-of-range error no longer applies.
                 if (questionStyle) item.errorText = null
@@ -1708,7 +1703,8 @@ class FormInputAdapter(
             }
 
             binding.btnIncrement.setOnClickListener {
-                currentValue = (item.value?.toIntOrNull() ?: minValue) + 1
+                val current = item.value?.toIntOrNull()
+                currentValue = if (questionStyle && current == null) minValue else (current ?: minValue) + 1
                 currentValue = validateValue(currentValue, minValue, maxValue, allowNegative)
                 if (questionStyle) item.errorText = null
                 hideError()
@@ -1764,9 +1760,11 @@ class FormInputAdapter(
                     }
                 } else item.title
                 binding.etNumberInput.filters = arrayOf(InputFilter.LengthFilter(item.etMaxLength))
+                binding.etNumberInput.hint = binding.root.context.getString(R.string.number_picker_empty_hint)
             } else {
                 label.setTypeface(label.typeface, Typeface.BOLD)
                 binding.etNumberInput.filters = emptyArray()
+                binding.etNumberInput.hint = null
             }
             (binding.containerNumberPickerCard.layoutParams as? ConstraintLayout.LayoutParams)?.let {
                 it.horizontalBias = if (questionStyle) 0f else 0.5f

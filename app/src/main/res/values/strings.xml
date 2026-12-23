@@ -823,6 +823,7 @@
     <string name="tb_status_tb_care_detail">TB history, Treatment or Contact reported. Ensure screening and follow-up.</string>
     <string name="tb_treatment_completion_period">Time Period Since TB Treatment Completion</string>
     <string name="tb_treatment_completion_unit">Months / Years</string>
+    <string name="number_picker_empty_hint" translatable="false">–</string>
     <string-array name="tb_treatment_completion_unit_array">
         <item>Months</item>
         <item>Years</item>
