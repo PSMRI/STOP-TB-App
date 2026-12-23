@@ -1,6 +1,7 @@
 package org.piramalswasthya.stoptb.database.room
 
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.text.Normalizer
 
 /**
  * Keeps BEN_SEARCH_FTS ([org.piramalswasthya.stoptb.model.BenSearchFts]) in step with
@@ -109,8 +110,12 @@ object BenSearchSql {
         return searchWordsOf(trimmed).ifEmpty { null }
     }
 
+    // Accents dropped as the unicode61 tokenizer does ("jose" matches José); other marks, e.g. Hindi vowel signs, kept.
     private fun searchWordsOf(text: String) =
-        text.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.isNotEmpty() }
+        Normalizer.normalize(Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(LATIN_ACCENTS, ""), Normalizer.Form.NFC)
+            .split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.isNotEmpty() }
+
+    private val LATIN_ACCENTS = Regex("[\\u0300-\\u036F]")
 
     /**
      * FTS query for the exact matches of [text]: every word is a whole word of the name ("ram"

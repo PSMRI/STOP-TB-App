@@ -819,11 +819,16 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
             if (PendingList.fromSource(args.source) == PendingList.SYMPTOMATIC &&
                 lastExamineForm == ExamineBottomSheetFragment.FORM_TB_SCREENING
             ) {
+                val requestId = examineRequestId
                 viewLifecycleOwner.lifecycleScope.launch {
                     // Camp Mode may have replaced a temporary ID while the form was open; the form saved under the current one.
-                    if (viewModel.hasTbScreening(benRepo.resolveCurrentBenId(benId))) {
+                    // Checked twice: the ID can be replaced between the lookup and the read.
+                    val saved = viewModel.hasTbScreening(benRepo.resolveCurrentBenId(benId)) ||
+                        viewModel.hasTbScreening(benRepo.resolveCurrentBenId(benId))
+                    if (saved) {
                         if (pendingExamineBenId == benId) pendingExamineBenId = null
-                    } else {
+                    } else if (requestId == examineRequestId && pendingExamineBenId == benId) {
+                        // Only if no other Examine was opened meanwhile.
                         showExamineBottomSheet(benId)
                     }
                 }

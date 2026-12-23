@@ -30,4 +30,15 @@ class BenSearchOwnNameTest {
     fun numberSearchCountsAsOwn() {
         assertTrue(BenSearchSql.matchesOwnName("9800003287", "RITA", "KUMAR"))
     }
+
+    @Test
+    fun accentsAreIgnoredLikeTheSearchIndex() {
+        assertTrue(BenSearchSql.matchesOwnName("jose", "José", null))
+        assertTrue(BenSearchSql.matchesOwnName("José", "Jose", null))
+        assertEquals("name:jose*", BenSearchSql.toOwnNameFtsQuery("José"))
+        // Hindi vowel signs stay: "रा" is not a prefix of "रीता".
+        assertTrue(BenSearchSql.matchesOwnName("रा", "राजेश", null))
+        assertFalse(BenSearchSql.matchesOwnName("रा", "रीता", null))
+        assertEquals("name:क़मर*", BenSearchSql.toOwnNameFtsQuery("क़मर"))
+    }
 }
