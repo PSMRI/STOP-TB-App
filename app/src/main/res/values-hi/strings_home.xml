@@ -12,6 +12,7 @@
     <string name="btn_submit_text">जमा करें</string>
     <string name="missing_detail_title">विवरण अनुपलब्ध</string>
     <string name="missing_detail_message">निम्न में से कम से कम एक मान अनुपलब्ध है:\n\n\tराज्य\n\tजिला\n\tब्लॉक\n\tगांव</string>
+    <string name="missing_detail_message_dynamic">निम्नलिखित विवरण अनुपलब्ध हैं:\n\n%1$s</string>
     <string name="understood">समझ गया</string>
     <string name="menu_home">घर</string>
     <string name="menu_home_home">होम</string>
@@ -26,7 +27,6 @@
     <string name="icon_title_ec">पात्र युगल सूची</string>
     <string name="icon_title_mc">माता की देखभाल</string>
     <string name="icon_title_cc">बच्चे की देखभाल</string>
-    <string name="icon_title_ncd">गैर संक्रामक रोग</string>
     <string name="icon_title_imm">टीकाकरण नियत सूची</string>
     <string name="icon_title_hrp">एचआरपी मामले</string>
     <string name="icon_title_gop">सामान्य वाह्य रोगी सूची</string>
@@ -43,12 +43,7 @@
     <string name="icon_title_pncmc">प्रसवोत्तर माँ की सूची</string>
     <string name="icon_title_rmc">प्रजनन आयु सूची</string>
 
-    <string name="icon_title_ncd_list">गैर संक्रामक रोग सूची</string>
-    <string name="icon_title_ncd_eligible_list">गैर संक्रामक रोग पात्र सूची</string>
-    <string name="icon_title_ncd_non_eligible_list">गैर संक्रामक रोग गैर प्राथमिकता सूची</string>
-    <string name="icon_title_ncd_priority_list">गैर संक्रामक रोग प्राथमिकता सूची</string>
     <string name="icon_title_cd">संचारी (संक्रामक) रोग</string>
-    <string name="icon_title_vhnd">वीएचएनडी फॉर्म</string>
     <string name="icon_title_ahd">एएचडी फॉर्म</string>
     <string name="icon_title_vhnc">वीएचएसएनसी बैठक</string>
     <string name="icon_title_phc">पीएचसी समीक्षा बैठक फॉर्म</string>
@@ -56,14 +51,6 @@
     <string name="icon_title_vhnc_list">वीएचसएनसी फॉर्म सूची</string>
     <string name="icon_title_phc_list">पीएचसी समीक्षा बैठक फॉर्म सूची</string>
     <string name="icon_title_disease">रोग नियंत्रण</string>
-    <string name="icon_title_maleria">मलेरिया</string>
-    <string name="icon_title_kalaazar">काला अज़र</string>
-    <string name="icon_title_Filaria">फाइलेरिया</string>
-    <string name="icon_title_ka">काला अज़र</string>
-    <string name="icon_title_aes">एईएस/जेई</string>
-    <string name="icon_title_filaria">फाइलेरिया</string>
-    <string name="icon_title_leprosy">कुष्ठ रोग</string>
-    <string name="icon_title_malaria_confirmed">मलेरिया के पुष्ट मामले</string>
     <string name="icon_title_dearming">कृमिनाशक</string>
     <string name="icon_title_abha">आभा\nगणना</string>
     <string name="icon_title_abhas">आभा\nलाभार्थी</string>
@@ -82,7 +69,6 @@
     <string name="icon_title_ect">लक्ष दंपत्ति ट्रैकिंग</string>
     <string name="icon_title_video_tutorial">वीडियो ट्यूटोरियल</string>
     <string name="icon_title_ncd_tb_screening">टीबी स्क्रीनिंग</string>
-    <string name="icon_title_ncd_tb">क्षय रोग</string>
     <string name="icon_title_ncd_tb_suspected">संभावित टीबी मामले</string>
     <string name="icon_title_hrp_pregnant">उच्च जोखिम\ गर्भवती महिलाएं</string>
     <string name="icon_title_hrp_non_pregnant">उच्च जोखिम\ गैर-गर्भवती महिलाएं</string>
@@ -121,7 +107,6 @@
     <string name="place_of_meeting">बैठक का स्थान</string>
     <string name="anmrho">ANM/ RHO</string>
     <string name="participants_attended">उपस्थित प्रतिभागी</string>
-    <string name="leprosy_title">जांचें कि व्यक्ति में इनमें से कोई लक्षण है या नहीं</string>
     <string name="no_of_individuals">व्यक्तियों की संख्या</string>
     <string name="no_of_familes">परिवारों की संख्या</string>
 <string name="icon_title_ncd_tb_confirmed">पुष्टि किए गए टीबी मामले</string>
@@ -170,4 +155,37 @@
     <string name="stay">रुकें</string>
     <string name="label_missing_data_ben_fragment">अधूरे डेटा वाले लाभार्थियों की सूची</string>
 
+    <!-- Location / camp setup screen -->
+    <string name="location_setup_subtitle">इससे आज के कैंप की सेटिंग करने में मदद मिलेगी।</string>
+    <string name="camp_devices_title">कैंप उपकरण</string>
+    <string name="camp_devices_subtitle">आज के कैंप में उपयोग होने वाले उपकरण चुनें</string>
+    <string name="camp_device_xray">एक्स-रे</string>
+    <string name="camp_device_truenat">ट्रूनैट</string>
+    <string name="camp_device_government">सरकारी मशीनें</string>
+    <string name="camp_device_integrated">इंटीग्रेटेड मशीनें</string>
+    <string name="camp_device_changed_today">बदला गया</string>
+    <string name="camp_device_integrated_short">इंटीग्रेटेड</string>
+    <string name="camp_device_government_short">सरकारी</string>
+    <string name="camp_chip_checking">कैंप हब जाँचा जा रहा है…</string>
+    <string name="camp_chip_offline">⚠ कैंप हब ऑफ़लाइन</string>
+    <string name="camp_chip_not_configured">⚠ कैंप सेट नहीं है</string>
+    <string name="camp_chip_state_default">✔ %1$s के लिए डिफ़ॉल्ट</string>
+    <string name="camp_chip_hub_setting">कैंप हब सेटिंग</string>
+    <string name="camp_state_name_fallback">राज्य</string>
+    <string name="camp_state_default_line">%1$s डिफ़ॉल्ट: एक्स-रे %2$s · ट्रूनैट %3$s</string>
+    <string name="camp_offline_note_seen">अंतिम बार %1$s पर देखा गया। कैंप हब से जुड़ने तक उपकरण सेटअप नहीं बदला जा सकता।</string>
+    <string name="camp_offline_note_never">कैंप हब से जुड़ने तक उपकरण सेटअप दिखाया या बदला नहीं जा सकता।</string>
+    <string name="camp_not_configured_note">यह सर्वर कैंप हब के रूप में सेट नहीं है, इसलिए उपकरण सेटअप नहीं बदला जा सकता।</string>
+    <string name="camp_switch_title_xray">एक्स-रे को सरकारी मशीनों पर बदलें?</string>
+    <string name="camp_switch_title_truenat">ट्रूनैट को सरकारी मशीनों पर बदलें?</string>
+    <string name="camp_switch_title_both">एक्स-रे और ट्रूनैट को सरकारी मशीनों पर बदलें?</string>
+    <string name="camp_switch_body_results">बदलाव के बाद उस मशीन से परिणाम आना बंद हो सकते हैं। यदि परिणाम न आए, तो लाभार्थी के कार्ड से उसे मैन्युअल रूप से दर्ज करें।</string>
+    <string name="camp_switch_body_new_orders_xray">इस कैंप के हर टैबलेट पर नए एक्स-रे ऑर्डर के परिणाम मैन्युअल रूप से दर्ज करने होंगे।</string>
+    <string name="camp_switch_body_new_orders_truenat">इस कैंप के हर टैबलेट पर नए ट्रूनैट ऑर्डर के परिणाम मैन्युअल रूप से दर्ज करने होंगे।</string>
+    <string name="camp_switch_body_new_orders_both">इस कैंप के हर टैबलेट पर नए एक्स-रे और ट्रूनैट ऑर्डर के परिणाम मैन्युअल रूप से दर्ज करने होंगे।</string>
+    <string name="camp_switch_anyway">फिर भी बदलें</string>
+    <string name="camp_save_failed_title">उपकरण सेटअप सेव नहीं हुआ</string>
+    <string name="camp_save_failed">कैंप हब पर उपकरण सेटअप सेव नहीं हो सका। क्या मौजूदा उपकरण सेटअप के साथ गाँव सेव करें?</string>
+    <string name="camp_save_rejected">कैंप हब यह उपकरण सेटअप इस्तेमाल नहीं कर सकता। इंटीग्रेटेड मशीन सिर्फ़ उसी जाँच के लिए चुनी जा सकती है जिसकी मशीन कैंप हब पर सेट है। क्या मौजूदा उपकरण सेटअप के साथ गाँव सेव करें?</string>
+    <string name="camp_save_village_only">गाँव सेव करें</string>
 </resources>

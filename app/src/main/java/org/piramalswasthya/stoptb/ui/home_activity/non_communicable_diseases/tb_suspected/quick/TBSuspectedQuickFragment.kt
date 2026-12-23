@@ -7,7 +7,9 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.swiperefreshlayout.widget.CircularProgressDrawable
 import com.google.android.material.button.MaterialButton
@@ -21,7 +23,6 @@ import org.piramalswasthya.stoptb.helpers.DiagnosticResultLabels
 import org.piramalswasthya.stoptb.helpers.applyManagedFlowBackPolicyOnResume
 import org.piramalswasthya.stoptb.helpers.blockBackNavigationInManagedFlow
 import org.piramalswasthya.stoptb.helpers.setAutoFlowBackNavigationBlocked
-import org.piramalswasthya.stoptb.ui.home_activity.HomeActivity
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.work.WorkerUtils
@@ -70,16 +71,10 @@ class TBSuspectedQuickFragment : Fragment() {
         binding.fabEdit.visibility = View.GONE
         binding.btnSubmit.visibility = if (viewModel.viewOnly) View.GONE else View.VISIBLE
 
-        lifecycleScope.launch {
-            viewModel.formList.collect {
-                if (it.isNotEmpty()) {
-                    adapter.submitList(it)
-                    // TrueNat & RIF order lifecycle redesign: the AlertDialog-based "REPEAT TEST"
-                    // prompt that used to fire here on naatResult == "Invalid" /
-                    // trueNatRifResult == "Indeterminate" is fully superseded by the
-                    // Closed-status-driven "Create New Order" button on the beneficiary card
-                    // (Invalid/Error is the repeat-trigger now; Indeterminate is terminal) — see
-                    // AllBenFragment's "REORDER" action.
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.formList.collect { formElements ->
+                    if (formElements.isNotEmpty()) adapter.submitList(formElements)
                 }
             }
         }
@@ -327,7 +322,6 @@ class TBSuspectedQuickFragment : Fragment() {
         }
         activity?.let {
             when (it) {
-                is HomeActivity -> it.updateActionBar(icon, title)
                 is VolunteerActivity -> it.updateActionBar(icon, title)
             }
         }

@@ -94,9 +94,6 @@
     <string name="str_abha_otp_number">OTP ABHA-ত পঞ্জীয়ন কৰা ম\'বাইল নম্বৰলৈ পঠিওৱা হৈছে যিটো @mobileNumber লৈ শেষ হয়</string>
     <string name="enter_ben_name">উপভোক্তাৰ নাম দিয়ক</string>
     <string name="str_invalid_ben_name">অনুগ্ৰহ কৰি বৈধ লাভকাৰীৰ নাম প্ৰৱিষ্ট কৰক</string>
-    <string name="add_mda_filaria_form_title">Add Filaria MDA Campaign</string>
-    <string name="history_of_mda_form_campaign">Filaria MDA Campaign History</string>
-    <string name="history_of_mda_form_campaign_title">Annual Mass Drug Administration (MDA) campaign for cases of Lymphatic Filariasis (LF)</string>
     <string name="verify_aadhaar_otp">আধাৰ OTP সত্যাপন কৰক</string>
     <string name="no_records_found_hh">কোনো পৰিয়ালৰ তথ্য পোৱা নগ\'ল।</string>
     <string name="ashaname">আশাৰ নাম</string>
@@ -106,12 +103,10 @@
     <string name="linked_toO_beneficiary">হিতাধিকাৰীৰ সৈতে সংযুক্ত</string>
     <string name="submitted">দাখিল কৰা হৈছে</string>
     <string name="add_eye_surgery">চকুৰ অস্ত্ৰোপচাৰ যোগ কৰক</string>
-    <string name="mda_form_title">MDA ফৰ্ম</string>
     <string name="view_edit_eye_surgery">চকুৰ অস্ত্ৰোপচাৰ চাওক/সম্পাদনা কৰক</string>
     <string name="eye_surgery_details_saved_successfully">চকুৰ অস্ত্ৰোপচাৰৰ বিৱৰণ সফলভাৱে সংৰক্ষণ কৰা হৈছে।</string>
     <string name="failed_to_submit_form">ফৰ্ম দাখিল কৰিবলৈ বিফল। অনুগ্ৰহ কৰি পুনৰ চেষ্টা কৰক।</string>
     <string name="data_saved_successfully">তথ্য সফলভাৱে সংৰক্ষণ কৰা হৈছে।</string>
     <string name="data_already_exist">তথ্য ইতিমধ্যে আছে।</string>
-    <string name="search_ben">হিতাধিকাৰী সন্ধান কৰক</string>
 
 </resources>

@@ -2,6 +2,7 @@ package org.piramalswasthya.stoptb.configuration
 
 import android.content.Context
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.configuration.tb.TbReferralRules
 import org.piramalswasthya.stoptb.helpers.Languages
 import org.piramalswasthya.stoptb.model.BenBasicCache
 import org.piramalswasthya.stoptb.model.BenRegCache
@@ -221,13 +222,20 @@ class TBScreeningDataset(
 
     private fun masterRiskFactorOptions(): List<CodedOption> {
         val labels = resources.getStringArray(R.array.key_population_risk_factor_options)
-        return labels.mapIndexed { index, label ->
+        val options = labels.mapIndexed { index, label ->
             CodedOption(index + 1, riskFactorCodes.getOrElse(index) { label.uppercase().replace(" ", "_") }, label)
         }
+        return OptionOrdering.sortAlphabetically(
+            items = options,
+            label = { option -> option.label },
+            pinnedLastRank = { option -> OptionOrdering.RISK_FACTOR_LAST_CODES.indexOf(option.code) },
+        )
     }
 
     private var isMaleBen: Boolean = false
     private var isPregnantBen: Boolean = false
+    private var benCache: BenRegCache? = null
+    private var vitalRiskFactors: List<String>? = null
     private var riskFactorOptions: List<CodedOption> = emptyList()
     private var residentialAreaLabel: String? = null
     private var residentialAreaId: Int? = null
@@ -408,13 +416,13 @@ class TBScreeningDataset(
         autoSelectSession.urbanSlumAppliedByAuto = false
         autoSelectSession.lastElderly = null
         autoSelectSession.lastUrbanSlum = null
+        benCache = ben
         ben?.let {
             dateOfVisit.min = it.regDate
             benAgeYears = if (it.dob > 0L) BenBasicCache.getAgeFromDob(it.dob) else it.age
             isMaleBen = it.gender == Gender.MALE
-            val reproductiveStatus = it.genDetails?.reproductiveStatus
-            isPregnantBen = it.genDetails?.reproductiveStatusId == 1 ||
-                    reproductiveStatus.equals("Yes", ignoreCase = true)
+            // Registration only: pre-selects PREGNANCY on a new screening.
+            isPregnantBen = TbReferralRules.isPregnant(it, vitalRiskFactors = null, screeningRiskFactors = null)
         }
 
         riskFactorOptions = masterRiskFactorOptions().let { all ->
@@ -766,9 +774,24 @@ class TBScreeningDataset(
         familyHistoryTB
     ).any(::isYes)
 
+    /** The beneficiary's latest vitals key population codes; one of the pregnancy sources. */
+    fun setVitalRiskFactors(codes: List<String>?) {
+        vitalRiskFactors = codes
+    }
+
+    private fun selectedRiskFactorCodes(): List<String> =
+        keyPopulationRiskFactors.value
+            ?.split("|")?.mapNotNull { it.toIntOrNull() }
+            ?.mapNotNull { riskFactorOptions.getOrNull(it)?.code }
+            .orEmpty()
+
+    /** Same rule as the referral the save makes (TbReferralRules). */
+    private fun isPregnant(): Boolean =
+        TbReferralRules.isPregnant(benCache, vitalRiskFactors, selectedRiskFactorCodes())
+
     fun getPresumptiveTbAlert(): String? {
         val referText = resources.getString(
-            if (isPregnantBen) R.string.tb_presumptive_alert_refer_pregnant
+            if (isPregnant()) R.string.tb_presumptive_alert_refer_pregnant
             else R.string.tb_presumptive_alert_refer
         )
         val liquidCultureText =
@@ -828,7 +851,6 @@ class TBScreeningDataset(
         }
         add(others)
         if (isYes(others)) add(otherSymptomsDetails)
-        add(isAsymptomatic)
         addAll(listOf(
             otherDetailsHeading,
             historyOfTB,
@@ -838,6 +860,7 @@ class TBScreeningDataset(
             keyPopulationRiskFactors,
             hivStatus
         ))
+        add(isAsymptomatic)
     }
 
     private fun yesNoFromIndex(index: Int): String? = if (index == 0) yesValue else noValue

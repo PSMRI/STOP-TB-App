@@ -19,18 +19,23 @@ import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.adapters.BenListAdapter
+import org.piramalswasthya.stoptb.configuration.HouseholdSpouseRelations
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.databinding.AlertNewBenBinding
 import org.piramalswasthya.stoptb.databinding.FragmentHouseholdMembersBinding
 import org.piramalswasthya.stoptb.model.Gender
 import org.piramalswasthya.stoptb.model.Permission
 import org.piramalswasthya.stoptb.helpers.RoleManager
+import org.piramalswasthya.stoptb.model.BenRegCache
 import org.piramalswasthya.stoptb.repositories.BenRepo
 import org.piramalswasthya.stoptb.ui.home_activity.all_ben.examine.ExamineBottomSheetFragment
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
+import org.piramalswasthya.stoptb.utils.navigateSafe
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -59,6 +64,7 @@ class HouseholdMembersFragment : Fragment(), ExamineBottomSheetFragment.ExamineC
     // Latest showExamineBottomSheet call; an older call whose ID lookup finishes late is dropped.
     private var examineRequestId = 0
     private var isMemberLimitReached = false
+    private var addMemberLookupJob: Job? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -95,7 +101,7 @@ class HouseholdMembersFragment : Fragment(), ExamineBottomSheetFragment.ExamineC
                     if (isMemberLimitReached) {
                         showMemberLimitReachedMessage()
                     } else {
-                        findNavController().navigate(
+                        findNavController().navigateSafe(
                             HouseholdMembersFragmentDirections.actionHouseholdMembersFragmentToNewBenRegFragment(
                                 hhId = hhId,
                                 relToHeadId = 4,        // "Wife" index in nbr_relationship_to_head_src
@@ -111,7 +117,7 @@ class HouseholdMembersFragment : Fragment(), ExamineBottomSheetFragment.ExamineC
                     if (isMemberLimitReached) {
                         showMemberLimitReachedMessage()
                     } else {
-                        findNavController().navigate(
+                        findNavController().navigateSafe(
                             HouseholdMembersFragmentDirections.actionHouseholdMembersFragmentToNewBenRegFragment(
                                 hhId = hhId,
                                 relToHeadId = 5,        // "Husband" index in nbr_relationship_to_head_src
@@ -252,7 +258,17 @@ class HouseholdMembersFragment : Fragment(), ExamineBottomSheetFragment.ExamineC
         val canAddMember = privilege.beneficiaryPermission == Permission.FULL
         binding.fabAddMember.visibility = if (canAddMember) View.VISIBLE else View.GONE
         binding.fabAddMember.setOnClickListener {
-            if (isMemberLimitReached) showMemberLimitReachedMessage() else addBenAlert?.show()
+            if (isMemberLimitReached) {
+                showMemberLimitReachedMessage()
+            } else {
+                addMemberLookupJob?.cancel()
+                addMemberLookupJob = viewLifecycleOwner.lifecycleScope.launch {
+                    addBenAlertBinding?.let { resetAddBenDialog(it) }
+                    viewModel.loadHouseholdBenList()
+                    if (!isActive) return@launch
+                    addBenAlert?.show()
+                }
+            }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -371,7 +387,7 @@ class HouseholdMembersFragment : Fragment(), ExamineBottomSheetFragment.ExamineC
     }
 
     private fun openMemberForm(hhId: Long, benId: Long, relToHeadId: Int) {
-        findNavController().navigate(
+        findNavController().navigateSafe(
             HouseholdMembersFragmentDirections.actionHouseholdMembersFragmentToNewBenRegFragment(
                 hhId = hhId,
                 relToHeadId = relToHeadId,
@@ -394,21 +410,19 @@ class HouseholdMembersFragment : Fragment(), ExamineBottomSheetFragment.ExamineC
             alertBinding.actvRth.text = null
             alertBinding.btnOk.isEnabled = false
             selectedRelationIndex = -1
-            val sourceItems = resources.getStringArray(R.array.nbr_relationship_to_head_src)
-            val items = when (selectedGender) {
-                Gender.FEMALE -> resources.getStringArray(R.array.nbr_relationship_to_head_female)
-                else -> resources.getStringArray(R.array.nbr_relationship_to_head_male)
-            }.map { item -> item to sourceItems.indexOf(item) }
-            val visibleItems = items.map { it.first }
+            val visibleItems = filterRelations(
+                selectedGender = selectedGender,
+                baseList = baseRelationDropdown(selectedGender),
+                context = computeHofContext()
+            )
             alertBinding.actvRth.setAdapter(
                 ArrayAdapter(requireContext(), android.R.layout.simple_spinner_dropdown_item, visibleItems)
             )
         }
 
-        alertBinding.actvRth.setOnItemClickListener { _, _, position, _ ->
-            val selectedGender = genderFromRadioId(alertBinding, alertBinding.rgGender.checkedRadioButtonId)
-            selectedRelationIndex = getRelationIndex(selectedGender, position)
-            alertBinding.btnOk.isEnabled = true
+        alertBinding.actvRth.setOnItemClickListener { parent, _, position, _ ->
+            selectedRelationIndex = relationIndexForLabel(parent.getItemAtPosition(position)?.toString())
+            alertBinding.btnOk.isEnabled = selectedRelationIndex >= 0
         }
 
         addBenAlert = MaterialAlertDialogBuilder(requireContext())
@@ -425,7 +439,7 @@ class HouseholdMembersFragment : Fragment(), ExamineBottomSheetFragment.ExamineC
                 return@setOnClickListener
             }
 
-            findNavController().navigate(
+            findNavController().navigateSafe(
                 HouseholdMembersFragmentDirections.actionHouseholdMembersFragmentToNewBenRegFragment(
                     hhId = viewModel.hhId,
                     relToHeadId = selectedRelationIndex,
@@ -436,8 +450,93 @@ class HouseholdMembersFragment : Fragment(), ExamineBottomSheetFragment.ExamineC
         }
 
         alertBinding.btnCancel.setOnClickListener {
+            resetAddBenDialog(alertBinding)
             addBenAlert?.dismiss()
         }
+    }
+
+    // Same relation rules as the Add Member dialog on the All Household list (AllHouseholdFragment).
+    private data class HofContext(
+        val hof: BenRegCache?,
+        val fatherRegistered: Boolean,
+        val motherRegistered: Boolean,
+        val unmarried: Boolean,
+        val married: Boolean,
+        val wifeRegistered: Boolean,
+        val husbandRegistered: Boolean
+    )
+
+    private fun computeHofContext(): HofContext {
+        val members = viewModel.householdBenList
+        val hof = members.firstOrNull { it.familyHeadRelationPosition == 19 }
+        val fatherRegistered = members.any { it.familyHeadRelationPosition == 2 }
+        val motherRegistered = members.any { it.familyHeadRelationPosition == 1 }
+        val unmarried = hof?.genDetails?.maritalStatusId == 1
+        val married = hof?.genDetails?.maritalStatusId == 2
+        val wifeRegistered = members.any {
+            HouseholdSpouseRelations.isWife(it.familyHeadRelationPosition)
+        }
+        val husbandRegistered = members.any {
+            HouseholdSpouseRelations.isHusband(it.familyHeadRelationPosition)
+        }
+        return HofContext(
+            hof, fatherRegistered, motherRegistered, unmarried, married, wifeRegistered, husbandRegistered
+        )
+    }
+
+    private fun baseRelationDropdown(selectedGender: Gender?): List<String> {
+        val relationArray = when (selectedGender) {
+            Gender.FEMALE -> resources.getStringArray(R.array.nbr_relationship_to_head_female)
+            Gender.MALE, Gender.TRANSGENDER -> resources.getStringArray(R.array.nbr_relationship_to_head_male)
+            else -> null
+        }
+        return relationArray?.toList().orEmpty()
+    }
+
+    private fun filterRelations(
+        selectedGender: Gender?,
+        baseList: List<String>,
+        context: HofContext
+    ): List<String> {
+        if (context.hof == null) return withoutRegisteredSpouse(baseList, context)
+
+        val relationList = baseList.toMutableList()
+        val commonRelations = resources.getStringArray(R.array.nbr_relationship_to_head)
+        // Hidden for an unmarried HoF. Taken by position from the gender list shown (male/female
+        // arrays share positions: Husband/Wife, Son/Daughter, Father/Mother in Law, Grand Son/Daughter,
+        // Son/Daughter in Law), so the labels match in every language.
+        val unmarriedFilter = listOf(2, 4, 6, 7, 8).mapNotNull { baseList.getOrNull(it) }.toSet()
+
+        if (context.fatherRegistered) relationList.remove(commonRelations[1])
+        if (context.motherRegistered) relationList.remove(commonRelations[0])
+
+        if (context.unmarried) {
+            relationList.removeAll(unmarriedFilter)
+        } else if (!context.married) {
+            relationList.remove(commonRelations[5])
+            relationList.remove(commonRelations[4])
+        }
+
+        val hofGender = context.hof.gender
+        if (hofGender == Gender.MALE && selectedGender == Gender.MALE) {
+            relationList.remove(commonRelations[5])
+        }
+        if (hofGender == Gender.FEMALE && selectedGender == Gender.FEMALE) {
+            relationList.remove(commonRelations[4])
+        }
+
+        return withoutRegisteredSpouse(relationList, context)
+    }
+
+    private fun withoutRegisteredSpouse(relations: List<String>, context: HofContext): List<String> {
+        val labels = resources.getStringArray(R.array.nbr_relationship_to_head)
+        return HouseholdSpouseRelations.withoutRegisteredSpouse(
+            relations,
+            wifeLabel = labels.getOrNull(4),
+            husbandLabel = labels.getOrNull(5),
+            wifeRegistered = context.wifeRegistered,
+            husbandRegistered = context.husbandRegistered
+        )
     }
 
     private fun resetAddBenDialog(alertBinding: AlertNewBenBinding) {
@@ -448,15 +547,9 @@ class HouseholdMembersFragment : Fragment(), ExamineBottomSheetFragment.ExamineC
         selectedRelationIndex = -1
     }
 
-    private fun getRelationIndex(selectedGender: Gender?, position: Int): Int {
-        val sourceItems = resources.getStringArray(R.array.nbr_relationship_to_head_src)
-        val selectedItems = when (selectedGender) {
-            Gender.FEMALE -> resources.getStringArray(R.array.nbr_relationship_to_head_female)
-            Gender.MALE, Gender.TRANSGENDER, Gender.PREFER_NOT_TO_SAY ->
-                resources.getStringArray(R.array.nbr_relationship_to_head_male)
-            null -> return -1
-        }
-        return sourceItems.indexOf(selectedItems.getOrNull(position))
+    private fun relationIndexForLabel(label: String?): Int {
+        if (label.isNullOrBlank()) return -1
+        return resources.getStringArray(R.array.nbr_relationship_to_head_src).indexOf(label)
     }
 
     private fun genderFromRadioId(alertBinding: AlertNewBenBinding, checkedId: Int): Gender? =

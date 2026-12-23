@@ -10,8 +10,9 @@ import org.piramalswasthya.stoptb.model.InputType
 class GeneralOpdDataset(context: Context, currentLanguage: Languages) : Dataset(context, currentLanguage) {
     // Keep canonical complaint names for ID resolution; translated legacy arrays
     // contain a different list. These defaults never enter the API master cache.
-    private val fallbackChiefComplaints =
-        englishResources.getStringArray(R.array.general_opd_chief_complaint_array)
+    private val fallbackChiefComplaints = OptionOrdering.sortChiefComplaints(
+        englishResources.getStringArray(R.array.general_opd_chief_complaint_array).toList()
+    ).toTypedArray()
 
     private val chiefComplaint = FormElement(
         id = 1,
@@ -26,8 +27,9 @@ class GeneralOpdDataset(context: Context, currentLanguage: Languages) : Dataset(
     )
 
     suspend fun setUpPage(saved: GeneralOpdCache?) {
-        val entries = (chiefComplaint.entries.orEmpty().toList() + saved?.chiefComplaints.orEmpty())
-            .distinct().toTypedArray()
+        val entries = OptionOrdering.sortChiefComplaints(
+            (chiefComplaint.entries.orEmpty().toList() + saved?.chiefComplaints.orEmpty()).distinct()
+        ).toTypedArray()
         chiefComplaint.entries = entries
         chiefComplaint.value = saved?.chiefComplaints?.mapNotNull { name ->
             entries.indexOf(name).takeIf { it >= 0 }
@@ -39,7 +41,7 @@ class GeneralOpdDataset(context: Context, currentLanguage: Languages) : Dataset(
         chiefComplaint.entries = if (!GeneralOpdMasterConfig.USE_API_MASTERS || entries.isEmpty()) {
             fallbackChiefComplaints.copyOf()
         } else {
-            entries.toTypedArray()
+            OptionOrdering.sortChiefComplaints(entries).toTypedArray()
         }
     }
 

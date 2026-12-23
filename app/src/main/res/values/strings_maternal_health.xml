@@ -243,7 +243,6 @@
     <string name="pmsma_hiv">HIV</string>
     <string name="pmsma_vdrl">Vdrl</string>
     <string name="pmsma_hbsc">HBSG (Hepatitis B) </string>
-    <string name="pmsma_malaria">Malaria</string>
     <string name="pmsma_hiv_test_during_anc">Was HIV test done during ANC Check up?</string>
     <string name="pmsma_swollen_condition">Swollen condition</string>
     <string name="pmsma_blood_sugar_test">Blood sugar test</string>
@@ -254,7 +253,6 @@
     <string name="pmsma_tetanus_toxoid">Tetanus toxoid</string>
     <string name="pmsma_lmp">LMP</string>
     <string name="pmsma_edd">Expected Delivery</string>
-    <string name="string_edd">EDD</string>
     <string name="pmsma_last_mestrual_period">Last Menstrual Period</string>
     <string name="pmsma_expected_delivery_date">Expected Date of Delivery</string>
     <string name="pmsma_high_risk_factors">Identification of high-risk factors</string>
@@ -275,11 +273,6 @@
         <item>No</item>
     </string-array>
 
-    <string-array name="pmsma_malaria_array">
-        <item>Negative</item>
-        <item>Positive</item>
-        <item>Test Not Done</item>
-    </string-array>
 
     <!--  Post Natal Care  -->
     <string name="pnc_period">PNC Period</string>

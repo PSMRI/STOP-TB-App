@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.text.Html
-import android.text.InputType
 import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
@@ -15,7 +14,6 @@ import android.view.animation.RotateAnimation
 import android.widget.*
 import android.widget.RadioGroup.LayoutParams
 import androidx.annotation.RequiresApi
-import androidx.annotation.StringRes
 import androidx.cardview.widget.CardView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.databinding.BindingAdapter
@@ -24,57 +22,18 @@ import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.bumptech.glide.signature.ObjectKey
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.divider.MaterialDivider
-import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.R
-import org.piramalswasthya.stoptb.configuration.IconDataset
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.helpers.Konstants
 import org.piramalswasthya.stoptb.model.BenBasicDomain
 import org.piramalswasthya.stoptb.model.FormInputOld
 import org.piramalswasthya.stoptb.model.Gender
 import timber.log.Timber
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-
-
-fun IconDataset.Disease.getTitle(context: Context): String {
-    return context.getString(getTitleRes())
-}
-@StringRes
-fun IconDataset.Disease.getTitleRes(): Int {
-    return when (this) {
-        IconDataset.Disease.MALARIA   -> R.string.icon_title_maleria
-        IconDataset.Disease.KALA_AZAR -> R.string.icon_title_ka
-        IconDataset.Disease.AES_JE    -> R.string.icon_title_aes
-        IconDataset.Disease.FILARIA  -> R.string.icon_title_filaria
-        IconDataset.Disease.LEPROSY  -> R.string.icon_title_leprosy
-        IconDataset.Disease.DEWARMING -> R.string.deworming_title
-    }
-}
-
-
-@BindingAdapter("formattedDate")
-fun setFormattedDate(view: TextView, timestamp: Long?) {
-    timestamp?.let {
-        val sdf = SimpleDateFormat("dd-MM-yyyy", Locale.ENGLISH)
-        view.text = sdf.format(Date(it))
-    }
-}
-
-
-@BindingAdapter("formattedDatewitheMonth")
-fun setFormattedDateWithMonth(view: TextView, timestamp: Long?) {
-    timestamp?.let {
-        val sdf = SimpleDateFormat("dd-MM-yyyy , MMM", Locale.ENGLISH)
-        view.text = sdf.format(Date(it))
-    }
-}
 
 
 @BindingAdapter("scope", "recordCount")
@@ -145,7 +104,7 @@ fun TextView.setBenIdText(benId: Long?) {
     benId?.let {
         if (benId < 0L) {
             text = "Pending Sync"
-            setTextColor(resources.getColor(android.R.color.holo_orange_light))
+            setTextColor(resources.getColor(android.R.color.holo_orange_light, context.theme))
         } else {
             text = benId.toString()
             setTextColor(
@@ -206,14 +165,6 @@ fun AutoCompleteTextView.setSpinnerItems(list: Array<String>?) {
     }
 }
 
-@BindingAdapter("allCaps")
-fun TextInputEditText.setAllAlphabetCaps(allCaps: Boolean) {
-    if (allCaps) {
-        isAllCaps = true
-        inputType = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-    }
-}
-
 @BindingAdapter("showLayout")
 fun Button.setVisibilityOfLayout(show: Boolean?) {
     show?.let {
@@ -235,24 +186,6 @@ fun ViewGroup.setVisibilityOfLayout(show: Boolean?) {
     }
 }
 
-@BindingAdapter("boundMinHeight")
-fun View.setBoundMinHeight(minHeight: Float?) {
-    minHeight?.let {
-        minimumHeight = it.toInt()
-    }
-}
-
-@BindingAdapter("boundMarginTop")
-fun View.setBoundMarginTop(marginTop: Float?) {
-    marginTop?.let {
-        val params = layoutParams
-        if (params is ViewGroup.MarginLayoutParams) {
-            params.topMargin = it.toInt()
-            layoutParams = params
-        }
-    }
-}
-
 @BindingAdapter("radioForm")
 fun ConstraintLayout.setItems(form: FormInputOld?) {
 }
@@ -270,10 +203,7 @@ fun ConstraintLayout.setItemsCheckBox(form: FormInputOld?) {
                 cbx.layoutParams =
                     LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1.0F)
                 cbx.id = View.generateViewId()
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) cbx.setTextAppearance(
-                    context, android.R.style.TextAppearance_Material_Medium
-                )
-                else cbx.setTextAppearance(android.R.style.TextAppearance_Material_Subhead)
+                cbx.setTextAppearance(android.R.style.TextAppearance_Material_Subhead)
                 cbx.text = it
                 addView(cbx)
                 if (form.value.value?.contains(it) == true) cbx.isChecked = true
@@ -400,39 +330,6 @@ fun ImageView.setBenImage(uriString: String?) {
 }
 
 
-@BindingAdapter("list_avail")
-fun Button.setCbacListAvail(list: List<Any>?) {
-    list?.let {
-        if (list.isEmpty())
-            visibility = View.INVISIBLE
-        else
-            visibility = View.VISIBLE
-    }
-}
-
-
-@BindingAdapter("cbac_name", "asteriskColor")
-fun TextView.setAsteriskText(fieldName: String?, numAsterisk: Int?) {
-
-    fieldName?.let {
-        numAsterisk?.let {
-            text = if (numAsterisk == 1) {
-                Html.fromHtml(
-                    resources.getString(R.string.radio_title_cbac, fieldName),
-                    Html.FROM_HTML_MODE_LEGACY
-                )
-            } else if (numAsterisk == 2) {
-                Html.fromHtml(
-                    resources.getString(R.string.radio_title_cbac_ds, fieldName),
-                    Html.FROM_HTML_MODE_LEGACY
-                )
-            } else {
-                fieldName
-            }
-        }
-    }
-}
-
 @RequiresApi(Build.VERSION_CODES.N)
 @BindingAdapter("asteriskRequired", "hintText")
 fun TextInputLayout.setAsteriskFormText(required: Boolean?, title: String?) {
@@ -499,36 +396,6 @@ fun TextView.setAsteriskTextView(required: Boolean?, title: String?) {
 }
 
 
-@BindingAdapter(value = ["formattedSessionDate"], requireAll = false)
-fun setFormattedSessionDate(textView: TextView, timestamp: Long?) {
-    if (timestamp == null) {
-        textView.text =textView.context.getString(R.string.session_date_n_a)
-        return
-    }
-
-    val date = Date(timestamp)
-    val formatType = textView.tag as? String ?: "default"
-
-    val format = SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH)
-    val formattedDate = format.format(date)
-
-    textView.text = when (formatType) {
-        "default" -> textView.context.getString(R.string.session_date_format, formattedDate)
-        "monthYear" -> {
-            val monthFormat = SimpleDateFormat("MMMM - yyyy", Locale.ENGLISH)
-            val monthYear = monthFormat.format(date)
-            textView.context.getString(R.string.uwin_session_format, monthYear)
-        }
-        else -> textView.context.getString(R.string.session_date_format, formattedDate)
-    }
-}
-
-@BindingAdapter(value = ["visibleIfAgeAbove30AndAliveAge", "isDeath"], requireAll = true)
-fun Button.visibleIfAgeAbove30AndAlive(age: Int?, isDeath: String?) {
-    val shouldShow = (age ?: 0) >= 30 && isDeath.equals("false", ignoreCase = true)
-    visibility = if (shouldShow) View.VISIBLE else View.GONE
-}
-
 @BindingAdapter(value = ["visibleIfEligibleFemale", "isDeath", "reproductiveStatusId", "gender"], requireAll = true)
 fun Button.visibleIfEligibleFemale(age: Int?, isDeath: String?, reproductiveStatusId: Int?, gender: String?) {
 
@@ -539,15 +406,6 @@ fun Button.visibleIfEligibleFemale(age: Int?, isDeath: String?, reproductiveStat
                 isDeath.equals("false", ignoreCase = true)
 
     visibility = if (shouldShow) View.VISIBLE else View.GONE
-}
-
-@BindingAdapter("dynamicBackground")
-fun setDynamicBackground(view: View, isEligible: Boolean) {
-    if (isEligible) {
-        view.setBackgroundResource(R.color.md_theme_light_error)
-    } else {
-        view.background = null
-    }
 }
 
 @BindingAdapter("visibleOrGone")

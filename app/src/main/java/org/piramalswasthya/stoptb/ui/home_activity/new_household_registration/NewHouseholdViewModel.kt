@@ -67,6 +67,12 @@ class NewHouseholdViewModel @Inject constructor(
 
     // Village of a saved household when the form opened (null for a new household / draft)
     private var savedHouseholdVillageId: Int? = null
+
+    // GPS of the household when the form opened, to tell whether this save changed it
+    private var savedHouseholdGps: List<Any?>? = null
+
+    private fun HouseholdCache.gpsSnapshot(): List<Any?> =
+        listOf(gpsLatitude, gpsLongitude, digipin, isGpsUnavailable, gpsUnavailableReason)
     private val dataset = HouseholdFormDataset(context, preferenceDao.getCurrentLanguage())
     val formList = dataset.listFlow
 
@@ -81,6 +87,15 @@ class NewHouseholdViewModel @Inject constructor(
 
     private val _isCampSite = MutableStateFlow(false)
     val isCampSite: StateFlow<Boolean> = _isCampSite.asStateFlow()
+
+    private val _isDoorLocked = MutableStateFlow(false)
+    val isDoorLocked: StateFlow<Boolean> = _isDoorLocked.asStateFlow()
+
+    private var savedAsDoorLock = false
+    private var promptMemberRegistration = false
+
+    // Set by a completed save; door-locked households are not uploaded
+    private var uploadAfterSave = false
 
 
     private val _locationState = MutableStateFlow<LocationState>(LocationState.Idle)
@@ -114,6 +129,7 @@ class NewHouseholdViewModel @Inject constructor(
                     )
                 savedHouseholdVillageId =
                     household.locationRecord.village.id.takeIf { household.householdId != 0L }
+                savedHouseholdGps = household.gpsSnapshot()
 
                 val villageNames = user.villages.map { it.name }.toTypedArray()
 
@@ -127,13 +143,21 @@ class NewHouseholdViewModel @Inject constructor(
                 val villageDefaults = preferenceDao.getVillageDefaults(household.locationRecord.village.id)
                 dataset.setupPage(household, villageNames, user.villages, registeredMemberCount, villageDefaults)
                 _isCampSite.value = dataset.isRegisteredAtCampSite()
+                _isDoorLocked.value = household.isDoorLocked
+                if (household.isDoorLocked) {
+                    dataset.enableEditMode()
+                    _readRecord.postValue(false)
+                }
 
                 // Restore previously saved location state if editing an existing record
                 household.let { hh ->
                     when {
                         hh.isGpsUnavailable -> {
-                            _isGpsUnavailable.emit(true)
-                            _gpsUnavailableReason.emit(hh.gpsUnavailableReason)
+                            // The camp-site reason belongs to "camp site = Yes", not to the GPS Unavailable checkbox
+                            if (hh.gpsUnavailableReason != CAMP_SITE_REASON) {
+                                _isGpsUnavailable.emit(true)
+                                _gpsUnavailableReason.emit(hh.gpsUnavailableReason)
+                            }
                             _locationState.emit(LocationState.Idle)
                         }
                         hh.gpsLatitude != null && hh.gpsLongitude != null && hh.digipin != null -> {
@@ -164,7 +188,7 @@ class NewHouseholdViewModel @Inject constructor(
 
     fun onLocationResult(lat: Double, lon: Double, detail: String? = null) {
 
-        if (_isCampSite.value) return
+        if (_isCampSite.value || _isGpsUnavailable.value) return
 
         val digipin = DigiPinHelper.generate(lat, lon)
         if (digipin == null) {
@@ -186,19 +210,25 @@ class NewHouseholdViewModel @Inject constructor(
     }
 
     fun onLocationFailed(reason: LocationState.Failed, detail: String? = null) {
-        if (_isCampSite.value) return
+        if (_isCampSite.value || _isGpsUnavailable.value) return
         Timber.tag(GpsDiagnostics.TAG).w("onLocationFailed: reason=$reason detail=$detail")
         _locationDetail.value = detail
         _locationState.value = reason
     }
 
     fun onGpsUnavailableToggled(checked: Boolean) {
+        if (_isGpsUnavailable.value == checked) return
         _isGpsUnavailable.value = checked
+        _gpsUnavailableReason.value = null
         if (checked) {
+            _locationDetail.value = null
             _locationState.value = LocationState.Idle
-        } else {
-            _gpsUnavailableReason.value = null
         }
+    }
+
+    fun restoreGpsUnavailable(checked: Boolean, reason: String?) {
+        _isGpsUnavailable.value = checked
+        _gpsUnavailableReason.value = reason
     }
 
     fun onGpsUnavailableReasonSelected(reason: String?) {
@@ -206,15 +236,38 @@ class NewHouseholdViewModel @Inject constructor(
     }
 
 
+    fun onDoorLockedToggled(checked: Boolean) {
+        _isDoorLocked.value = checked
+    }
+
+    fun consumeUploadAfterSave(): Boolean = uploadAfterSave.also { uploadAfterSave = false }
+
+    fun consumeSaveNavigation(): Pair<Boolean, Boolean> {
+        val result = savedAsDoorLock to promptMemberRegistration
+        savedAsDoorLock = false
+        promptMemberRegistration = false
+        return result
+    }
+
+    // Location captured before "camp site = Yes", given back if the user switches to No again
+    private var locationBeforeCampSite: LocationState.Captured? = null
+
     fun onCampSiteChanged(camp: Boolean) {
+        val wasCampSite = _isCampSite.value
         _isCampSite.value = camp
         if (camp) {
+            if (!wasCampSite) locationBeforeCampSite = _locationState.value as? LocationState.Captured
             _locationDetail.value = null
             _locationState.value = LocationState.Idle
+        } else if (wasCampSite) {
+            locationBeforeCampSite?.let { _locationState.value = it }
+            locationBeforeCampSite = null
         }
     }
 
+    // "Update location = No": the capture kept for camp site Yes → No belongs to the dropped update
     fun restoreLocationState(state: LocationState) {
+        locationBeforeCampSite = null
         _locationDetail.value = null
         _locationState.value = state
     }
@@ -225,11 +278,12 @@ class NewHouseholdViewModel @Inject constructor(
 
 
     fun isLocationValid(): Boolean =
-        _isCampSite.value || locationState.value is LocationState.Captured
+        _isCampSite.value || locationState.value is LocationState.Captured ||
+            (_isGpsUnavailable.value && !_gpsUnavailableReason.value.isNullOrBlank())
 
     // ─── Save ─────────────────────────────────────────────────────────────────
 
-    fun saveForm() {
+    fun saveForm(asDoorLock: Boolean) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 try {
@@ -238,81 +292,127 @@ class NewHouseholdViewModel @Inject constructor(
                     dataset.mapValues(household, 2)
                     dataset.mapValues(household, 3)
 
-                    // Map location fields onto entity
-                    val locState = locationState.value
-                    if (_isCampSite.value) {
-                        household.gpsLatitude = null
-                        household.gpsLongitude = null
-                        household.digipin = null
-                        household.gpsTimestamp = null
-                        household.isGpsUnavailable = true
-                        household.gpsUnavailableReason = CAMP_SITE_REASON
-                    } else if (locState is LocationState.Captured) {
-                        household.gpsLatitude = locState.lat
-                        household.gpsLongitude = locState.lon
-                        household.digipin = locState.digipin
-                        household.gpsTimestamp = locState.timestamp
-                        household.isGpsUnavailable = false
-                        household.gpsUnavailableReason = null
-                    } else if (isGpsUnavailable.value) {
-                        household.gpsLatitude = null
-                        household.gpsLongitude = null
-                        household.digipin = null
-                        household.gpsTimestamp = null
-                        household.isGpsUnavailable = true
-                        household.gpsUnavailableReason = gpsUnavailableReason.value
+                    if (asDoorLock) {
+                        persistDoorLockVisit()
+                    } else {
+                        persistCompletedHousehold()
                     }
-
-                    household.apply {
-                        if (householdId == 0L) {
-                            householdId = System.currentTimeMillis()
-                            householdRepo.substituteHouseholdIdForDraft(this)
-                            serverUpdatedStatus = 1
-                            processed = "N"
-                        } else {
-                            serverUpdatedStatus = 2
-                            processed = "U"
-                        }
-                        if (createdTimeStamp == null) {
-                            createdTimeStamp = System.currentTimeMillis()
-                            createdBy = user.userName
-                        }
-                        updatedTimeStamp = System.currentTimeMillis()
-                        updatedBy = user.userName
-                    }
-                    if (linkBenId != 0L) {
-                        household.benId = linkBenId
-                    }
-                    householdRepo.persistRecord(household)
                     dataset.getCapturedVillageDefaults()?.let { capturedDefaults ->
                         preferenceDao.saveVillageDefaultsIfMissing(household.locationRecord.village.id, capturedDefaults)
-                    }
-                    // Saved household: its members (HoF included) always carry the household's village, Pincode
-                    // and Residential Area, so one household never has different values. When the village changed
-                    // this also moves them, otherwise they keep pushing the old village and the next pull puts
-                    // the household back there. Marks them UNSYNCED in the same transaction.
-                    val selectedVillage = household.locationRecord.village
-                    if (savedHouseholdVillageId != null) {
-                        benRepo.applyHouseholdLocationToMembers(
-                            householdId = household.householdId,
-                            village = selectedVillage,
-                            pinCode = household.family?.pinCode,
-                            residentialAreaId = household.details?.residentialAreaId ?: 0,
-                            residentialArea = household.details?.residentialArea
-                        )
-                        savedHouseholdVillageId = selectedVillage.id
-                    } else {
-                        benRepo.updateBenToSync(household.householdId, SyncState.UNSYNCED)
-                    }
-                    if (linkBenId != 0L) {
-                        benRepo.linkBenToHousehold(linkBenId, household.householdId, 19, "Self")
                     }
                     _state.postValue(State.SAVE_SUCCESS)
                 } catch (e: Exception) {
                     Timber.e(e, "saving HH data failed")
+                    savedAsDoorLock = false
+                    promptMemberRegistration = false
+                    uploadAfterSave = false
                     _state.postValue(State.SAVE_FAILED)
                 }
             }
+        }
+    }
+
+    /**
+     * Locked visit. The beneficiary row is not updated: no household link and no sync flag.
+     * [HouseholdCache.benId] only remembers who to link once the registration is completed.
+     */
+    private suspend fun persistDoorLockVisit() {
+        val alreadyOnServer = household.processed == "P"
+        household.isDoorLocked = true
+        household.doorLockVisitDate = System.currentTimeMillis()
+        savedAsDoorLock = true
+        promptMemberRegistration = false
+        if (linkBenId != 0L) household.benId = linkBenId
+        writeHousehold(alreadyOnServer = alreadyOnServer, asDoorLock = true)
+        householdRepo.persistRecord(household)
+    }
+
+    /** Finished registration. Linking and beneficiary sync happen only on this path. */
+    private suspend fun persistCompletedHousehold() {
+        val wasDoorLocked = household.isDoorLocked
+        val isFirstRegistration = household.householdId == 0L
+        val alreadyOnServer = household.processed == "P"
+        val pendingLinkId = if (linkBenId != 0L) linkBenId else household.benId ?: 0L
+        household.isDoorLocked = false
+        savedAsDoorLock = false
+        promptMemberRegistration = linkBenId != 0L ||
+            (pendingLinkId == 0L && (wasDoorLocked || isFirstRegistration))
+        if (pendingLinkId != 0L) household.benId = pendingLinkId
+        writeHousehold(alreadyOnServer = alreadyOnServer, asDoorLock = false)
+        householdRepo.persistRecord(household)
+        linkBeneficiaryIfStillUnassigned(pendingLinkId)
+        // Saved household: its members (HoF included) always carry the household's village, Pincode
+        // and Residential Area, so one household never has different values. When the village changed
+        // this also moves them, otherwise they keep pushing the old village and the next pull puts
+        // the household back there. Only members that changed are marked UNSYNCED; the household is sent on its own.
+        val selectedVillage = household.locationRecord.village
+        if (savedHouseholdVillageId != null) {
+            benRepo.applyHouseholdLocationToMembers(
+                householdId = household.householdId,
+                village = selectedVillage,
+                pinCode = household.family?.pinCode,
+                residentialAreaId = household.details?.residentialAreaId ?: 0,
+                residentialArea = household.details?.residentialArea,
+                householdGpsChanged = household.gpsSnapshot() != savedHouseholdGps
+            )
+            savedHouseholdVillageId = selectedVillage.id
+            savedHouseholdGps = household.gpsSnapshot()
+        } else {
+            benRepo.updateBenToSync(household.householdId, SyncState.UNSYNCED)
+        }
+        uploadAfterSave = true
+    }
+
+    private suspend fun linkBeneficiaryIfStillUnassigned(pendingLinkId: Long) {
+        if (!DoorLockSubmit.shouldLinkBeneficiary(asDoorLock = false, benId = pendingLinkId)) return
+        val ben = benRepo.getBenFromId(pendingLinkId) ?: return
+        if (!ben.isNonHH && ben.householdId == household.householdId) return
+        benRepo.linkBenToHousehold(pendingLinkId, household.householdId, 19, "Self")
+    }
+
+    private suspend fun writeHousehold(alreadyOnServer: Boolean, asDoorLock: Boolean) {
+        applyLocationToHousehold()
+        household.apply {
+            if (householdId == 0L) {
+                householdId = System.currentTimeMillis()
+                householdRepo.substituteHouseholdIdForDraft(this)
+            }
+            DoorLockSubmit.syncMarker(alreadyOnServer, asDoorLock)?.let { marker ->
+                serverUpdatedStatus = marker.serverUpdatedStatus
+                processed = marker.processed
+            }
+            if (createdTimeStamp == null) {
+                createdTimeStamp = System.currentTimeMillis()
+                createdBy = user.userName
+            }
+            updatedTimeStamp = System.currentTimeMillis()
+            updatedBy = user.userName
+        }
+    }
+
+    private fun applyLocationToHousehold() {
+        val locState = locationState.value
+        if (_isCampSite.value) {
+            household.gpsLatitude = null
+            household.gpsLongitude = null
+            household.digipin = null
+            household.gpsTimestamp = null
+            household.isGpsUnavailable = true
+            household.gpsUnavailableReason = CAMP_SITE_REASON
+        } else if (locState is LocationState.Captured) {
+            household.gpsLatitude = locState.lat
+            household.gpsLongitude = locState.lon
+            household.digipin = locState.digipin
+            household.gpsTimestamp = locState.timestamp
+            household.isGpsUnavailable = false
+            household.gpsUnavailableReason = null
+        } else if (isGpsUnavailable.value) {
+            household.gpsLatitude = null
+            household.gpsLongitude = null
+            household.digipin = null
+            household.gpsTimestamp = null
+            household.isGpsUnavailable = true
+            household.gpsUnavailableReason = gpsUnavailableReason.value
         }
     }
 
@@ -343,6 +443,10 @@ class NewHouseholdViewModel @Inject constructor(
     fun isTotalMembersValid(): Boolean = dataset.isTotalMembersValid()
 
     fun getTotalMembers(): Int = dataset.getTotalMembers()
+
+    fun getMinRequiredMembers(): Int = dataset.getMinRequiredMembers()
+
+    fun getMaxMembers(): Int = dataset.getMaxMembers()
 
     fun updateValueByIdAndReturnListIndex(id: Int, value: String): Int {
         dataset.setValueById(id, value)

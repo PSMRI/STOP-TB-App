@@ -126,7 +126,6 @@
     <string name="pmsma_hiv">এইচআইভি</string>
     <string name="pmsma_vdrl">ভিডিআৰএল</string>
     <string name="pmsma_hbsc">এইচবিএছছ (হেপাটাইটিছ বি)</string>
-    <string name="pmsma_malaria">মেলেৰিয়া</string>
     <string name="pmsma_hiv_test_during_anc">ANC চেক-আপৰ সময় HIV পৰীক্ষা কৰা হৈছে নেকি?</string>
     <string name="pmsma_swollen_condition">সোজা স্থিতি</string>
     <string name="pmsma_blood_sugar_test">ৰক্ত শৰ্কৰ পৰীক্ষা</string>
@@ -156,11 +155,6 @@
         <item>নহয়</item>
     </string-array>
 
-    <string-array name="pmsma_malaria_array">
-        <item>Negative</item>
-        <item>Positive</item>
-        <item>Test Not Done</item>
-    </string-array>
 
     <!--  Delivery Outcome  -->
     <string name="do_delivery_date">ডেলিভাৰীৰ তাৰিখ</string>
@@ -353,7 +347,6 @@
     </string-array>
 
     <string name="pmsma_edd">প্ৰত্যাশিত প্ৰসৱ</string>
-    <string name="string_edd">প্ৰত্যাশিত প্ৰসৱৰ তাৰিখ</string>
 <!--    <string name="string_anc_date">গৰ্ভাৱস্থাৰ যত্নৰ তাৰিখ</string>-->
 <!--    <string name="str_weeks_of_preg">গৰ্ভাৱস্থাৰ সপ্তাহ</string>-->
     <string name="str_anc_period">গৰ্ভাৱস্থাৰ যত্নকাল</string>

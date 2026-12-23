@@ -13,12 +13,10 @@ import android.os.SystemClock
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
-import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.text.HtmlCompat
@@ -32,11 +30,7 @@ import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.NavigationUI
 import androidx.navigation.ui.setupWithNavController
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
 import dagger.hilt.android.AndroidEntryPoint
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
 import org.piramalswasthya.stoptb.BuildConfig
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
@@ -45,19 +39,19 @@ import org.piramalswasthya.stoptb.databinding.ActivityVolunteerBinding
 import org.piramalswasthya.stoptb.helpers.AutoFlowBackNavigationHost
 import org.piramalswasthya.stoptb.helpers.ImageUtils
 import org.piramalswasthya.stoptb.helpers.Languages
-import org.piramalswasthya.stoptb.helpers.MyContextWrapper
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.helpers.TapjackingProtectionHelper
 import org.piramalswasthya.stoptb.helpers.TokenExpiryManager
 import org.piramalswasthya.stoptb.model.AppRole
 import timber.log.Timber
+import org.piramalswasthya.stoptb.ui.BaseLocalizedActivity
 import org.piramalswasthya.stoptb.ui.abha_id_activity.AbhaIdActivity
 import org.piramalswasthya.stoptb.ui.home_activity.sync.SyncBottomSheetFragment
 import org.piramalswasthya.stoptb.ui.login_activity.LoginActivity
+import org.piramalswasthya.stoptb.repositories.tb.CampDeviceConfigRepo
 import org.piramalswasthya.stoptb.ui.service_location_activity.ServiceLocationActivity
 import org.piramalswasthya.stoptb.ui.volunteer.fragment.VolunteerViewModel
 import org.piramalswasthya.stoptb.work.WorkerUtils
-import org.piramalswasthya.stoptb.utils.sync.CampHubReachability
 import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -65,14 +59,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 
 /** Process-wide: whether the last VolunteerActivity was destroyed for a configuration change. */
 @Volatile private var lastDestroyWasConfigChange = false
 
 @AndroidEntryPoint
-class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
+class VolunteerActivity : BaseLocalizedActivity(), AutoFlowBackNavigationHost {
 
     private var autoFlowBackNavigationBlocked: Boolean = false
     private var refreshMenuItem: MenuItem? = null
@@ -81,11 +74,13 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
     private var hasRoleBottomNavTabs: Boolean = false
     private var isHomeTabSelected: Boolean = true
 
-    /** Mirrors the same listener in HomeActivity — see comments there. */
+    /** Reacts to camp-hub connection changes: refreshes the offline banner and, when camp mode
+     *  is on and the hub is connected, resets sync backoff and triggers push + quick pull. */
     private val campHubPrefListener =
         android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == pref.getCampHubConnectedKey()) {
                 runOnUiThread {
+                    if (isFinishing || isDestroyed || _binding == null) return@runOnUiThread
                     refreshCampHubOfflineBanner()
                     if (pref.isCampModeEnabled() && pref.isCampHubConnected()) {
                         syncRetryStore.resetBackoff()
@@ -120,19 +115,13 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
             if (pref.isCampModeEnabled() && pref.isCampHubConnected()) {
                 org.piramalswasthya.stoptb.helpers.CampConnectionDiagnostics.observe(applicationContext, pref.getCampHubUrl(), false, "WIFI_UNAVAILABLE", "WIFI_CALLBACK")
                 pref.setCampHubConnected(false)
-                runOnUiThread { refreshCampHubOfflineBanner() }
+                runOnUiThread { refreshCampHubOfflineBannerIfActive() }
             }
         }
 
         override fun onAvailable(network: Network) {
             startCampHubReconnect()
         }
-    }
-
-    @EntryPoint
-    @InstallIn(SingletonComponent::class)
-    interface WrapperEntryPoint {
-        val pref: PreferenceDao
     }
 
     @Inject
@@ -146,6 +135,9 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
 
     @Inject
     lateinit var tokenExpiryManager: TokenExpiryManager
+
+    @Inject
+    lateinit var campDeviceConfigRepo: CampDeviceConfigRepo
 
     private var sessionExpiredDialog: androidx.appcompat.app.AlertDialog? = null
 
@@ -219,29 +211,10 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
     }
     private lateinit var appBarConfiguration: AppBarConfiguration
 
-    override fun attachBaseContext(newBase: Context) {
-        val pref = EntryPointAccessors.fromApplication(
-            newBase, WrapperEntryPoint::class.java
-        ).pref
-        super.attachBaseContext(
-            MyContextWrapper.wrap(
-                newBase,
-                newBase.applicationContext,
-                pref.getCurrentLanguage().symbol
-            )
-        )
-    }
-
-    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
-        return if (TapjackingProtectionHelper.isTouchAllowed(this, ev)) {
-            super.dispatchTouchEvent(ev)
-        } else {
-            false
-        }
-    }
+    override val tapjackingProtected: Boolean
+        get() = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        TapjackingProtectionHelper.applyWindowSecurity(this)
         super.onCreate(savedInstanceState)
         if (pref.isReauthenticationRequired()) {
             startActivity(Intent(this, LoginActivity::class.java).apply {
@@ -292,8 +265,11 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
 
         // Redirect to ServiceLocationActivity if location not set (multi-village users), or if the
         // selected village's Pincode / Residential Area haven't been captured yet (incl. auto-set single-village users)
+        // In camp mode the screen is also shown once a day per user to confirm the camp devices.
         val selectedVillageId = pref.getLocationRecord()?.village?.id
-        if (selectedVillageId == null || pref.getVillageDefaults(selectedVillageId)?.isComplete != true) {
+        val campSetupDue = pref.isCampModeEnabled() &&
+                pref.getLoggedInUser()?.let { user -> !campDeviceConfigRepo.isConfirmedToday(user.userId) } == true
+        if (selectedVillageId == null || pref.getVillageDefaults(selectedVillageId)?.isComplete != true || campSetupDue) {
             val intent = Intent(this, ServiceLocationActivity::class.java)
             intent.putExtra("fromVolunteer", true)
             startActivity(intent)
@@ -470,6 +446,10 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
         viewModel.currentUser?.let {
             headerView.findViewById<TextView>(R.id.tv_nav_name).text =
                 resources.getString(R.string.nav_item_1_text, it.name)
+            headerView.findViewById<TextView>(R.id.tv_nav_team).apply {
+                text = resources.getString(R.string.nav_item_team_text, it.teamName.orEmpty())
+                visibility = if (it.teamName.isNullOrBlank()) View.GONE else View.VISIBLE
+            }
             headerView.findViewById<TextView>(R.id.tv_nav_role).text =
                 resources.getString(R.string.nav_item_2_text, it.userName)
 
@@ -719,7 +699,7 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
                 if (isWifiAvailable() && pingCampHub()) {
                     pref.setCampHubConnected(true)
                     WorkerUtils.triggerDiagnosticResultPollWorker(applicationContext)
-                    runOnUiThread { refreshCampHubOfflineBanner() }
+                    runOnUiThread { refreshCampHubOfflineBannerIfActive() }
                     return@launch
                 }
                 delay(3_000L)
@@ -728,6 +708,9 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
     }
 
     private fun refreshCampHubOfflineBanner() {
+        // Async callbacks (pref listener, WiFi onLost, reconnect job) can land after
+        // onDestroy has cleared the binding; skip the UI update in that case.
+        val binding = _binding ?: return
         val isConnected = pref.isCampHubConnected()
         binding.tvCampHubOffline.visibility = View.VISIBLE
         binding.tvCampHubOffline.text =
@@ -741,6 +724,11 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
         )
         binding.tvCampHubOffline.isClickable = !isConnected
         binding.tvCampHubOffline.isFocusable = !isConnected
+    }
+
+    private fun refreshCampHubOfflineBannerIfActive() {
+        if (isFinishing || isDestroyed || _binding == null) return
+        refreshCampHubOfflineBanner()
     }
 
     private fun refreshCampHubDrawerItem() {
@@ -796,6 +784,16 @@ class VolunteerActivity : AppCompatActivity(), AutoFlowBackNavigationHost {
 
     override fun onDestroy() {
         lastDestroyWasConfigChange = isChangingConfigurations
+        campHubReconnectJob?.cancel()
+        campHubReconnectJob = null
+        campAutoPullJob?.cancel()
+        campAutoPullJob = null
+        pref.removeOnPreferenceChangeListener(campHubPrefListener)
+        if (isNetworkCallbackRegistered) {
+            runCatching { connectivityManager.unregisterNetworkCallback(wifiNetworkCallback) }
+            isNetworkCallbackRegistered = false
+        }
+        refreshMenuItem = null
         super.onDestroy()
         _binding = null
     }

@@ -17,6 +17,7 @@
     <string name="btn_submit_text">Submit</string>
     <string name="missing_detail_title">Missing Detail</string>
     <string name="missing_detail_message">At least one of the following is missing value:\n\n\tState\n\tDistrict\n\tBlock\n\tVillage</string>
+    <string name="missing_detail_message_dynamic">The following details are missing:\n\n%1$s</string>
     <string name="understood">Understood</string>
     <string name="menu_home">Home</string>
     <string name="menu_supervisor">ASHA Supervisor</string>
@@ -24,6 +25,14 @@
     <string name="menu_home_scheduler">Dashboard</string>
     <string name="til_hint_selected_village">Selected Village</string>
     <string name="icon_title_household">All Household</string>
+    <string name="icon_title_door_lock">Door Lock</string>
+    <string name="home_card_door_lock_subtitle">Houses locked at the last visit</string>
+    <string name="hh_door_locked_label">Door locked</string>
+    <string name="hh_door_locked_hint">The house was locked. Save whatever the neighbours can tell you, and finish the registration when the family is home.</string>
+    <string name="door_lock_badge">Door lock</string>
+    <string name="door_lock_visit_date">Door lock · %1$s</string>
+    <string name="no_records_found_door_lock">No door lock households.</string>
+    <string name="door_lock_saved">Saved to the door lock list</string>
     <string name="icon_title_ben">All Beneficiaries</string>
     <string name="icon_title_missing_data_ben">Beneficiaries With Missing Data</string>
     <string name="icon_title_non_hh">Non-Household</string>
@@ -32,16 +41,13 @@
     <string name="icon_title_ec">Eligible Couple List</string>
     <string name="icon_title_mc">Maternal Health</string>
     <string name="icon_title_cc">Child Care</string>
-    <string name="icon_title_ncd">NCD</string>
     <string name="icon_title_cd">Communicable Diseases</string>
     <string name="icon_title_imm">Routine Immunization</string>
     <string name="icon_title_hrp">High Risk Assessment</string>
     <string name="icon_title_gop">General OPD Care List</string>
     <string name="icon_title_msl">Menopause Stage List</string>
-    <string name="btn_new_maa_meeting">New Maa Meeting Registration</string>
     <string name="icon_title_dr">Death Reports</string>
     <string name="icon_title_vlf">Village Meetings</string>
-    <string name="icon_title_vhnd">VHND Forms</string>
     <string name="icon_title_ahd">AHD Forms</string>
     <string name="icon_title_vhnc">VHSNC Meeting</string>
     <string name="icon_title_phc">PHC Review Meeting Forms</string>
@@ -51,14 +57,6 @@
     <string name="icon_title_phc_list">PHC Review Meeting Forms List</string>
     <string name="icon_cluster_phc_list">Cluster Meeting Forms List</string>
     <string name="icon_title_disease">Disease Control</string>
-    <string name="icon_title_maleria">Malaria</string>
-    <string name="icon_title_kalaazar">KALA AZAR</string>
-    <string name="icon_title_Filaria">Filaria</string>
-    <string name="icon_title_ka">Kala Azar</string>
-    <string name="icon_title_aes">AES/JE</string>
-    <string name="icon_title_filaria">Filaria</string>
-    <string name="icon_title_leprosy">Leprosy</string>
-    <string name="icon_title_malaria_confirmed">Malaria Confirmed Cases</string>
     <string name="icon_title_dearming">Deworming</string>
     <string name="icon_title_abha">ABHA\nCount</string>
     <string name="icon_title_abhas">ABHA\nBeneficiaries</string>
@@ -85,12 +83,7 @@
     <string name="icon_title_dmc">Delivery Stage List</string>
     <string name="icon_title_pncmc">PNC Mother List</string>
     <string name="icon_title_rmc">Reproductive Age List</string>
-    <string name="icon_title_ncd_list">NCD List</string>
-    <string name="icon_title_ncd_eligible_list">NCD Eligible List</string>
-    <string name="icon_title_ncd_non_eligible_list">NCD Non-Priority List</string>
-    <string name="icon_title_ncd_priority_list">NCD Priority List</string>
     <string name="icon_title_ncd_tb_screening">TB Screening</string>
-    <string name="icon_title_ncd_tb">Tuberculosis</string>
 
     <string name="icon_title_ncd_tb_suspected">Presumptive TB cases</string>
     <string name="icon_title_ncd_tb_confirmed">Confirmed TB cases</string>
@@ -117,7 +110,6 @@
     <string name="place_of_vhnd">Place of VHND session</string>
     <string name="participants">Participants</string>
     <string name="participants_attended">Participants Attended</string>
-    <string name="leprosy_title">Check if the person has any of these symptoms</string>
     <string name="no_b_attended">No. of Beneficiaries Attended</string>
     <string name="total_no_b_attended">Total No. of Beneficiaries Attended</string>
     <string name="total_no_pw_attended">Number of Pregnant Woman attended for ANC check up</string>
@@ -141,4 +133,38 @@
     <string name="saas_bahu_list">Saas Bahu Sammelan</string>
     <string name="saas_bahu_reg">Saas Bahu Sammelan Registration</string>
 
+    <!-- Location / camp setup screen -->
+    <string name="location_brand_name" translatable="false">StopTB</string>
+    <string name="location_setup_subtitle">This will help us set up the camp for today.</string>
+    <string name="camp_devices_title">Camp Devices</string>
+    <string name="camp_devices_subtitle">Select the devices used in today\'s camp</string>
+    <string name="camp_device_xray">X-ray</string>
+    <string name="camp_device_truenat">TrueNat</string>
+    <string name="camp_device_government">Government machines</string>
+    <string name="camp_device_integrated">Integrated machines</string>
+    <string name="camp_device_changed_today">Changed</string>
+    <string name="camp_device_integrated_short">Integrated</string>
+    <string name="camp_device_government_short">Government</string>
+    <string name="camp_chip_checking">Checking camp hub…</string>
+    <string name="camp_chip_offline">⚠ Camp hub offline</string>
+    <string name="camp_chip_not_configured">⚠ Camp not set up</string>
+    <string name="camp_chip_state_default">✔ Default for %1$s</string>
+    <string name="camp_chip_hub_setting">Camp hub setting</string>
+    <string name="camp_state_name_fallback">State</string>
+    <string name="camp_state_default_line">%1$s default: X-ray %2$s · TrueNat %3$s</string>
+    <string name="camp_offline_note_seen">Last seen at %1$s. The device setup can\'t be changed until the camp hub is reachable.</string>
+    <string name="camp_offline_note_never">The device setup can\'t be shown or changed until the camp hub is reachable.</string>
+    <string name="camp_not_configured_note">This server isn\'t set up as a camp hub, so the device setup can\'t be changed.</string>
+    <string name="camp_switch_title_xray">Switch X-ray to Government machines?</string>
+    <string name="camp_switch_title_truenat">Switch TrueNat to Government machines?</string>
+    <string name="camp_switch_title_both">Switch X-ray and TrueNat to Government machines?</string>
+    <string name="camp_switch_body_results">Results from that machine may stop coming after the switch. If a result does not arrive, enter it manually from the beneficiary\'s card.</string>
+    <string name="camp_switch_body_new_orders_xray">New X-ray orders on every tablet in this camp will need manual results.</string>
+    <string name="camp_switch_body_new_orders_truenat">New TrueNat orders on every tablet in this camp will need manual results.</string>
+    <string name="camp_switch_body_new_orders_both">New X-ray and TrueNat orders on every tablet in this camp will need manual results.</string>
+    <string name="camp_switch_anyway">Switch anyway</string>
+    <string name="camp_save_failed_title">Device setup not saved</string>
+    <string name="camp_save_failed">Couldn\'t save the device setup on the camp hub. Save the village with the current device setup?</string>
+    <string name="camp_save_rejected">The camp hub can\'t use this device setup. An integrated machine can be chosen only for a test that has one set up on the camp hub. Save the village with the current device setup?</string>
+    <string name="camp_save_village_only">Save village</string>
 </resources>

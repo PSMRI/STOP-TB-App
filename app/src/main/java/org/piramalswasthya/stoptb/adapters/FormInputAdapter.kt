@@ -283,90 +283,6 @@ class FormInputAdapter(
                         binding.tilEditText.isErrorEnabled = item.errorText != null
                         binding.tilEditText.error = item.errorText
                     }
-
-
-//                    binding.tilEditText.error = null
-//                    else if(item.errorText!= null && binding.tilEditText.error==null)
-//                        binding.tilEditText.error = item.errorText
-
-
-//                    if(item.etInputType == InputType.TYPE_CLASS_NUMBER && (item.hasDependants|| item.hasAlertError)){
-//                        formValueListener?.onValueChanged(item,-1)
-//                    }
-
-//                    editable.let { item.value = it.toString() }
-//                    item.value = editable.toString()
-//                    Timber.d("Item ET : $item")
-//                    if (item.isMobileNumber) {
-//                        if (item.etMaxLength == 10) {
-//                            if (editable.first().toString()
-//                                    .toInt() < 6 || editable.length != item.etMaxLength
-//                            ) {
-//                                item.errorText = "Invalid Mobile Number !"
-//                                binding.tilEditText.error = item.errorText
-//                            } else {
-//                                item.errorText = null
-//                                binding.tilEditText.error = item.errorText
-//                            }
-//                        } else if (item.etMaxLength == 12) {
-//                            if (editable.first().toString()
-//                                    .toInt() == 0 || editable.length != item.etMaxLength
-//                            ) {
-//                                item.errorText = "Invalid ${item.title} !"
-//                                binding.tilEditText.error = item.errorText
-//                            } else {
-//                                item.errorText = null
-//                                binding.tilEditText.error = item.errorText
-//                            }
-//                        }
-//                    }
-//                else if (item.etInputType == InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL) {
-//                        val entered = editable.toString().toDouble()
-//                        item.minDecimal?.let {
-//                            if (entered < it) {
-//                                binding.tilEditText.error = "Field value has to be at least $it"
-//                                item.errorText = binding.tilEditText.error.toString()
-//                            }
-//                        }
-//                        item.maxDecimal?.let {
-//                            if (entered > it) {
-//                                binding.tilEditText.error =
-//                                    "Field value has to be less than $it"
-//                                item.errorText = binding.tilEditText.error.toString()
-//                            }
-//                        }
-//                        if (item.minDecimal != null && item.maxDecimal != null && entered >= item.minDecimal!! && entered <= item.maxDecimal!!) {
-//                            binding.tilEditText.error = null
-//                            item.errorText = null
-//                        }
-
-//                    } else if (item.etInputType == (InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_NORMAL)) {
-//                        val age = editable.toString().toLong()
-//                        item.min?.let {
-//                            if (age < it) {
-//                                binding.tilEditText.error = "Field value has to be at least $it"
-//                                item.errorText = binding.tilEditText.error.toString()
-//                            }
-//                        }
-//                        item.max?.let {
-//                            if (age > it) {
-//                                binding.tilEditText.error =
-//                                    "Field value has to be less than $it"
-//                                item.errorText = binding.tilEditText.error.toString()
-//                            }
-//                        }
-//                        if (item.min != null && item.max != null && age >= item.min!! && age <= item.max!!) {
-//                            binding.tilEditText.error = null
-//                            item.errorText = null
-//                        }
-//                    } else {
-//                        if (item.errorText != null && editable.isNotBlank()) {
-//                            item.errorText = null
-//                            binding.tilEditText.error = null
-//                        }
-
-//                    }
-
                 }
             }
 
@@ -598,9 +514,11 @@ class FormInputAdapter(
                                 ), intArrayOf(
                                     binding.root.resources.getColor(
                                         android.R.color.darker_gray,
+                                        binding.root.context.theme
                                     ),  // disabled
                                     binding.root.resources.getColor(
                                         android.R.color.darker_gray,
+                                        binding.root.context.theme
                                     ) // enabled
                                 )
                             )
@@ -1185,7 +1103,7 @@ class FormInputAdapter(
             isOtpVerified(isEnabled, isInternetAvailable(binding.root.context))
 
             binding.generateOtp.setOnClickListener {
-                formValueListener!!.onButtonClick(item,binding.generateOtp,binding.timerInSec,binding.tilEditText,isEnabled,adapterPosition,binding.et)
+                formValueListener!!.onButtonClick(item,binding.generateOtp,binding.timerInSec,binding.tilEditText,isEnabled,bindingAdapterPosition,binding.et)
             }
 
 
@@ -1690,16 +1608,16 @@ class FormInputAdapter(
                 override fun afterTextChanged(editable: Editable?) {
 
                     if (internalUpdate) return
+                    // Empty / non-numeric text is mid-typing: hint only. item.value keeps the last valid
+                    // number and the box shows it again on focus loss, so no blocking error is stored.
                     if (editable.isNullOrBlank()) {
-                        item.errorText = binding.root.resources.getString(R.string.value_cannot_be_empty)
-                        showError(item.errorText!!)
+                        showError(binding.root.resources.getString(R.string.value_cannot_be_empty))
                         return
                     }
 
                     val inputValue = editable.toString().toIntOrNull()
                     if (inputValue == null) {
-                        item.errorText = binding.root.resources.getString(R.string.enter_a_valid_number)
-                        showError(item.errorText!!)
+                        showError(binding.root.resources.getString(R.string.enter_a_valid_number))
                         return
                     }
 
@@ -1727,8 +1645,19 @@ class FormInputAdapter(
             }
 
             updateDisplay(currentValue)
+            // The box now shows a valid number, so any error left from an earlier edit is stale.
+            if (item.errorText != null && item.value?.toIntOrNull() != null) {
+                item.errorText = null
+                hideError()
+            }
 
             binding.etNumberInput.addTextChangedListener(textWatcher)
+            binding.etNumberInput.setOnFocusChangeListener { _, hasFocus ->
+                if (!hasFocus && binding.etNumberInput.text?.toString()?.toIntOrNull() == null) {
+                    updateDisplay(item.value?.toIntOrNull() ?: minValue)
+                    hideError()
+                }
+            }
 
 
 
@@ -1846,7 +1775,7 @@ class FormInputAdapter(
             binding.tvStatusValue.setTextColor(onBanner)
             binding.tvStatusValue.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             binding.tvStatusValue.setTypeface(binding.tvStatusValue.typeface, Typeface.BOLD)
-            binding.tvStatusDetail.visibility = View.VISIBLE
+            binding.tvStatusDetail.visibility = View.GONE
             binding.tvStatusDetail.text = detail
             binding.tvStatusDetail.setTextColor(onBanner)
             binding.llStatusBanner.contentDescription = "${binding.tvStatusLabel.text}: $label. $detail"
@@ -2087,6 +2016,23 @@ class FormInputAdapter(
                 formRecyclerView?.scrollToFormValidationError(index)
                 return index
             }
+        }
+        return -1
+    }
+
+    fun hasEmptyRequired(): Boolean {
+        if (!isEnabled) return false
+        return currentList.any { it.inputType != TEXT_VIEW && it.required && it.value.isNullOrBlank() }
+    }
+
+    /** Format errors on values the user did enter. Empty-required errors are ignored. */
+    fun firstFormatErrorIndex(emptyError: String): Int {
+        if (!isEnabled) return -1
+        currentList.forEachIndexed { index, it ->
+            if (it.inputType == TEXT_VIEW) return@forEachIndexed
+            val error = it.errorText ?: return@forEachIndexed
+            if (error == emptyError || it.value.isNullOrBlank()) return@forEachIndexed
+            return index
         }
         return -1
     }

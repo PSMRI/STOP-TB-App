@@ -7,10 +7,8 @@ import org.junit.Test
 import org.mockito.Mockito.*
 import org.piramalswasthya.stoptb.configuration.GeneralOpdMasterConfig
 import org.piramalswasthya.stoptb.database.room.InAppDb
-import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.TBDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
-import org.piramalswasthya.stoptb.database.shared_preferences.SyncRetryStore
 import org.piramalswasthya.stoptb.network.AmritApiService
 import org.piramalswasthya.stoptb.model.GeneralOpdCache
 
@@ -40,13 +38,7 @@ class GeneralOpdStaticMasterModeTest {
         val preferences = mock(PreferenceDao::class.java)
         val api = mock(AmritApiService::class.java)
         val repo = TBRepo(
-            mock(TBDao::class.java, RETURNS_DEEP_STUBS), mock(BenDao::class.java), preferences,
-            mock(UserRepo::class.java), api, db, mock(DrugMasterRepo::class.java),
-            mock(SyncRetryStore::class.java), mock(Context::class.java),
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
-        org.piramalswasthya.stoptb.repositories.tb.BenIdLocks(),
-        org.piramalswasthya.stoptb.repositories.tb.DeviceIntegrationRepo(
-            mock(PreferenceDao::class.java), mock(AmritApiService::class.java), mock(Context::class.java)),
+            mock(TBDao::class.java, RETURNS_DEEP_STUBS),
         org.piramalswasthya.stoptb.repositories.tb.GeneralOpdRepo(
             mock(TBDao::class.java, RETURNS_DEEP_STUBS), db, mock(DrugMasterRepo::class.java), api, preferences),
         mock(org.piramalswasthya.stoptb.repositories.tb.TbPushRepo::class.java),
@@ -69,13 +61,7 @@ class GeneralOpdStaticMasterModeTest {
         val preferences = mock(PreferenceDao::class.java)
         val api = mock(AmritApiService::class.java)
         val repo = TBRepo(
-            mock(TBDao::class.java, RETURNS_DEEP_STUBS), mock(BenDao::class.java), preferences,
-            mock(UserRepo::class.java), api, db, mock(DrugMasterRepo::class.java),
-            mock(SyncRetryStore::class.java), mock(Context::class.java),
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
-        org.piramalswasthya.stoptb.repositories.tb.BenIdLocks(),
-        org.piramalswasthya.stoptb.repositories.tb.DeviceIntegrationRepo(
-            mock(PreferenceDao::class.java), mock(AmritApiService::class.java), mock(Context::class.java)),
+            mock(TBDao::class.java, RETURNS_DEEP_STUBS),
         org.piramalswasthya.stoptb.repositories.tb.GeneralOpdRepo(
             mock(TBDao::class.java, RETURNS_DEEP_STUBS), db, mock(DrugMasterRepo::class.java), api, preferences),
         mock(org.piramalswasthya.stoptb.repositories.tb.TbPushRepo::class.java),

@@ -2,7 +2,6 @@ package org.piramalswasthya.stoptb.ui.home_activity.vital_screen
 
 import android.os.Bundle
 import android.text.InputFilter
-import androidx.core.os.bundleOf
 import androidx.core.widget.doAfterTextChanged
 import android.view.LayoutInflater
 import android.view.View
@@ -14,7 +13,6 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputLayout
 import androidx.appcompat.app.AlertDialog
 import android.widget.Toast
-import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
@@ -22,9 +20,10 @@ import dagger.hilt.android.AndroidEntryPoint
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.databinding.FragmentVitalScreenBinding
 import org.piramalswasthya.stoptb.helpers.applyAutoFlowBackPolicyOnResume
-import org.piramalswasthya.stoptb.ui.home_activity.HomeActivity
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
+import org.piramalswasthya.stoptb.utils.CommonConstants
 import org.piramalswasthya.stoptb.utils.scrollToFormValidationField
+import org.piramalswasthya.stoptb.configuration.OptionOrdering
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.work.WorkerUtils
 import javax.inject.Inject
@@ -325,7 +324,7 @@ class VitalScreenFragment : Fragment() {
         // Matches the "Not Applicable" / "Unknown" defaults used in TB Screening's
         // risk-factor and HIV-status fields, so the two forms report the same
         // fallback code/id when these fields aren't collected on this screen.
-        private const val NOT_APPLICABLE_RISK_FACTOR_ID = 38 // index of NOT_APPLICABLE in riskFactorCodes + 1
+        private val NOT_APPLICABLE_RISK_FACTOR_ID = CommonConstants.riskFactorId("NOT_APPLICABLE")
         private const val UNKNOWN_HIV_STATUS_ID = 4
     }
 
@@ -686,9 +685,13 @@ class VitalScreenFragment : Fragment() {
             "OTHER",
             "NOT_APPLICABLE"
         )
-        val all = labels.mapIndexed { index, label ->
-            CodedOption(index + 1, codes.getOrElse(index) { label.uppercase().replace(" ", "_") }, label)
-        }
+        val all = OptionOrdering.sortAlphabetically(
+            items = labels.mapIndexed { index, label ->
+                CodedOption(index + 1, codes.getOrElse(index) { label.uppercase().replace(" ", "_") }, label)
+            },
+            label = { option -> option.label },
+            pinnedLastRank = { option -> OptionOrdering.RISK_FACTOR_LAST_CODES.indexOf(option.code) },
+        )
         // Hide pregnancy-specific options for male beneficiaries
         return if (viewModel.isMale) {
             all.filter { it.code != "PREGNANCY" && it.code != "LACTATING_MOTHER" }
@@ -708,10 +711,6 @@ class VitalScreenFragment : Fragment() {
         super.onStart()
         activity?.let {
             when (it) {
-//                is HomeActivity -> it.updateActionBar(
-//                    R.drawable.ic__ncd,
-//                    getString(R.string.vital_screen)
-//                ).also { _ -> it.setToolbarNavigationVisible(!viewModel.autoFlow) }
 //                is VolunteerActivity -> it.updateActionBar(
 //                    R.drawable.ic__ncd,
 //                    getString(R.string.vital_screen)
@@ -719,7 +718,6 @@ class VitalScreenFragment : Fragment() {
 
 
 
-            is HomeActivity -> it.updateActionBar(R.drawable.ic__ben, getString(R.string.vital_screen))
             is VolunteerActivity -> it.updateActionBar(R.drawable.ic__ben, getString(R.string.vital_screen))
             }
         }

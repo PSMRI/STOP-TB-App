@@ -30,7 +30,10 @@ object TbCaseSql {
     const val XRAY_PRESUMPTIVE = "(UPPER(IFNULL(sus.chestXRayResult, '')) IN " + PRESUMPTIVE_XRAY_VALUES +
         " OR UPPER(IFNULL(dx.chestXRayResult, '')) IN " + PRESUMPTIVE_XRAY_VALUES + ")"
 
-    private const val POSITIVE_NAAT_VALUES = "('POSITIVE', 'MTB DETECTED', 'TB POSITIVE')"
+    internal const val POSITIVE_NAAT_VALUES = "('POSITIVE', 'MTB DETECTED', 'TB POSITIVE')"
+
+    /** [POSITIVE_NAAT_VALUES] for Kotlin checks (upper case); a unit test keeps the two equal. */
+    val POSITIVE_NAAT_RESULTS: Set<String> = setOf("POSITIVE", "MTB DETECTED", "TB POSITIVE")
 
     /**
      * Confirmed through the suspected record (its own visit date applies on the dashboard): a flag

@@ -4,6 +4,8 @@ import android.content.Context
 import android.widget.LinearLayout
 import java.util.Calendar
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.configuration.tb.OrderStatusView
+import org.piramalswasthya.stoptb.configuration.tb.TbReferralRules
 import org.piramalswasthya.stoptb.helpers.Languages
 import org.piramalswasthya.stoptb.model.AgeUnit
 import org.piramalswasthya.stoptb.model.BenRegCache
@@ -44,6 +46,7 @@ class TBSuspectedQuickDataset(
     private var lockTrueNat = false
     private var lockRif = false
     private var lockLiquidCulture = false
+    private var hasStoredXrayResult = false
     private val nikshayIdUnavailable = "N/A"
 
     // ── Always visible ────────────────────────────────────────────────────────
@@ -290,7 +293,9 @@ class TBSuspectedQuickDataset(
         title = resources.getString(R.string.tb_liquid_culture_result),
         arrayId = R.array.tb_test_result,
         entries = resources.getStringArray(R.array.tb_test_result),
-        required = false
+        required = false,
+        // Reports changes so Submit can appear once a result is chosen.
+        hasDependants = true
     )
 
     // ── Setup ─────────────────────────────────────────────────────────────────
@@ -324,8 +329,11 @@ class TBSuspectedQuickDataset(
             ?: nikshayIdUnavailable
 
         // ── Digital Chest X-Ray ────────────────────────────────────────────
-        val isXrayDeviceIntegrated = preferenceDao.getXrayIntegrated()
-        val isTruenatDeviceIntegrated = preferenceDao.getTruenatIntegrated()
+        // A device result is on its way only for an order still waiting on the device.
+        val xrayAwaitsDevice = OrderStatusView.awaitsDeviceResult(saved?.xrayOrderStatus)
+        val trueNatAwaitsDevice = OrderStatusView.awaitsDeviceResult(saved?.trueNatOrderStatus)
+        val rifAwaitsDevice = OrderStatusView.awaitsDeviceResult(saved?.rifOrderStatus)
+        val hasTrueNatOrder = !saved?.trueNatOrderStatus.isNullOrBlank()
 
         val isXrayReferred = referralType == 6 || saved?.isReferredForDigitalChestXray == true || saved?.isChestXRayDone == true || !saved?.chestXRayResult.isNullOrBlank()
         val isXrayDone = saved?.isChestXRayDone == true || !saved?.chestXRayResult.isNullOrBlank()
@@ -341,10 +349,11 @@ class TBSuspectedQuickDataset(
         )
         reasonNotConductedChestXrayOther.value = saved?.reasonNotConductedChestXrayOther
         
-        if (!saved?.chestXRayResult.isNullOrBlank()) {
+        hasStoredXrayResult = !saved?.chestXRayResult.isNullOrBlank()
+        if (hasStoredXrayResult) {
             digitalChestXrayResult.inputType = InputType.TEXT_VIEW
             digitalChestXrayResult.value = getLocalValueInArray(R.array.tb_digital_xray_result, saved?.chestXRayResult) ?: saved?.chestXRayResult
-        } else if (isXrayDeviceIntegrated && referralType == 6 && isYes(digitalChestXrayConducted) && manualEntryAction != OrderAction.COMPLETE.name) {
+        } else if (xrayAwaitsDevice && referralType == 6 && isYes(digitalChestXrayConducted) && manualEntryAction != OrderAction.COMPLETE.name) {
             digitalChestXrayResult.inputType = InputType.TEXT_VIEW
             digitalChestXrayResult.value = "Waiting for Result"
         } else {
@@ -353,10 +362,9 @@ class TBSuspectedQuickDataset(
         }
 
         // ── Sputum Collection ──────────────────────────────────────────────
-        // Always Yes in the device-integrated flow (PENDING, FAILED, or MANUAL_ENTRY alike) — see
-        // syncFieldStates()'s matching unconditional lock for why.
+        // Always Yes once a TrueNat order exists (any status) — see syncFieldStates()'s matching lock.
         val isReferredForSputumVal = saved?.isReferredForSputum == true || !saved?.naatResult.isNullOrBlank()
-        referredForSputumCollection.value = boolToYesNo(if (isTruenatDeviceIntegrated && referralType == 7) true else isReferredForSputumVal)
+        referredForSputumCollection.value = boolToYesNo(if (hasTrueNatOrder && referralType == 7) true else isReferredForSputumVal)
         // Defaults Yes unless the user already explicitly saved "No" — unlike trueNatConducted's
         // "was it already done" pattern, this must default Yes even with no order/result yet (e.g.
         // a fresh Not-Conducted-eligible order), while staying editable so No is still selectable.
@@ -383,7 +391,7 @@ class TBSuspectedQuickDataset(
         if (!saved?.naatResult.isNullOrBlank()) {
             trueNatResult.inputType = InputType.TEXT_VIEW
             trueNatResult.value = getLocalValueInArray(R.array.tb_truenat_mtb_result, mapMtbResultForUi(saved?.naatResult)) ?: mapMtbResultForUi(saved?.naatResult)
-        } else if (isTruenatDeviceIntegrated && referralType == 7 && isYes(trueNatConducted) && manualEntryAction != OrderAction.COMPLETE.name) {
+        } else if (trueNatAwaitsDevice && referralType == 7 && isYes(trueNatConducted) && manualEntryAction != OrderAction.COMPLETE.name) {
             trueNatResult.inputType = InputType.TEXT_VIEW
             trueNatResult.value = "Waiting for Result"
         } else {
@@ -412,7 +420,7 @@ class TBSuspectedQuickDataset(
         if (!saved?.trueNatRifResult.isNullOrBlank()) {
             trueNatRifResult.inputType = InputType.TEXT_VIEW
             trueNatRifResult.value = getLocalValueInArray(R.array.tb_truenat_rif_result, mapRifResultForUi(saved?.trueNatRifResult)) ?: mapRifResultForUi(saved?.trueNatRifResult)
-        } else if (isTruenatDeviceIntegrated && referralType == 7 && isYes(rifConducted) && manualEntryAction != OrderAction.COMPLETE.name) {
+        } else if (rifAwaitsDevice && referralType == 7 && isYes(rifConducted) && manualEntryAction != OrderAction.COMPLETE.name) {
             trueNatRifResult.inputType = InputType.TEXT_VIEW
             trueNatRifResult.value = "Waiting for Result"
         } else {
@@ -903,6 +911,9 @@ class TBSuspectedQuickDataset(
                 }
             }
 
+            // No dependants: the adapter already set the value; only Submit visibility changes.
+            liquidCultureResult.id -> -1
+
             else -> 0
         }
     }
@@ -1028,6 +1039,8 @@ class TBSuspectedQuickDataset(
     // ── Submit visibility ─────────────────────────────────────────────────────
 
     fun shouldShowSubmit(): Boolean {
+        // Liquid Culture Enter Result: the result is the only input, so nothing to submit until it is chosen.
+        if (referralType == 8 && isYes(liquidCultureConducted) && !lockLiquidCulture && liquidCultureResult.value.isNullOrBlank()) return false
         if (!referralMode) return true
         return listOf(
             shouldShowDigitalChestXray() && !lockDigitalChestXray,
@@ -1045,13 +1058,15 @@ class TBSuspectedQuickDataset(
         add(nikshayId)
 
         if (referralType == 0 || referralType == 6) {
-            // Digital Chest X-Ray section — hidden entirely for pregnant women
-            if (!isPregnant()) {
+            // Digital Chest X-Ray section: hidden for pregnant women, except a result already recorded.
+            if (isPregnant()) {
+                if (hasStoredXrayResult) add(digitalChestXrayResult)
+            } else {
                 add(referredForDigitalChestXray)
                 if (isYes(referredForDigitalChestXray)) {
                     if (referralMode || referralType == 0 || referralType == 6) {
                         add(digitalChestXrayConducted)
-                        if (isYes(digitalChestXrayConducted)) {
+                        if (isYes(digitalChestXrayConducted) || showsStatusWithoutConducted(xrayView())) {
                             add(digitalChestXrayResult)
                         } else if (!digitalChestXrayConducted.value.isNullOrBlank()) {
                             add(reasonNotConductedChestXray)
@@ -1080,12 +1095,12 @@ class TBSuspectedQuickDataset(
                         add(sputumCollectionDate)
                         if (referralMode || referralType == 0 || referralType == 7) {
                             add(trueNatConducted)
-                            if (isYes(trueNatConducted)) {
+                            if (isYes(trueNatConducted) || showsStatusWithoutConducted(trueNatView())) {
                                 add(trueNatResult)
 
                                 if (showRifSection()) {
                                     add(rifConducted)
-                                    if (isYes(rifConducted)) {
+                                    if (isYes(rifConducted) || showsStatusWithoutConducted(rifView())) {
                                         add(trueNatRifResult)
                                     } else if (isNo(rifConducted)) {
                                         add(reasonNotConductedRif)
@@ -1146,7 +1161,7 @@ class TBSuspectedQuickDataset(
     // ── Field state sync ──────────────────────────────────────────────────────
 
     private fun syncFieldStates() {
-        val isTruenatDevIntegrated = preferenceDao.getTruenatIntegrated()
+        val hasTrueNatOrder = !diagnosticsCache?.trueNatOrderStatus.isNullOrBlank()
         val xrayStatus = diagnosticsCache?.xrayOrderStatus
         val isXrayFailed = xrayStatus.equals("FAILED", ignoreCase = true)
 
@@ -1230,7 +1245,8 @@ class TBSuspectedQuickDataset(
             digitalChestXrayResult.inputType = InputType.TEXT_VIEW
             digitalChestXrayResult.isEnabled = false
             digitalChestXrayResult.required = false
-            if (isYes(digitalChestXrayConducted)) {
+            // Pregnant: Conducted is hidden and cleared, but a recorded result is still shown.
+            if (isYes(digitalChestXrayConducted) || (isPregnant() && hasStoredXrayResult)) {
                 if (isXrayCompleted) {
                     digitalChestXrayResult.value = if (diagnosticsCache?.chestXRayResult.isNullOrBlank()) "Waiting for Result" else (getLocalValueInArray(R.array.tb_digital_xray_result, diagnosticsCache?.chestXRayResult) ?: diagnosticsCache?.chestXRayResult)
                 } else if (isXrayFailed) {
@@ -1260,12 +1276,11 @@ class TBSuspectedQuickDataset(
         // Sputum section
         val sputumVisible = referralType == 7 || shouldShowSputumCollected()
 
-        // "Referred for sputum collection/TrueNat Test?" always stays locked at Yes in the
-        // device-integrated flow — PENDING, FAILED, or MANUAL_ENTRY alike. Only "Is sputum
-        // collected?" is meant to be user-editable in those states (see below), so the user can
-        // refuse sputum collection at any point before a real result exists, without also being
-        // able to re-open the referral decision itself.
-        if (isTruenatDevIntegrated && referralType == 7) {
+        // "Referred for sputum collection/TrueNat Test?" stays locked at Yes once a TrueNat order
+        // exists, whatever its status. Only "Is sputum collected?" stays editable (see below), so
+        // the user can refuse sputum collection before a real result exists without re-opening the
+        // referral decision itself.
+        if (hasTrueNatOrder && referralType == 7) {
             referredForSputumCollection.value = yesValue
             referredForSputumCollection.isEnabled = false
             referredForSputumCollection.required = false
@@ -1357,9 +1372,7 @@ class TBSuspectedQuickDataset(
         // Manually" for this order — that's a standing action regardless of device
         // integration/camp-hub state, so it must not be overridden back into a locked
         // "Waiting for Result" view here.
-        val isMtbWaiting = isTruenatDevIntegrated && preferenceDao.isCampHubConnected() && referralType == 7 &&
-            !mtbStatus.equals("FAILED", ignoreCase = true) &&
-            !mtbStatus.equals("MANUAL_ENTRY", ignoreCase = true) &&
+        val isMtbWaiting = OrderStatusView.awaitsDeviceResult(mtbStatus) && preferenceDao.isCampHubConnected() && referralType == 7 &&
             !isMtbCompleted &&
             manualEntryAction != OrderAction.COMPLETE.name
 
@@ -1425,9 +1438,7 @@ class TBSuspectedQuickDataset(
         val isRifCompleted = rifStatus.equals("COMPLETED", ignoreCase = true) || !diagnosticsCache?.trueNatRifResult.isNullOrBlank()
         // Same reasoning as isMtbWaiting above — an explicit "Enter Result Manually" tap must
         // not be overridden back into a locked "Waiting for Result" view.
-        val isRifWaiting = isTruenatDevIntegrated && preferenceDao.isCampHubConnected() && referralType == 7 &&
-            !rifStatus.equals("FAILED", ignoreCase = true) &&
-            !rifStatus.equals("MANUAL_ENTRY", ignoreCase = true) &&
+        val isRifWaiting = OrderStatusView.awaitsDeviceResult(rifStatus) && preferenceDao.isCampHubConnected() && referralType == 7 &&
             !isRifCompleted &&
             manualEntryAction != OrderAction.COMPLETE.name
 
@@ -1475,8 +1486,105 @@ class TBSuspectedQuickDataset(
 
         liquidCultureResult.isEnabled =
             shouldShowLiquidCultureConducted() && isYes(liquidCultureConducted) && !lockLiquidCulture
+        liquidCultureResult.required = referralType == 8 && liquidCultureResult.isEnabled
         if (!shouldShowLiquidCultureConducted() || !isYes(liquidCultureConducted)) {
             resetField(liquidCultureResult)
+        }
+
+        if (referralMode) applyReadOnlyOrderViews()
+    }
+
+    // ── Read-only view: each test follows its own order's status ─────────────
+
+    private fun xrayView() = OrderStatusView.of(
+        diagnosticsCache?.xrayOrderStatus, !diagnosticsCache?.chestXRayResult.isNullOrBlank()
+    )
+
+    private fun trueNatView() = OrderStatusView.of(
+        diagnosticsCache?.trueNatOrderStatus, !diagnosticsCache?.naatResult.isNullOrBlank()
+    )
+
+    private fun rifView() = OrderStatusView.of(
+        diagnosticsCache?.rifOrderStatus, !diagnosticsCache?.trueNatRifResult.isNullOrBlank()
+    )
+
+    /** Read-only only: a status shown in the result field while "conducted" stays blank. */
+    private fun showsStatusWithoutConducted(view: OrderStatusView): Boolean =
+        referralMode && view.conducted == null
+
+    private fun applyReadOnlyOrderViews() {
+        lockAllFieldsForViewing()
+        val saved = diagnosticsCache
+        if (shouldShowDigitalChestXray()) {
+            showReadOnlyOrder(
+                xrayView(), digitalChestXrayConducted, digitalChestXrayResult, reasonNotConductedChestXray,
+                getLocalValueInArray(R.array.tb_digital_xray_result, saved?.chestXRayResult) ?: saved?.chestXRayResult
+            )
+        }
+        if (shouldShowTrueNatConducted()) {
+            val mtb = mapMtbResultForUi(saved?.naatResult)
+            showReadOnlyOrder(
+                trueNatView(), trueNatConducted, trueNatResult, reasonNotConductedNaat,
+                getLocalValueInArray(R.array.tb_truenat_mtb_result, mtb) ?: mtb
+            )
+        }
+        if (showRifSection()) {
+            val rif = mapRifResultForUi(saved?.trueNatRifResult)
+            showReadOnlyOrder(
+                rifView(), rifConducted, trueNatRifResult, reasonNotConductedRif,
+                getLocalValueInArray(R.array.tb_truenat_rif_result, rif) ?: rif
+            )
+        }
+    }
+
+    /** View-only: no required stars, and text/date/dropdown fields render as grey text. */
+    private fun lockAllFieldsForViewing() {
+        listOf(
+            dateOfVisit, nikshayId,
+            referredForDigitalChestXray, reasonForDenialChestXray, reasonForDenialChestXrayOther,
+            digitalChestXrayConducted, reasonNotConductedChestXray, reasonNotConductedChestXrayOther,
+            digitalChestXrayResult,
+            referredForSputumCollection, isSputumCollectedField, reasonForDenialSputum,
+            reasonForDenialSputumOther, sputumSampleSubmittedAt, sputumCollectionDate,
+            trueNatConducted, reasonNotConductedNaat, reasonNotConductedNaatOther, trueNatResult,
+            rifConducted, reasonNotConductedRif, reasonNotConductedRifOther, trueNatRifResult,
+            liquidCultureConducted, liquidCultureResult,
+        ).forEach { field ->
+            field.isEnabled = false
+            field.required = false
+            if (field.inputType == InputType.DATE_PICKER ||
+                field.inputType == InputType.DROPDOWN ||
+                field.inputType == InputType.EDIT_TEXT
+            ) {
+                field.inputType = InputType.TEXT_VIEW
+            }
+        }
+    }
+
+    private fun showReadOnlyOrder(
+        view: OrderStatusView,
+        conducted: FormElement,
+        result: FormElement,
+        reason: FormElement,
+        storedResult: String?
+    ) {
+        conducted.value = boolToYesNo(view.conducted)
+        conducted.isEnabled = false
+        conducted.required = false
+        result.inputType = InputType.TEXT_VIEW
+        result.isEnabled = false
+        result.required = false
+        result.value = when (view) {
+            OrderStatusView.COMPLETED -> storedResult
+            OrderStatusView.WAITING -> resources.getString(R.string.tb_order_waiting_result)
+            OrderStatusView.INVALID -> resources.getString(R.string.tb_order_invalid_retesting)
+            OrderStatusView.FAILED -> resources.getString(R.string.tb_order_failed_retry)
+            OrderStatusView.NO_ORDER -> resources.getString(R.string.tb_order_not_created)
+            // Conducted is No: the not-conducted reason is shown instead.
+            OrderStatusView.CLOSED -> null
+        }
+        if (view == OrderStatusView.CLOSED && reason.value.isNullOrBlank()) {
+            reason.value = resources.getString(R.string.tb_order_closed)
         }
     }
 
@@ -1567,7 +1675,8 @@ class TBSuspectedQuickDataset(
         val saved = diagnosticsCache ?: return false
         if (!savedMtbPositive()) return false
         return canEnterRif() || !saved.trueNatRifResult.isNullOrBlank() ||
-                !saved.reasonNotConductedRif.isNullOrBlank()
+                !saved.reasonNotConductedRif.isNullOrBlank() ||
+                (referralMode && !saved.rifOrderStatus.isNullOrBlank())
     }
 
     private fun isPositive(value: String?): Boolean {
@@ -1699,18 +1808,10 @@ class TBSuspectedQuickDataset(
         }
     }
 
-    private fun isPregnant(): Boolean {
-        // Source 1: Ben registration reproductive status
-        val reproductiveStatus = benCache?.genDetails?.reproductiveStatus
-        val pregnantFromBen = benCache?.genDetails?.reproductiveStatusId == 1 ||
-            reproductiveStatus.equals("Yes", ignoreCase = true)
-
-        // Source 2: Vital Screen → Key Population / Risk Factors = "PREGNANCY" (stored as code, language-independent)
-        val pregnantFromVital = vitalCache?.keyPopulationRiskFactors
-            ?.any { it.equals("PREGNANCY", ignoreCase = true) } == true
-
-        return pregnantFromBen || pregnantFromVital
-    }
+    /** Registration, vitals or screening key population; see TbReferralRules. */
+    private fun isPregnant(): Boolean = TbReferralRules.isPregnant(
+        benCache, vitalCache?.keyPopulationRiskFactors, screeningCache?.keyPopulationRiskFactors
+    )
 
     private fun mapMtbResultForUi(value: String?): String? {
         if (value == null) return null

@@ -16,7 +16,7 @@ data class OrderPushedData(
     val createdDate: String? = null,
     val deleted: Boolean? = null,
     val externalOrderId: String? = null,
-    val id: Int? = null,
+    val id: Long? = null,
     val lastModDate: String? = null,
     val orderEvent: String? = null,
     val orderType: String? = null,

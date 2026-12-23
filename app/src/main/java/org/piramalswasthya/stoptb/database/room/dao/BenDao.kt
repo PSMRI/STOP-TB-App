@@ -1,11 +1,8 @@
 package org.piramalswasthya.stoptb.database.room.dao
 
-import androidx.lifecycle.LiveData
-import androidx.paging.PagingSource
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 import org.piramalswasthya.stoptb.database.room.SyncState
-import org.piramalswasthya.stoptb.helpers.Konstants
 import org.piramalswasthya.stoptb.model.*
 
 data class VillageHeadcount(
@@ -18,6 +15,7 @@ data class TbCardCounts(
     val screened: Int = 0,
     val presumptive: Int = 0,
     val confirmed: Int = 0,
+    val att: Int = 0,
 )
 
 /** Referrals screen card counts of one village ([BenCountQueries.villageReferralCardCounts]). */
@@ -59,13 +57,23 @@ internal const val ABNORMAL_VITALS_CONDITION = """(
 )"""
 
 /**
- * Beneficiaries belonging on the Liquid Culture referral card (source = 8 queries and
- * getLiquidCultureBenCount). The rule (suspected / diagnostics liquid culture conducted, or a
+ * Beneficiaries belonging on the Liquid Culture referral card (source = 8 queries and the
+ * Referrals card count). The rule (suspected / diagnostics liquid culture conducted, or a
  * screening answer that recommends it) is TB_BEN_SUMMARY.lc, see TbBenSummarySql. If the
  * TB_SCREENING part changes, update the TB Screening post-submit popup logic that mirrors it.
  */
 internal const val LIQUID_CULTURE_REFERRAL_CONDITION = """(
     benId IN (SELECT beneficiaryId FROM TB_BEN_SUMMARY WHERE lc = 1)
+)"""
+
+/**
+ * STOP-964: saved height and weight give a BMI outside 5–99 (entered the wrong way round). Such
+ * anthropometry doesn't count as filled, so the form opens for re-entry. Same BMI as
+ * AnthropometryViewModel.calculateBmi, same range as AnthropometryFragment.
+ */
+internal const val ANTHROPOMETRY_BMI_OUT_OF_RANGE = """(
+    IFNULL(height, 0) > 0 AND IFNULL(weight, 0) > 0
+    AND ROUND(weight * 10000.0 / (height * height), 1) NOT BETWEEN 5 AND 99
 )"""
 
 @Dao
@@ -113,8 +121,23 @@ interface BenDao :
     """)
     suspend fun backfillNikshayIdFromTbRecords(): Int
 
-    @Query("UPDATE BENEFICIARY SET loc_village_id = :villageId, loc_village_name = :villageName, loc_village_nameHindi = :villageNameHindi, loc_village_nameAssamese = :villageNameAssamese, pinCode = :pinCode, residentialAreaId = :residentialAreaId, residentialArea = :residentialArea WHERE householdId = :householdId")
-    suspend fun updateVillageOfHouseholdMembers(
+    /**
+     * Gives members the household's village / Pincode / Residential Area and marks only the members
+     * that actually changed for upload. A member without its own GPS is sent with the household's GPS,
+     * so it also counts as changed when [householdGpsChanged]. Members still waiting for server registration stay 'N'.
+     * Returns how many members changed.
+     */
+    @Query("""UPDATE BENEFICIARY SET loc_village_id = :villageId, loc_village_name = :villageName,
+        loc_village_nameHindi = :villageNameHindi, loc_village_nameAssamese = :villageNameAssamese,
+        pinCode = :pinCode, residentialAreaId = :residentialAreaId, residentialArea = :residentialArea,
+        syncState = :unsynced,
+        serverUpdatedStatus = CASE WHEN processed = 'N' THEN serverUpdatedStatus ELSE 2 END,
+        processed = CASE WHEN processed = 'N' THEN 'N' ELSE 'U' END
+        WHERE householdId = :householdId AND (loc_village_id IS NOT :villageId
+            OR pinCode IS NOT :pinCode OR residentialAreaId IS NOT :residentialAreaId
+            OR residentialArea IS NOT :residentialArea
+            OR (:householdGpsChanged AND gpsLatitude IS NULL))""")
+    suspend fun updateChangedHouseholdMembersLocation(
         householdId: Long,
         villageId: Int,
         villageName: String,
@@ -122,8 +145,10 @@ interface BenDao :
         villageNameAssamese: String?,
         pinCode: String?,
         residentialAreaId: Int,
-        residentialArea: String?
-    )
+        residentialArea: String?,
+        householdGpsChanged: Boolean,
+        unsynced: SyncState = SyncState.UNSYNCED
+    ): Int
 
     @Query("UPDATE  BENEFICIARY SET isSpouseAdded = 1 , syncState = :unsynced ,processed = :proccess , serverUpdatedStatus =:updateStatus WHERE householdId = :householdId AND familyHeadRelationPosition = 19")
     suspend fun updateHofSpouseAdded(
@@ -310,6 +335,7 @@ interface BenDao :
                 OR bmi IS NOT NULL
                 OR temperature IS NOT NULL
             )
+            AND NOT $ANTHROPOMETRY_BMI_OUT_OF_RANGE
         """)
 
 
@@ -320,6 +346,7 @@ interface BenDao :
         SELECT beneficiaryId FROM BENEFICIARY
         WHERE beneficiaryId IN (:benIds) AND isDeactivate = 0 AND isDraft = 0
         AND (height IS NOT NULL OR weight IS NOT NULL OR bmi IS NOT NULL OR temperature IS NOT NULL)
+        AND NOT $ANTHROPOMETRY_BMI_OUT_OF_RANGE
     """)
     fun getAnthropometryFilledBenIdsIn(benIds: Collection<Long>): Flow<List<Long>>
 
@@ -327,7 +354,8 @@ interface BenDao :
     @Query("""
         SELECT EXISTS(SELECT 1 FROM BENEFICIARY
         WHERE beneficiaryId = :benId AND isDeactivate = 0 AND isDraft = 0
-        AND (height IS NOT NULL OR weight IS NOT NULL OR bmi IS NOT NULL OR temperature IS NOT NULL))
+        AND (height IS NOT NULL OR weight IS NOT NULL OR bmi IS NOT NULL OR temperature IS NOT NULL)
+        AND NOT $ANTHROPOMETRY_BMI_OUT_OF_RANGE)
     """)
     fun isAnthropometryFilled(benId: Long): Flow<Boolean>
 
@@ -380,110 +408,14 @@ interface BenDao :
     @Query("SELECT EXISTS(SELECT 1 FROM BENEFICIARY WHERE beneficiaryId = :benId AND isDeath = 1)")
     suspend fun isBenDead(benId: Long): Boolean
 
-    @Query("DELETE FROM BENEFICIARY WHERE householdId = :hhId and isKid = :kid")
-    suspend fun deleteBen(hhId: Long, kid: Boolean)
-
-    @Query("UPDATE BENEFICIARY SET beneficiaryId = :newId, benRegId = :benRegId WHERE householdId IS :hhId AND beneficiaryId =:oldId")
-    suspend fun substituteBenId(hhId: Long?, oldId: Long, newId: Long, benRegId: Long)
-
-    @Query("SELECT beneficiaryId FROM BENEFICIARY WHERE beneficiaryId IN (:list)")
-    fun getAllBeneficiaryFromList(list: List<Long>): LiveData<List<Long>>
-
-
-
-    @Query("SELECT * FROM BEN_BASIC_CACHE  WHERE pwHrp = 1 and villageId=:selectedVillage and  isDeactivate=0 ORDER BY BEN_BASIC_CACHE.updatedDate DESC")
-    fun getAllWomenListForPmsma(selectedVillage: Int): Flow<List<BenBasicCache>>
-
-
-    @Query("""
-    SELECT * FROM BEN_BASIC_CACHE 
-    WHERE 
-        CAST((strftime('%s','now') - dob/1000)/60/60/24/365 AS INTEGER) >= 15
-        AND isDeath = 1
-        and isDeactivate=0 
-        AND (reasonOfDeath IS NULL OR reasonOfDeath != 'Maternal Death')
-        AND isMdsr = 0
-        AND villageId = :selectedVillage
-        ORDER BY BEN_BASIC_CACHE.updatedDate DESC
-    """)
-    fun getAllGeneralDeathsList(selectedVillage: Int): Flow<List<BenBasicCache>>
-
-    @Query("""
-    SELECT * FROM BEN_BASIC_CACHE 
-    WHERE 
-        gender = 'FEMALE'
-        AND CAST((strftime('%s','now') - dob/1000)/60/60/24/365 AS INTEGER) BETWEEN 15 AND 49
-        AND isDeath = 1
-        AND  isDeactivate=0 
-        AND (reasonOfDeath IS NULL OR reasonOfDeath != 'Maternal Death')
-        AND isMdsr = 0
-        AND villageId = :selectedVillage
-        ORDER BY BEN_BASIC_CACHE.updatedDate DESC
-    """)
-    fun getAllNonMaternalDeathsList(selectedVillage: Int): Flow<List<BenBasicCache>>
-
-    // have to add those as well who we are adding to menopause entries manually from app
-    @Query("SELECT * FROM BEN_BASIC_CACHE WHERE reproductiveStatusId = 5 and  isDeactivate=0  and villageId=:selectedVillage ORDER BY BEN_BASIC_CACHE.updatedDate DESC")
-    fun getAllMenopauseStageList(selectedVillage: Int): Flow<List<BenBasicCache>>
-
-    @Query("SELECT * FROM BEN_BASIC_CACHE WHERE gender = :female and CAST((strftime('%s','now') - dob/1000)/60/60/24/365 AS INTEGER) BETWEEN :min and :max and villageId=:selectedVillage and isDeactivate=0 ORDER BY BEN_BASIC_CACHE.updatedDate DESC")
-    fun getAllReproductiveAgeList(
-        selectedVillage: Int,
-        min: Int = Konstants.minAgeForReproductiveAge,
-        max: Int = Konstants.maxAgeForReproductiveAge,
-        female: Gender = Gender.FEMALE
-    ): Flow<List<BenBasicCache>>
-
-
-
-    @Query("SELECT * FROM BEN_BASIC_CACHE WHERE CAST(((strftime('%s','now') - dob/1000)/60/60/24) AS INTEGER) <= :max and villageId=:selectedVillage and isDeactivate=0 ORDER BY BEN_BASIC_CACHE.updatedDate DESC")
-    fun getAllInfantList(
-        selectedVillage: Int, max: Int = Konstants.maxAgeForInfant
-    ): Flow<List<BenBasicCache>>
-
     @Query("SELECT * FROM BEN_BASIC_CACHE WHERE benId = :benId LIMIT 1")
     suspend fun getBenById(benId: Long): BenBasicCache?
 
-    @Query("SELECT * FROM BEN_BASIC_CACHE WHERE CAST(((strftime('%s','now') - dob/1000)/60/60/24) AS INTEGER) <= :max and villageId=:selectedVillage and rchId is not null and rchId != '' ORDER BY BEN_BASIC_CACHE.updatedDate DESC")
-    fun getAllInfantWithRchList(
-        selectedVillage: Int, max: Int = Konstants.maxAgeForInfant
-    ): Flow<List<BenBasicCache>>
-
-    @Query("SELECT * FROM BEN_BASIC_CACHE WHERE  CAST(((strftime('%s','now') - dob/1000)/60/60/24) AS INTEGER) BETWEEN :min and :max and villageId=:selectedVillage and isDeactivate =0 ORDER BY BEN_BASIC_CACHE.updatedDate DESC")
-    fun getAllChildList(
-        selectedVillage: Int,
-        min: Int = Konstants.minAgeForChild,
-        max: Int = Konstants.maxAgeForChild
-    ): Flow<List<BenBasicCache>>
-
-    @Query("SELECT * FROM BEN_BASIC_CACHE WHERE  CAST(((strftime('%s','now') - dob/1000)/60/60/24) AS INTEGER) BETWEEN :min and :max and villageId=:selectedVillage and rchId is not null and rchId != '' ORDER BY BEN_BASIC_CACHE.updatedDate DESC")
-    fun getAllChildWithRchList(
-        selectedVillage: Int,
-        min: Int = Konstants.minAgeForChild,
-        max: Int = Konstants.maxAgeForChild
-    ): Flow<List<BenBasicCache>>
-
-    @Query("SELECT * FROM BEN_BASIC_CACHE WHERE CAST((strftime('%s','now') - dob/1000)/60/60/24/365 AS INTEGER) <= :max and villageId=:selectedVillage AND isDeath = 1 and  isDeactivate=0 ORDER BY BEN_BASIC_CACHE.updatedDate DESC" )
-    fun getAllCDRList(
-        selectedVillage: Int, max: Int = Konstants.maxAgeForCdr
-    ): Flow<List<BenBasicCache>>
-
     @Query("select min(beneficiaryId) from beneficiary")
     suspend fun getMinBenId(): Long?
-
-
-
-    @Query("SELECT COUNT(*) > 0 FROM BENEFICIARY WHERE beneficiaryId = :benId AND reasonOfDeath = :cause")
-    suspend fun isDeathByCauseAnc(benId: Long, cause: String): Boolean
 
     // syncState IN (0, 1) is syncState != SYNCED; written so it uses ind_ben_sync_processed
     // (+isDraft keeps SQLite off the isDraft index, which scans every row: 1M DB 1.6 s -> 4 ms).
     @Query("UPDATE BENEFICIARY SET processed = 'N', syncState = 0 WHERE +isDraft = 0 AND syncState IN (0, 1) AND (beneficiaryId <= 0 OR benRegId <= 0)")
     suspend fun requeueTempBeneficiariesForRegistration()
-
-    @Query("UPDATE BENEFICIARY SET symptomsScreenedDate = :date, screeningStatus = 'SYMPTOMS_SCREENED', syncState = :unsynced, processed = 'U', serverUpdatedStatus = 2 WHERE beneficiaryId = :benId")
-    suspend fun markSymptomsScreened(benId: Long, date: Long = System.currentTimeMillis(), unsynced: SyncState = SyncState.UNSYNCED)
-
-    @Query("UPDATE BENEFICIARY SET trunatTestDoneDate = :date, screeningStatus = 'TRUNAT_TEST_DONE', syncState = :unsynced, processed = 'U', serverUpdatedStatus = 2 WHERE beneficiaryId = :benId")
-    suspend fun markTrunatTestDone(benId: Long, date: Long = System.currentTimeMillis(), unsynced: SyncState = SyncState.UNSYNCED)
 }

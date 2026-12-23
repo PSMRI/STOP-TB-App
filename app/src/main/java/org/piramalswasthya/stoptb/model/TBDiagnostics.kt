@@ -66,6 +66,9 @@ data class TBDiagnosticsCache(
     var trueNatRifResult: String? = null,
     var rifOrderId: String? = null,
     var rifOrderStatus: String? = null,
+    // Server row id of the stored order (from order/push or the changes feed); null when unknown.
+    var xrayOrderServerId: Long? = null,
+    var trueNatOrderServerId: Long? = null,
     // ── Meta ─────────────────────────────────────────────────────────────────
     var latitude: Double? = null,
     var longitude: Double? = null,

@@ -2,6 +2,7 @@ package org.piramalswasthya.stoptb.configuration
 import android.content.res.Resources
 import dagger.hilt.android.scopes.ActivityRetainedScoped
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.adapters.BenListAdapter
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 //import org.piramalswasthya.stoptb.helpers.isCounsellingOfficerRole
 //import org.piramalswasthya.stoptb.helpers.isNurseRole
@@ -9,11 +10,11 @@ import org.piramalswasthya.stoptb.model.Icon
 import org.piramalswasthya.stoptb.repositories.RecordsRepo
 import org.piramalswasthya.stoptb.ui.home_activity.communicable_diseases.CdFragmentDirections
 import org.piramalswasthya.stoptb.ui.home_activity.home.ReferralIconsFragmentDirections
-import org.piramalswasthya.stoptb.ui.home_activity.non_communicable_diseases.NcdFragmentDirections
 //import org.piramalswasthya.stoptb.helpers.isRegistrationOfficerRole
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.model.AppModule
 import org.piramalswasthya.stoptb.model.AppRole
+import org.piramalswasthya.stoptb.model.Permission
 import org.piramalswasthya.stoptb.ui.volunteer.fragment.VolunteerHomeFragmentDirections
 import javax.inject.Inject
 @ActivityRetainedScoped
@@ -22,14 +23,36 @@ class IconDataset @Inject constructor(
     private val preferenceDao: PreferenceDao,
     private val roleManager: RoleManager
 ) {
-    enum class Disease {
-        MALARIA, KALA_AZAR, AES_JE, FILARIA, LEPROSY, DEWARMING
-    }
     /**
      * Single-role users see the original card set ([getSingleRoleIconDataset]). Multi-role
      * users see a narrower, role-exclusive set per active tab ([getMultiRoleIconDataset]) —
      * these are deliberately different card sets, not two views of the same data.
      */
+    private fun canRegisterHousehold(): Boolean =
+        roleManager.privilegesForActiveRole().householdPermission == Permission.FULL
+
+    private fun doorLockIcon(resources: Resources) = Icon(
+        R.drawable.ic_door_lock,
+        resources.getString(R.string.icon_title_door_lock),
+        resources.getString(R.string.home_card_door_lock_subtitle),
+        recordsRepo.doorLockListCount,
+        VolunteerHomeFragmentDirections.actionVolunteerHomeFragmentToAllHouseholdFragment(
+            doorLockList = true
+        )
+    )
+
+    /** Vulnerable Population / TPT-Eligible Groups list (STOP-771) — AllBenFragment source 11. */
+    private fun vulnerablePopulationIcon(resources: Resources) = Icon(
+        icon = R.drawable.ic_tpt_module,
+        title = resources.getString(R.string.icon_title_vulnerable_population),
+        subtitle = resources.getString(R.string.home_card_vulnerable_population_subtitle),
+        count = null,
+        navAction = VolunteerHomeFragmentDirections.actionVolunteerHomeFragmentToAllBenFragment(
+            source = BenListAdapter.VULNERABLE_POPULATION_SOURCE,
+            showContactTracingForms = true
+        )
+    )
+
     fun getVolunteerIconDataset(resources: Resources): List<Icon> {
         val isMultiRole = roleManager.assignedRoles.size > 1
         return if (isMultiRole) {
@@ -57,6 +80,7 @@ class IconDataset @Inject constructor(
                     VolunteerHomeFragmentDirections.actionVolunteerHomeFragmentToAllHouseholdFragment()
                 )
             )
+            if (canRegisterHousehold()) iconList.add(doorLockIcon(resources))
         }
         if (AppModule.BENEFICIARIES in homeModules) {
             iconList.add(
@@ -186,6 +210,8 @@ class IconDataset @Inject constructor(
                     )
                 )
             )
+            // Counsellor-only, same as TPT / Contact Follow Up (STOP-771).
+            iconList.add(vulnerablePopulationIcon(resources))
         }
 
         return iconList.apply {
@@ -213,6 +239,7 @@ class IconDataset @Inject constructor(
                     VolunteerHomeFragmentDirections.actionVolunteerHomeFragmentToAllHouseholdFragment()
                 )
             )
+            if (canRegisterHousehold()) iconList.add(doorLockIcon(resources))
         }
         if (AppModule.BENEFICIARIES in modules) {
             iconList.add(
@@ -321,6 +348,8 @@ class IconDataset @Inject constructor(
                     )
                 )
             )
+            // Counsellor-only, same as TPT / Contact Follow Up (STOP-771).
+            iconList.add(vulnerablePopulationIcon(resources))
         }
 
         return iconList.apply {
@@ -330,72 +359,12 @@ class IconDataset @Inject constructor(
         }
     }
 
-    fun getNCDDataset(resources: Resources) = listOf(
-        Icon(
-            R.drawable.ic__ncd_eligibility,
-            resources.getString(R.string.icon_title_ncd_eligible_list),
-            resources.getString(R.string.home_card_ncd_eligible_subtitle),
-            recordsRepo.getNcdEligibleListCount,
-            NcdFragmentDirections.actionNcdFragmentToNcdEligibleListFragment()
-        ),
-        Icon(
-            R.drawable.ic__ncd_priority,
-            resources.getString(R.string.icon_title_ncd_priority_list),
-            resources.getString(R.string.home_card_ncd_priority_subtitle),
-            recordsRepo.getNcdPriorityListCount,
-            NcdFragmentDirections.actionNcdFragmentToNcdPriorityListFragment()
-        ),
-        Icon(
-            R.drawable.ic_ncd_noneligible,
-            resources.getString(R.string.icon_title_ncd_non_eligible_list),
-            resources.getString(R.string.home_card_ncd_non_priority_subtitle),
-            recordsRepo.getNcdNonEligibleListCount,
-            NcdFragmentDirections.actionNcdFragmentToNcdNonEligibleListFragment()
-        ),
-//        Icon(
-//            R.drawable.ic_ncd_noneligible,
-//            resources.getString(R.string.ncd_refer_list),
-//            recordsRepo.getNcdrefferedListCount,
-//            NcdFragmentDirections.actionNcdFragmentToNcdReferredListFragment()
-//        )
-    ).apply {
-        forEachIndexed { index, icon ->
-            icon.colorPrimary = index % 2 == 0
-        }
-    }
-    fun getNCDDatasetForVolunteer(resources: Resources) = listOf(
-        Icon(
-            R.drawable.ic__ncd_eligibility,
-            resources.getString(R.string.icon_title_ncd_eligible_list),
-            resources.getString(R.string.home_card_ncd_eligible_subtitle),
-            recordsRepo.getNcdEligibleListCount,
-            NcdFragmentDirections.actionNcdFragmentToNcdEligibleListFragment()
-        ),
-        Icon(
-            R.drawable.ic__ncd_priority,
-            resources.getString(R.string.icon_title_ncd_priority_list),
-            resources.getString(R.string.home_card_ncd_priority_subtitle),
-            recordsRepo.getNcdPriorityListCount,
-            NcdFragmentDirections.actionNcdFragmentToNcdPriorityListFragment()
-        ),
-        Icon(
-            R.drawable.ic_ncd_noneligible,
-            resources.getString(R.string.icon_title_ncd_non_eligible_list),
-            resources.getString(R.string.home_card_ncd_non_priority_subtitle),
-            recordsRepo.getNcdNonEligibleListCount,
-            NcdFragmentDirections.actionNcdFragmentToNcdNonEligibleListFragment()
-        )
-    ).apply {
-        forEachIndexed { index, icon ->
-            icon.colorPrimary = index % 2 == 0
-        }
-    }
     fun getCDDataset(resources: Resources): List<Icon> {
         val iconList = mutableListOf(
             Icon(
                 R.drawable.ic__ncd_eligibility,
-                resources.getString(R.string.icon_title_ncd_tb_screening),
-                resources.getString(R.string.home_card_tb_screening_subtitle),
+                resources.getString(R.string.symptomatic_screening),
+                resources.getString(R.string.symptomatic_screening_subtitle),
                 recordsRepo.tbScreeningListCount,
                 CdFragmentDirections.actionCdFragmentToTBScreeningListFragment()
             ),
@@ -413,6 +382,15 @@ class IconDataset @Inject constructor(
                 count = recordsRepo.tbConfirmedListCount,
                 navAction = CdFragmentDirections.actionCdFragmentToTBConfirmedListFragment(
                     restrictToAction = "VIEW_ONLY"
+                )
+            ),
+            Icon(
+                icon = R.drawable.ic_health_medicines,
+                title = resources.getString(R.string.icon_title_att_beneficiaries),
+                subtitle = resources.getString(R.string.home_card_att_beneficiaries_subtitle),
+                count = recordsRepo.attBeneficiariesListCount,
+                navAction = CdFragmentDirections.actionCdFragmentToAllBenFragment(
+                    source = BenListAdapter.ATT_BENEFICIARIES_SOURCE
                 )
             )
         )

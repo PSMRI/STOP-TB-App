@@ -1,45 +1,28 @@
 package org.piramalswasthya.stoptb.ui.home_activity.all_ben.new_ben_registration.ben_form
 
-import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.location.LocationListener
-import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
-import android.os.Looper
-import android.os.SystemClock
-import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Toast
-
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.app.ActivityCompat
 import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
 import androidx.navigation.fragment.findNavController
 import com.bumptech.glide.Glide
-import com.google.android.gms.location.FusedLocationProviderClient
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -51,15 +34,17 @@ import org.piramalswasthya.stoptb.contracts.SpeechToTextContract
 import org.piramalswasthya.stoptb.databinding.AlertConsentBinding
 import org.piramalswasthya.stoptb.databinding.FragmentNewBenRegBinding
 import org.piramalswasthya.stoptb.databinding.LayoutViewMediaBinding
-import org.piramalswasthya.stoptb.helpers.GpsDiagnostics
 import org.piramalswasthya.stoptb.helpers.ImageUtils
 import org.piramalswasthya.stoptb.helpers.Konstants
+import org.piramalswasthya.stoptb.helpers.Languages
+import org.piramalswasthya.stoptb.helpers.LocationCaptureHelper
 import org.piramalswasthya.stoptb.helpers.RoleManager
-import org.piramalswasthya.stoptb.ui.home_activity.HomeActivity
 import org.piramalswasthya.stoptb.model.LocationState
 import org.piramalswasthya.stoptb.model.Permission
 import org.piramalswasthya.stoptb.ui.home_activity.all_ben.new_ben_registration.ben_form.NewBenRegViewModel.State
+import org.piramalswasthya.stoptb.ui.link_household.LinkHouseholdDialog
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
+import org.piramalswasthya.stoptb.utils.HelperUtil
 import org.piramalswasthya.stoptb.work.WorkerUtils
 import timber.log.Timber
 import java.io.File
@@ -81,6 +66,7 @@ class NewBenRegFragment : Fragment() {
     // ─── Speech to text ──────────────────────────────────────────────────
     private var micClickedElementId: Int = -1
     private val sttContract = registerForActivityResult(SpeechToTextContract()) { value ->
+        if (_binding == null || !isAdded) return@registerForActivityResult
         val formatted = value.uppercase()
         viewModel.updateValueByIdAndReturnListIndex(micClickedElementId, formatted)
             .takeIf { it >= 0 }
@@ -101,28 +87,25 @@ class NewBenRegFragment : Fragment() {
     }
 
     // ─── Location (standalone only) ──────────────────────────────────────
-    // Acquired directly from the OS
-    private lateinit var locationManager: LocationManager
-    private var gpsWatchdogJob: Job? = null
-    private var activeLocationListener: LocationListener? = null
-    private var fusedLocationClient: FusedLocationProviderClient? = null
-    private var activeCancellationTokenSource: CancellationTokenSource? = null
-
     private var suppressRadioCallbacks = false
-    private var fetchTimeoutJob: Job? = null
 
-    private val requestLocationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-            val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
-                    || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-            if (granted) {
-                checkSettingsAndFetch()
-            } else {
-                viewModel.onLocationFailed(LocationState.Failed.PermissionDenied)
-                val showRationale = shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
-                if (!showRationale) showOpenSettingsDialog()
-            }
-        }
+    // GPS Unavailable reasons shown in the user's language; the English one is saved (like the camp-site reason)
+    private val gpsReasons by lazy { resources.getStringArray(R.array.loc_gps_unavailable_reasons) }
+    private val gpsReasonsEnglish by lazy {
+        HelperUtil.getLocalizedResources(requireContext(), Languages.ENGLISH)
+            .getStringArray(R.array.loc_gps_unavailable_reasons)
+    }
+
+    private val locationCapture = LocationCaptureHelper(
+        fragment = this,
+        screenName = "NewBenRegFragment",
+        isFetching = { viewModel.locationState.value is LocationState.Fetching },
+        setFetching = { viewModel.setFetching() },
+        onResult = { lat, lon, detail -> viewModel.onLocationResult(lat, lon, detail) },
+        onFailed = { reason, detail -> viewModel.onLocationFailed(reason, detail) },
+        // A new capture replaces any legacy "GPS unavailable" state so the captured location is saved.
+        beforeFetch = { viewModel.onGpsUnavailableToggled(false) },
+    )
 
     // ─── Inflate ─────────────────────────────────────────────────────────
     override fun onCreateView(
@@ -139,8 +122,6 @@ class NewBenRegFragment : Fragment() {
     // ─── onViewCreated ───────────────────────────────────────────────────
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
-        locationManager = requireContext().getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
 
 
@@ -161,7 +142,6 @@ class NewBenRegFragment : Fragment() {
         // Toolbar back arrow — same discard logic as back press
         activity?.let { act ->
             val toolbar = when (act) {
-                is HomeActivity -> act.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
                 is VolunteerActivity -> act.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
                 else -> null
             }
@@ -188,7 +168,7 @@ class NewBenRegFragment : Fragment() {
 
         // Submit button
         binding.btnSubmit.setOnClickListener {
-            if (validateCurrentPage()) {
+            if (validateCurrentPage() && validateGpsUnavailableReason()) {
                 showPreview()
             }
         }
@@ -246,7 +226,7 @@ class NewBenRegFragment : Fragment() {
         binding.form.rvInputForm.adapter = adapter
         binding.form.rvInputForm.itemAnimator = null
 
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.formList.collect {
                 if (it.isNotEmpty()) adapter.submitList(it)
             }
@@ -386,8 +366,45 @@ class NewBenRegFragment : Fragment() {
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.gpsUnavailableReason.collect { updateCampSiteBox() }
+            viewModel.gpsUnavailableReason.collect { reason ->
+                updateCampSiteBox()
+                val shown = displayedGpsReason(reason)
+                if (binding.acvReason.text.toString() != shown) binding.acvReason.setText(shown, false)
+                updateSubmitButtonState()
+            }
         }
+
+        // GPS Unavailable checkbox (camp site = No only — its section is hidden for camp site = Yes)
+        binding.cbGpsUnavailable.setOnCheckedChangeListener { _, checked ->
+            if (checked == viewModel.isGpsUnavailable.value) return@setOnCheckedChangeListener
+            if (checked) cancelLocationFetch()
+            viewModel.onGpsUnavailableToggled(checked)
+            binding.tilReason.error = null
+            if (!checked) captureLocationSilently()
+        }
+        binding.acvReason.setAdapter(
+            ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, gpsReasons)
+        )
+        binding.acvReason.setOnItemClickListener { _, _, position, _ ->
+            viewModel.onGpsUnavailableReasonSelected(gpsReasonsEnglish.getOrNull(position) ?: gpsReasons[position])
+            binding.tilReason.error = null
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.isGpsUnavailable.collect { unavailable ->
+                if (binding.cbGpsUnavailable.isChecked != unavailable) {
+                    binding.cbGpsUnavailable.isChecked = unavailable
+                }
+                updateLocationControls()
+                updateSubmitButtonState()
+            }
+        }
+    }
+
+    // Saved English reason → the same reason in the user's language (any other stored text is shown as is)
+    private fun displayedGpsReason(reason: String?): String {
+        if (reason.isNullOrBlank()) return ""
+        val index = gpsReasonsEnglish.indexOf(reason)
+        return if (index >= 0) gpsReasons.getOrNull(index) ?: reason else reason
     }
 
 
@@ -421,29 +438,45 @@ class NewBenRegFragment : Fragment() {
         // A new member of a household inherits the household location, so no refresh there
         binding.btnRefreshLocation.visibility =
             if (viewModel.isStandalone || viewModel.isEditingExisting) View.VISIBLE else View.GONE
+        val locationEditable = isLocationEditable()
+        val gpsUnavailable = viewModel.isGpsUnavailable.value
         binding.btnRefreshLocation.isEnabled =
-            isLocationEditable() && viewModel.locationState.value !is LocationState.Fetching
+            locationEditable && !gpsUnavailable && viewModel.locationState.value !is LocationState.Fetching
+        // Lives inside the GPS section, so camp site = Yes hides it with that section
+        binding.cbGpsUnavailable.visibility =
+            if (locationEditable || gpsUnavailable) View.VISIBLE else View.GONE
+        binding.cbGpsUnavailable.isEnabled = locationEditable
+        binding.llGpsReason.visibility = if (gpsUnavailable) View.VISIBLE else View.GONE
+        binding.tilDigipin.visibility = if (gpsUnavailable) View.GONE else View.VISIBLE
+        binding.tilReason.isEnabled = locationEditable
+        binding.acvReason.isEnabled = locationEditable
     }
 
     private fun updateSubmitButtonState() {
         if (_binding == null) return
         val locationOk = when {
             viewModel.isEditingExisting && !viewModel.locationOverridden -> true
-            viewModel.isStandalone || viewModel.isEditingExisting -> viewModel.isLocationValid()
+            // GPS Unavailable ticked: stays tappable so a missing reason is reported on Submit
+            viewModel.isStandalone || viewModel.isEditingExisting ->
+                viewModel.isLocationValid() || viewModel.isGpsUnavailable.value
             else -> true
         }
         binding.btnSubmit.isEnabled = locationOk
+    }
+
+    private fun validateGpsUnavailableReason(): Boolean {
+        if (!isLocationEditable() || viewModel.isCampSite.value || !viewModel.isGpsUnavailable.value) return true
+        if (!viewModel.gpsUnavailableReason.value.isNullOrBlank()) return true
+        binding.tilReason.error = getString(R.string.loc_err_reason_required)
+        binding.nestedScroll.post { binding.nestedScroll.smoothScrollTo(0, binding.cardLocation.top) }
+        return false
     }
 
     private fun onUpdateLocationToggled(index: Int) {
         onUpdateLocationChanged(index == 0)
     }
 
-    private fun cancelLocationFetch() {
-        gpsWatchdogJob?.cancel()
-        fetchTimeoutJob?.cancel()
-        stopListeningForLocation()
-    }
+    private fun cancelLocationFetch() = locationCapture.cancel()
 
     private fun onUpdateLocationChanged(yes: Boolean) {
         if (yes == viewModel.locationOverridden) return
@@ -454,10 +487,11 @@ class NewBenRegFragment : Fragment() {
                 if (viewModel.isCampSite.value) R.id.rb_camp_yes else R.id.rb_camp_no
             )
             suppressRadioCallbacks = false
-            if (!viewModel.isCampSite.value) captureLocationSilently()
+            if (!viewModel.isCampSite.value && !viewModel.isGpsUnavailable.value) captureLocationSilently()
         } else {
             cancelLocationFetch()
             viewModel.onCampSiteChanged(viewModel.originalCampSite)
+            viewModel.restoreOriginalGpsUnavailable()
             viewModel.originalLocationState?.let { viewModel.restoreLocationState(it) }
         }
         updateCampSiteBox()
@@ -470,7 +504,7 @@ class NewBenRegFragment : Fragment() {
         viewModel.onCampSiteChanged(camp)
         if (camp) {
             cancelLocationFetch()
-        } else {
+        } else if (!viewModel.isGpsUnavailable.value) {
             val s = viewModel.locationState.value
             if (s !is LocationState.Captured && s !is LocationState.Fetching) captureLocationSilently()
         }
@@ -547,290 +581,16 @@ class NewBenRegFragment : Fragment() {
 
     private fun setStatusText(text: String, colorHex: String) {
         binding.tvLocationStatus.text = text
+        // An empty chip still draws its background as a small dot
+        binding.tvLocationStatus.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
         try { binding.tvLocationStatus.setTextColor(android.graphics.Color.parseColor(colorHex)) }
         catch (_: Exception) {}
     }
 
     // ─── Location capture ─────────────────────────────────────────────────
-    private fun captureLocationSilently() {
-        if (!hasLocationPermission()) {
-            requestLocationPermission.launch(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            )
-        } else {
-            checkSettingsAndFetch()
-        }
-    }
+    private fun captureLocationSilently() = locationCapture.capture()
 
-    private fun refreshLocation() {
-        if (!hasLocationPermission()) {
-            requestLocationPermission.launch(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            )
-        } else {
-            checkSettingsAndFetch()
-        }
-    }
-
-    private fun checkSettingsAndFetch() {
-        // A new capture replaces any legacy "GPS unavailable" state so the captured location is saved.
-        viewModel.onGpsUnavailableToggled(false)
-        viewModel.setFetching()
-        GpsDiagnostics.logPreflight(requireContext(), "NewBenRegFragment")
-
-        if (!GpsDiagnostics.isGpsHardwareAvailable(requireContext())) {
-            Timber.tag(GpsDiagnostics.TAG).w("No GPS hardware on this device — failing fast")
-            viewModel.onLocationFailed(LocationState.Failed.NoGpsProvider, getString(R.string.loc_detail_no_gps_hardware))
-            return
-        }
-        if (!hasFineLocationPermission()) {
-            Timber.tag(GpsDiagnostics.TAG).w("Only approximate location permission granted — precise location required for offline GPS")
-            viewModel.onLocationFailed(LocationState.Failed.PermissionDenied, getString(R.string.loc_detail_precise_permission_required))
-            showOpenSettingsDialog()
-            return
-        }
-        if (!GpsDiagnostics.isGpsProviderEnabled(requireContext())) {
-            Timber.tag(GpsDiagnostics.TAG).w("GPS provider disabled — sending user to system Location Settings")
-            viewModel.onLocationFailed(LocationState.Failed.GpsDisabled, getString(R.string.loc_detail_gps_provider_off))
-            showEnableLocationDialog()
-            return
-        }
-
-        fetchLocationNow()
-    }
-
-    private fun showEnableLocationDialog() {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(getString(R.string.loc_section_title))
-            .setMessage(getString(R.string.loc_msg_enable_location_settings))
-            .setPositiveButton(getString(R.string.loc_dialog_open_settings)) { _, _ ->
-                startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-            }
-            .setNegativeButton(getString(R.string.dialog_no), null)
-            .show()
-    }
-
-    private fun startGpsWatchdog() {
-        gpsWatchdogJob?.cancel()
-        gpsWatchdogJob = viewLifecycleOwner.lifecycleScope.launch {
-            delay(GpsDiagnostics.MASTER_TIMEOUT_MS)
-            // Defensive: only act if we're still Fetching. A terminal state (Captured/Failed)
-            // should always cancel this job itself, but this guard means a missed cancellation
-            // elsewhere can never clobber an already-resolved result — it's a last resort, not
-            // an unconditional override.
-            if (viewModel.locationState.value !is LocationState.Fetching) return@launch
-            Timber.tag(GpsDiagnostics.TAG).e(
-                "GPS watchdog fired — no terminal state after ${GpsDiagnostics.MASTER_TIMEOUT_MS}ms. " +
-                        "Forcing UI out of Fetching (likely an OEM battery/background-process throttle, " +
-                        "or a hung Play Services task on the fused fast path)."
-            )
-            viewModel.onLocationFailed(LocationState.Failed.Timeout, getString(R.string.loc_detail_watchdog_timeout))
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun fetchLocationNow() {
-        if (!hasLocationPermission()) {
-            gpsWatchdogJob?.cancel()
-            viewModel.onLocationFailed(LocationState.Failed.PermissionDenied)
-            return
-        }
-        viewModel.setFetching()
-        startGpsWatchdog()
-
-        val fetchStartElapsed = SystemClock.elapsedRealtime()
-
-        if (GpsDiagnostics.isPlayServicesAvailable(requireContext())) {
-            Timber.tag(GpsDiagnostics.TAG).i("Play Services available — using FusedLocationProviderClient fast path")
-            fetchLocationViaFusedProvider(fetchStartElapsed)
-        } else {
-            Timber.tag(GpsDiagnostics.TAG).i("Play Services unavailable — using android.location.LocationManager")
-            fetchLocationViaLocationManager(fetchStartElapsed)
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun fetchLocationViaFusedProvider(fetchStartElapsed: Long) {
-        val client = fusedLocationClient
-            ?: LocationServices.getFusedLocationProviderClient(requireActivity()).also { fusedLocationClient = it }
-        val cts = CancellationTokenSource()
-        activeCancellationTokenSource = cts
-
-        val fetchCancelJob = viewLifecycleOwner.lifecycleScope.launch {
-            delay(GpsDiagnostics.FETCH_TIMEOUT_MS)
-            Timber.tag(GpsDiagnostics.TAG).w(
-                "Fused fetch exceeded ${GpsDiagnostics.FETCH_TIMEOUT_MS}ms with no fix — cancelling."
-            )
-            stopListeningForLocation()
-            resolveWithCachedLocation(fetchStartElapsed)
-        }
-        fetchTimeoutJob = fetchCancelJob
-
-
-        try {
-            client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
-                .addOnSuccessListener { location ->
-                    fetchCancelJob.cancel()
-                    gpsWatchdogJob?.cancel()
-                    stopListeningForLocation()
-                    if (location != null) {
-                        val elapsed = SystemClock.elapsedRealtime() - fetchStartElapsed
-                        val detail = GpsDiagnostics.locationUiSummary(location, elapsed, fromCache = false)
-                        Timber.tag(GpsDiagnostics.TAG).i("Fused fresh fix in ${elapsed}ms: ${GpsDiagnostics.locationLogLine(location, elapsed)}")
-                        viewModel.onLocationResult(location.latitude, location.longitude, detail)
-                    } else {
-                        Timber.tag(GpsDiagnostics.TAG).w("Fused getCurrentLocation returned null — trying lastLocation")
-                        try {
-                            client.lastLocation
-                                .addOnSuccessListener { last ->
-                                    val elapsed = SystemClock.elapsedRealtime() - fetchStartElapsed
-                                    if (last != null) {
-                                        val detail = GpsDiagnostics.locationUiSummary(last, elapsed, fromCache = true)
-                                        Timber.tag(GpsDiagnostics.TAG).i("Fused lastLocation: ${GpsDiagnostics.locationLogLine(last, elapsed)}")
-                                        viewModel.onLocationResult(last.latitude, last.longitude, detail)
-                                    } else {
-                                        viewModel.onLocationFailed(LocationState.Failed.NoSignal, getString(R.string.loc_detail_no_fix_no_cache))
-                                        if (isAdded) Toast.makeText(context, getString(R.string.loc_msg_no_signal), Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                                .addOnFailureListener { e ->
-                                    Timber.tag(GpsDiagnostics.TAG).e(e, "Fused lastLocation failed: ${GpsDiagnostics.describeFailure(e)}")
-                                    viewModel.onLocationFailed(LocationState.Failed.NoSignal, GpsDiagnostics.describeFailure(e))
-                                }
-                        } catch (e: SecurityException) {
-                            Timber.tag(GpsDiagnostics.TAG).e(e, "lastLocation SecurityException: ${GpsDiagnostics.describeFailure(e)}")
-                            viewModel.onLocationFailed(LocationState.Failed.PermissionDenied)
-                        }
-                    }
-                }
-                .addOnFailureListener { e ->
-                    fetchCancelJob.cancel()
-                    gpsWatchdogJob?.cancel()
-                    stopListeningForLocation()
-                    val elapsed = SystemClock.elapsedRealtime() - fetchStartElapsed
-                    Timber.tag(GpsDiagnostics.TAG).e(e, "Fused fetch failed after ${elapsed}ms: ${GpsDiagnostics.describeFailure(e)}")
-                    if (elapsed >= GpsDiagnostics.FETCH_TIMEOUT_MS) {
-                        viewModel.onLocationFailed(LocationState.Failed.Timeout, getString(R.string.loc_detail_timeout))
-                    } else {
-                        viewModel.onLocationFailed(LocationState.Failed.NoSignal, GpsDiagnostics.describeFailure(e))
-                    }
-                    if (isAdded) Toast.makeText(context, getString(R.string.loc_timeout_msg), Toast.LENGTH_LONG).show()
-                }
-        } catch (e: SecurityException) {
-            // Same race as above, but on the initial getCurrentLocation() call itself.
-            fetchCancelJob.cancel()
-            gpsWatchdogJob?.cancel()
-            stopListeningForLocation()
-            Timber.tag(GpsDiagnostics.TAG).e(e, "getCurrentLocation SecurityException: ${GpsDiagnostics.describeFailure(e)}")
-            viewModel.onLocationFailed(LocationState.Failed.PermissionDenied)
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun fetchLocationViaLocationManager(fetchStartElapsed: Long) {
-        val fetchCancelJob = viewLifecycleOwner.lifecycleScope.launch {
-            delay(GpsDiagnostics.FETCH_TIMEOUT_MS)
-            Timber.tag(GpsDiagnostics.TAG).w(
-                "GPS fetch exceeded ${GpsDiagnostics.FETCH_TIMEOUT_MS}ms with no fix — removing listener. " +
-                        "Offline cold fixes can legitimately take this long without A-GPS assistance data."
-            )
-            stopListeningForLocation()
-            resolveWithCachedLocation(fetchStartElapsed)
-        }
-
-        val listener = object : LocationListener {
-            override fun onLocationChanged(location: android.location.Location) {
-                fetchCancelJob.cancel()
-                gpsWatchdogJob?.cancel()
-                stopListeningForLocation()
-                val elapsed = SystemClock.elapsedRealtime() - fetchStartElapsed
-                val detail = GpsDiagnostics.locationUiSummary(location, elapsed, fromCache = false)
-                Timber.tag(GpsDiagnostics.TAG).i("Fresh fix in ${elapsed}ms: ${GpsDiagnostics.locationLogLine(location, elapsed)}")
-                viewModel.onLocationResult(location.latitude, location.longitude, detail)
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-            override fun onProviderEnabled(provider: String) {}
-            override fun onProviderDisabled(provider: String) {
-                Timber.tag(GpsDiagnostics.TAG).w("GPS provider was disabled while waiting for a fix")
-            }
-        }
-        activeLocationListener = listener
-
-        try {
-            locationManager.requestLocationUpdates(
-                LocationManager.GPS_PROVIDER,
-                0L,
-                0f,
-                listener,
-                Looper.getMainLooper()
-            )
-        } catch (e: Exception) {
-            fetchCancelJob.cancel()
-            gpsWatchdogJob?.cancel()
-            stopListeningForLocation()
-            Timber.tag(GpsDiagnostics.TAG).e(e, "requestLocationUpdates failed: ${GpsDiagnostics.describeFailure(e)}")
-            viewModel.onLocationFailed(LocationState.Failed.NoSignal, GpsDiagnostics.describeFailure(e))
-        }
-    }
-
-    private fun stopListeningForLocation() {
-        activeLocationListener?.let { runCatching { locationManager.removeUpdates(it) } }
-        activeLocationListener = null
-        activeCancellationTokenSource?.let { runCatching { it.cancel() } }
-        activeCancellationTokenSource = null
-    }
-
-    /** No fresh fix within the fetch timeout — try a cached last-known location (GPS, then network) before giving up. */
-    @SuppressLint("MissingPermission")
-    private fun resolveWithCachedLocation(fetchStartElapsed: Long) {
-        // This is a terminal outcome (Captured or Failed either way) — the 75s master watchdog
-        // must not be allowed to fire later and clobber whatever we're about to set.
-        gpsWatchdogJob?.cancel()
-        val elapsed = SystemClock.elapsedRealtime() - fetchStartElapsed
-        val cached = runCatching { locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
-            ?: runCatching { locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
-
-        if (cached != null) {
-            val detail = GpsDiagnostics.locationUiSummary(cached, elapsed, fromCache = true)
-            Timber.tag(GpsDiagnostics.TAG).i("Using cached location: ${GpsDiagnostics.locationLogLine(cached, elapsed)}")
-            viewModel.onLocationResult(cached.latitude, cached.longitude, detail)
-        } else {
-            Timber.tag(GpsDiagnostics.TAG).w("No fresh fix and no cached location available after ${elapsed}ms")
-            if (elapsed >= GpsDiagnostics.FETCH_TIMEOUT_MS) {
-                viewModel.onLocationFailed(LocationState.Failed.Timeout, getString(R.string.loc_detail_timeout))
-            } else {
-                viewModel.onLocationFailed(LocationState.Failed.NoSignal, getString(R.string.loc_detail_no_fix_no_cache))
-            }
-            if (isAdded) Toast.makeText(context, getString(R.string.loc_msg_no_signal), Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun hasLocationPermission(): Boolean =
-        ActivityCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                ActivityCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-    // Deliberately stricter than hasLocationPermission(): COARSE-only is enough to reach this
-    // screen without a system permission prompt, but not enough to guarantee an offline-capable
-    // fix on either acquisition path — see the check in checkSettingsAndFetch().
-    private fun hasFineLocationPermission(): Boolean =
-        ActivityCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-    private fun showOpenSettingsDialog() {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(getString(R.string.loc_section_title))
-            .setMessage(getString(R.string.loc_msg_enable_gps))
-            .setPositiveButton(getString(R.string.loc_dialog_open_settings)) { _, _ ->
-                startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.fromParts("package", requireContext().packageName, null)
-                    }
-                )
-            }
-            .setNegativeButton(getString(R.string.dialog_no), null)
-            .show()
-    }
+    private fun refreshLocation() = locationCapture.capture()
 
     // ─── Location validation (standalone only) ───────────────────────────
     private fun validateLocationSection(): Boolean {
@@ -854,7 +614,6 @@ class NewBenRegFragment : Fragment() {
         val icon = if (viewModel.relToHeadId == 18) R.drawable.ic__hh else R.drawable.ic__ben
         activity?.let {
             when (it) {
-                is HomeActivity -> it.updateActionBar(icon, title)
                 is VolunteerActivity -> it.updateActionBar(icon, title)
             }
         }
@@ -904,10 +663,7 @@ class NewBenRegFragment : Fragment() {
                 if (viewModel.isDataUpdateFlow) {
                     findNavController().popBackStack()
                 } else if (isAdded) {
-                    val popped = findNavController().popBackStack(R.id.homeFragment, false)
-                    if (!popped) {
-                        findNavController().popBackStack(R.id.volunteerHomeFragment, false)
-                    }
+                    findNavController().popBackStack(R.id.volunteerHomeFragment, false)
                 }
             }
             .setNegativeButton(getString(R.string.stay)) { dialog, _ -> dialog.dismiss() }
@@ -916,7 +672,7 @@ class NewBenRegFragment : Fragment() {
 
     // ─── Preview bottom sheet ────────────────────────────────────────────
     private fun showPreview() {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             val previewItems = try {
                 viewModel.getFormPreviewData()
             } catch (e: Exception) {
@@ -982,9 +738,11 @@ class NewBenRegFragment : Fragment() {
 
     // ─── Camera ──────────────────────────────────────────────────────────
     private fun takeImage() {
-        lifecycleScope.launchWhenStarted {
-            latestTmpUri = getTmpFileUri()
-            takePicture.launch(latestTmpUri)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.withStarted {
+                latestTmpUri = getTmpFileUri()
+                takePicture.launch(latestTmpUri)
+            }
         }
     }
 
@@ -1003,6 +761,7 @@ class NewBenRegFragment : Fragment() {
 
         detector.process(image)
             .addOnSuccessListener { faces ->
+                if (_binding == null || !isAdded) return@addOnSuccessListener
                 if (faces.isNotEmpty()) {
                     val context = requireContext()
                     viewLifecycleOwner.lifecycleScope.launch {
@@ -1021,6 +780,7 @@ class NewBenRegFragment : Fragment() {
                 }
             }
             .addOnFailureListener {
+                if (_binding == null || !isAdded) return@addOnFailureListener
                 Timber.e(it, "Beneficiary face detection failed")
                 Toast.makeText(requireContext(), getString(R.string.unable_to_validate_photo), Toast.LENGTH_SHORT).show()
                 continuePreviewAfterPhoto = false
@@ -1072,166 +832,60 @@ class NewBenRegFragment : Fragment() {
     }
 
     override fun onDestroyView() {
-        gpsWatchdogJob?.cancel()
-        stopListeningForLocation()
-        super.onDestroyView()
+        locationCapture.cancel()
         activity?.let { act ->
             when (act) {
-                is HomeActivity -> act.restoreToolbarNavigation()
                 is VolunteerActivity -> act.restoreToolbarNavigation()
             }
         }
+        _binding = null
+        super.onDestroyView()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        _binding = null
     }
 
     private fun triggerLinkHouseholdFlow(benId: Long) {
-        val options = arrayOf("Link to Existing Household", "Create New Household")
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Link Household")
-            .setItems(options) { dialog, which ->
-                dialog.dismiss()
-                if (which == 0) {
-                    showExistingHouseholdSelectionDialog(benId)
-                } else {
-                    lifecycleScope.launch {
-                        val ben = viewModel.getBenFromId(benId) ?: return@launch
-                        if (!LinkHouseholdAgeRules.canBeHeadOfFamily(LinkHouseholdAgeRules.knownDob(ben.dob))) {
-                            MaterialAlertDialogBuilder(requireContext())
-                                .setMessage(R.string.link_hh_hof_min_age)
-                                .setPositiveButton(android.R.string.ok, null)
-                                .show()
-                            return@launch
-                        }
-                        findNavController().navigate(
-                            NewBenRegFragmentDirections.actionNewBenRegFragmentToNewHouseholdFragment(
-                                hhId = 0L,
-                                isAshaFamily = "No",
-                                linkBenId = benId
-                            )
-                        )
+        LinkHouseholdDialog.showOptions(
+            requireContext(),
+            onLinkExisting = { showExistingHouseholdSelectionDialog(benId) },
+            onCreateNew = {
+                lifecycleScope.launch {
+                    val ben = viewModel.getBenFromId(benId) ?: return@launch
+                    if (!LinkHouseholdAgeRules.canBeHeadOfFamily(LinkHouseholdAgeRules.knownDob(ben.dob))) {
+                        LinkHouseholdDialog.showHofMinAgeAlert(requireContext())
+                        return@launch
                     }
+                    findNavController().navigate(
+                        NewBenRegFragmentDirections.actionNewBenRegFragmentToNewHouseholdFragment(
+                            hhId = 0L,
+                            isAshaFamily = "No",
+                            linkBenId = benId
+                        )
+                    )
                 }
-            }
-            .show()
+            },
+        )
     }
 
     private fun showExistingHouseholdSelectionDialog(benId: Long) {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             val hhList = viewModel.hhList.firstOrNull()
             if (hhList.isNullOrEmpty()) {
                 Toast.makeText(requireContext(), "No existing households found in this village", Toast.LENGTH_SHORT).show()
                 return@launch
             }
-
-            data class HouseholdSearchItem(
-                val displayText: String,
-                val hhId: Long,
-                val headName: String,
-                val famName: String
-            )
-
-            val searchItems = hhList.map { hh ->
-                val headName = hh.household.family?.familyHeadName ?: "No Head Name"
-                val famName = hh.household.family?.familyName ?: ""
-                val displayText = "Head: $headName $famName (HH ID: ${hh.household.householdId})"
-                HouseholdSearchItem(displayText, hh.household.householdId, headName, famName)
-            }
-
-            val context = requireContext()
-            val container = android.widget.LinearLayout(context).apply {
-                orientation = android.widget.LinearLayout.VERTICAL
-                val paddingPx = (16 * context.resources.displayMetrics.density).toInt()
-                setPadding(paddingPx, paddingPx, paddingPx, 0)
-            }
-
-            val searchInput = android.widget.EditText(context).apply {
-                hint = "Search by name or ID..."
-                setSingleLine(true)
-                maxLines = 1
-                val searchIcon = androidx.core.content.ContextCompat.getDrawable(context, android.R.drawable.ic_menu_search)
-                setCompoundDrawablesWithIntrinsicBounds(searchIcon, null, null, null)
-                compoundDrawablePadding = (8 * context.resources.displayMetrics.density).toInt()
-                val p = (10 * context.resources.displayMetrics.density).toInt()
-                setPadding(p, p, p, p)
-            }
-            container.addView(searchInput)
-
-            val adapterList = searchItems.map { it.displayText }.toMutableList()
-            val arrayAdapter = android.widget.ArrayAdapter(context, android.R.layout.simple_list_item_1, adapterList)
-
-            var filteredItems = searchItems.toList()
-
-            val listView = android.widget.ListView(context).apply {
-                adapter = arrayAdapter
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    (300 * context.resources.displayMetrics.density).toInt()
-                )
-            }
-            container.addView(listView)
-
-            val tvEmptyResult = android.widget.TextView(context).apply {
-                text = "No matching result found"
-                gravity = android.view.Gravity.CENTER
-                visibility = android.view.View.GONE
-                val p = (16 * context.resources.displayMetrics.density).toInt()
-                setPadding(p, p, p, p)
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
-            }
-            container.addView(tvEmptyResult)
-
-            val dialog = MaterialAlertDialogBuilder(context)
-                .setTitle("Select Household")
-                .setView(container)
-                .setNegativeButton("Cancel", null)
-                .create()
-
-            searchInput.addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    val query = s.toString().trim()
-                    filteredItems = if (query.isEmpty()) {
-                        searchItems
-                    } else {
-                        searchItems.filter { item ->
-                            item.headName.contains(query, ignoreCase = true) ||
-                                    item.famName.contains(query, ignoreCase = true) ||
-                                    item.hhId.toString().contains(query, ignoreCase = true)
-                        }
-                    }
-                    arrayAdapter.clear()
-                    arrayAdapter.addAll(filteredItems.map { it.displayText })
-                    arrayAdapter.notifyDataSetChanged()
-
-                    if (filteredItems.isEmpty()) {
-                        listView.visibility = android.view.View.GONE
-                        tvEmptyResult.visibility = android.view.View.VISIBLE
-                    } else {
-                        listView.visibility = android.view.View.VISIBLE
-                        tvEmptyResult.visibility = android.view.View.GONE
-                    }
-                }
-                override fun afterTextChanged(s: android.text.Editable?) {}
-            })
-
-            listView.setOnItemClickListener { _, _, position, _ ->
-                dialog.dismiss()
-                if (position in filteredItems.indices) {
-                    val selected = filteredItems[position]
-                    showRelationshipSelectionDialog(benId, selected.hhId)
-                }
-            }
-
-            dialog.show()
+            LinkHouseholdDialog.showHouseholdPicker(
+                requireContext(),
+                LinkHouseholdDialog.searchItems(hhList),
+                searchHint = "Search by name or ID...",
+            ) { hhId -> showRelationshipSelectionDialog(benId, hhId) }
         }
     }
 
     private fun showRelationshipSelectionDialog(benId: Long, hhId: Long) {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             val ben = viewModel.getBenFromId(benId) ?: return@launch
             val isFemale = ben.genderId == 2 || ben.gender?.name?.equals("FEMALE", ignoreCase = true) == true
 
@@ -1239,19 +893,12 @@ class NewBenRegFragment : Fragment() {
             // Relations the beneficiary's age doesn't fit are hidden; "Other" is always offered.
             val relations = LinkHouseholdAgeRules.allowedRelations(isFemale, LinkHouseholdAgeRules.knownDob(ben.dob), hof, hofSpouse)
 
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Select Relationship to HOF")
-                .setItems(relations.map { it.label }.toTypedArray(), android.content.DialogInterface.OnClickListener { dialog, index ->
-                    dialog.dismiss()
-                    val selected = relations[index]
-                    val relationPos = selected.relationPos
-                    val relationName = selected.label
-                    viewModel.linkBenToHousehold(hhId, relationPos, relationName)
-                    Toast.makeText(requireContext(), "Linked to household successfully", Toast.LENGTH_SHORT).show()
-                    org.piramalswasthya.stoptb.work.WorkerUtils.triggerAmritPushWorker(requireContext(), "DIRECT_SAVE")
-                    findNavController().navigateUp()
-                })
-                .show()
+            LinkHouseholdDialog.showRelationshipPicker(requireContext(), relations) { selected ->
+                viewModel.linkBenToHousehold(hhId, selected.relationPos, selected.label)
+                Toast.makeText(requireContext(), "Linked to household successfully", Toast.LENGTH_SHORT).show()
+                org.piramalswasthya.stoptb.work.WorkerUtils.triggerAmritPushWorker(requireContext(), "DIRECT_SAVE")
+                findNavController().navigateUp()
+            }
         }
     }
 }

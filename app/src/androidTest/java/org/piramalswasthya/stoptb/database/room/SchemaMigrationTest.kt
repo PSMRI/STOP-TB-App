@@ -52,7 +52,33 @@ class SchemaMigrationTest {
         for (version in RELEASED_VERSIONS) rowsSurviveUpgradeFrom(version)
     }
 
-    private fun rowsSurviveUpgradeFrom(fromVersion: Int) {
+    /** A 2.5 device (v75) upgrading to this build keeps every row; the new columns start empty. */
+    @Test
+    fun rowsWrittenOn25SurviveTheUpgrade() {
+        rowsSurviveUpgradeFrom(75) { db ->
+            db.query("SELECT xrayOrderServerId, trueNatOrderServerId FROM TB_DIAGNOSTICS").use { c ->
+                assertTrue(c.moveToFirst())
+                assertTrue(c.isNull(0) && c.isNull(1))
+            }
+        }
+    }
+
+    /** A v75 database that already has one or both server row id columns still migrates. */
+    @Test
+    fun serverRowIdColumnsAlreadyPresentAreNotAddedAgain() {
+        for (existing in listOf(listOf("xrayOrderServerId"), listOf("xrayOrderServerId", "trueNatOrderServerId"))) {
+            val dbName = "schema-migration-existing-${existing.size}"
+            helper.createDatabase(dbName, 75).use { db ->
+                existing.forEach { db.execSQL("ALTER TABLE `TB_DIAGNOSTICS` ADD COLUMN `$it` INTEGER") }
+            }
+            helper.runMigrationsAndValidate(dbName, InAppDb.DB_VERSION, true, *InAppDb.MIGRATIONS).close()
+        }
+    }
+
+    private fun rowsSurviveUpgradeFrom(
+        fromVersion: Int,
+        alsoCheck: (androidx.sqlite.db.SupportSQLiteDatabase) -> Unit = {}
+    ) {
         val dbName = "schema-migration-data-test-$fromVersion"
         val tables = tablesOf(fromVersion)
         helper.createDatabase(dbName, fromVersion).use { db ->
@@ -75,6 +101,7 @@ class SchemaMigrationTest {
                 checked++
             }
             assertTrue("$fromVersion: checked $checked of ${tables.size} tables", checked > tables.size / 2)
+            alsoCheck(db)
         }
     }
 
@@ -105,6 +132,6 @@ class SchemaMigrationTest {
         val RELEASED_VERSIONS = listOf(61, 68, 71)
 
         /** Versions whose exported schema JSON exists in app/schemas. */
-        val BASE_VERSIONS = listOf(61, 67, 68, 71)
+        val BASE_VERSIONS = listOf(61, 67, 68, 71, 75)
     }
 }

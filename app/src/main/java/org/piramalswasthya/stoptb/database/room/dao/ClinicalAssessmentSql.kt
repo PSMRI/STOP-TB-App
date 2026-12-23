@@ -1,21 +1,33 @@
 package org.piramalswasthya.stoptb.database.room.dao
 
 /**
- * Beneficiary ids for the Clinical Assessment & Diagnosis referral card (release-2.4 rule):
- * positive X-ray with negative NAAT, or an indeterminate RIF result.
+ * Beneficiary ids for the Clinical Assessment & Diagnosis referral card.
+ * The predicate matches [org.piramalswasthya.stoptb.clinical.ClinicalAssessmentClassifier]:
+ * the previous positive X-ray / negative NAAT and indeterminate RIF rows stay included,
+ * and Category 1 (abnormal CXR) and Category 2 (no CXR) are added.
  *
- * TB_BEN_SUMMARY keeps its caFixed / caD0 / caSym / caElig columns so the schema matches
- * release-2.5, but this line does not read them.
+ * The TB-row parts are TB_BEN_SUMMARY.caFixed / caD0 / caSym / caElig (TbBenSummarySql); the
+ * parts that use beneficiary columns (pregnancy status, age under 14) are checked here.
  */
 object ClinicalAssessmentSql {
     const val MATCHING_BEN_IDS = """
-        SELECT ts.benId FROM TB_SUSPECTED ts
-        WHERE UPPER(TRIM(IFNULL(ts.chestXRayResult,''))) IN ('TB PRESUMPTIVE','ABNORMAL BUT NOT TB PRESUMPTIVE')
-          AND UPPER(TRIM(IFNULL(ts.naatResult,''))) IN ('TB NEGATIVE','MTB NOT DETECTED')
-        UNION
-        SELECT td.benId FROM TB_DIAGNOSTICS td
-        WHERE (UPPER(TRIM(IFNULL(td.chestXRayResult,''))) IN ('TB PRESUMPTIVE','ABNORMAL BUT NOT TB PRESUMPTIVE')
-               AND UPPER(TRIM(IFNULL(td.naatResult,''))) IN ('TB NEGATIVE','MTB NOT DETECTED'))
-           OR UPPER(TRIM(IFNULL(td.trueNatRifResult,''))) = 'INDETERMINATE'
+        SELECT b.benId
+        FROM TB_BEN_SUMMARY s
+        -- CROSS JOIN keeps the summary as the outer loop; a plain JOIN let SQLite start from
+        -- every beneficiary (1M device DB: 5.8 s -> 0.8 s on the host).
+        CROSS JOIN BEN_BASIC_CACHE b ON b.benId = s.beneficiaryId
+        WHERE b.isDeath = 0
+          AND (
+            s.caFixed = 1
+            OR (
+              s.caD0 = 1
+              AND (s.caSym = 1 OR b.reproductiveStatusId = 1)
+              AND (
+                b.reproductiveStatusId = 1
+                OR CAST((strftime('%s','now') - b.dob/1000)/60/60/24/365 AS INTEGER) < 14
+                OR s.caElig = 1
+              )
+            )
+          )
     """
 }

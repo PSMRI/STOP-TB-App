@@ -15,7 +15,7 @@ import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
  *  - `fetchOrderResult` reports failure by *returning* [NetworkResponse.Error], not by throwing,
  *    so a failed call leaves the row untouched and the old value looks like a fresh answer.
  *  - A successful call for an order that is still PENDING also leaves the stored result alone
- *    (see `TBRepo.applyOrderResult`'s non-completed branches), so only a COMPLETED order's value
+ *    (see `DiagnosticOrderRepo.applyOrderResult`'s non-completed branches), so only a COMPLETED order's value
  *    is the backend's.
  *
  * Getting this wrong tells a health worker their own unsynced entry is the result already on the

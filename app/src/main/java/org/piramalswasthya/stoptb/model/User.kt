@@ -269,7 +269,18 @@ data class User(
     val healthFacilities: List<LocationEntity>? = emptyList(),
     val villages: List<LocationEntity>,
     val subCentre: String? = null,
-    val assignedRoleScreenNames: List<String> = emptyList()
+    val assignedRoleScreenNames: List<String> = emptyList(),
+    val teamName: String? = null,
+    // "TU / Facility" per village id, from getUserDetail villageDetails. Display only.
+    val villageLocationLabels: Map<Int, String>? = null,
+    // TU / Health Facility id per village id, matched by name from villageDetails. Saved with the village.
+    val villageAssignments: Map<Int, VillageAssignment>? = null
+)
+
+/** The TU and Health Facility a village belongs to, as ids from the user's own [User.tus] / [User.healthFacilities]. */
+data class VillageAssignment(
+    val tuId: Int? = null,
+    val healthFacilityId: Int? = null
 )
 
 
@@ -280,7 +291,9 @@ data class VillageDetailResponse(
     val villageName: String? = null,
     val pinCode: Any? = null,
     val residentialAreaId: Any? = null,
-    val residentialArea: String? = null
+    val residentialArea: String? = null,
+    val tuName: String? = null,
+    val facilityName: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -311,6 +324,8 @@ data class UserDetailsInResponse(
     val tuName: String? = null,
     val healthFacilityId: String? = null,
     val healthFacilityName: String? = null,
+    val teamId: String? = null,
+    val teamName: String? = null,
     val updateDate: String? = null,
     // Pincode / Residential Area per village (master data). Optional: absent until the backend sends it.
     val villageDetails: List<VillageDetailResponse>? = null
@@ -331,6 +346,40 @@ data class UserDetailsInResponse(
                 ?.let { villageDefaults -> villageId to villageDefaults }
         }.toMap()
 
+    /** "TU / Facility" per village id from [villageDetails]; a village with neither name is left out. */
+    fun villageLocationLabels(): Map<Int, String> =
+        villageDetails.orEmpty().mapNotNull { villageDetail ->
+            val villageId = villageDetail.villageId.toPlainString()?.toIntOrNull() ?: return@mapNotNull null
+            listOfNotNull(
+                villageDetail.tuName?.trim()?.takeIf { it.isNotEmpty() },
+                villageDetail.facilityName?.trim()?.takeIf { it.isNotEmpty() }
+            ).joinToString(" / ").takeIf { it.isNotEmpty() }?.let { label -> villageId to label }
+        }.toMap()
+
+    /**
+     * TU / Health Facility id per village id: [villageDetails] sends only names, so each is looked up by name in
+     * the user's own [tus] / [healthFacilities] lists. A name with no single match is left out.
+     */
+    fun villageAssignments(
+        tus: List<LocationEntity>,
+        healthFacilities: List<LocationEntity>
+    ): Map<Int, VillageAssignment> =
+        villageDetails.orEmpty().mapNotNull { villageDetail ->
+            val villageId = villageDetail.villageId.toPlainString()?.toIntOrNull() ?: return@mapNotNull null
+            VillageAssignment(
+                tuId = tus.singleByName(villageDetail.tuName)?.id,
+                healthFacilityId = healthFacilities.singleByName(villageDetail.facilityName)?.id
+            ).takeIf { assignment -> assignment.tuId != null || assignment.healthFacilityId != null }
+                ?.let { assignment -> villageId to assignment }
+        }.toMap()
+
+    // Exact name first, then ignoring case; two or more matches is ambiguous, so none is picked.
+    private fun List<LocationEntity>.singleByName(name: String?): LocationEntity? {
+        val wanted = name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return filter { location -> location.name == wanted }.singleOrNull()
+            ?: filter { location -> location.name.equals(wanted, ignoreCase = true) }.singleOrNull()
+    }
+
     // Accepts a JSON number or string (Moshi reads numbers in Any as Double), so a type mismatch from
     // the server can't fail the whole login.
     private fun Any?.toPlainString(): String? = when (this) {
@@ -341,6 +390,7 @@ data class UserDetailsInResponse(
 
     fun toUser(password: String, subCentre: String? = null): User {
         val healthFacilityList = getLocationEntityList(healthFacilityId, healthFacilityName)
+        val tuList = getLocationEntityList(tuId, tuName)
         return User(
             userId = userId,
             name = name,
@@ -355,14 +405,17 @@ data class UserDetailsInResponse(
                 name = workingDistrictName?.takeIf { it.isNotBlank() } ?: blockName
             ),
             block = LocationEntity(id = blockId, name = blockName),
-            tus = getLocationEntityList(tuId, tuName),
+            tus = tuList,
             healthFacilities = healthFacilityList.ifEmpty {
                 subCentre?.takeIf { it.isNotBlank() }?.let {
                     listOf(LocationEntity(id = 0, name = it))
                 } ?: emptyList()
             },
             villages = getLocationEntityList(villageId, villageName),
-            subCentre = subCentre
+            subCentre = subCentre,
+            teamName = teamName,
+            villageLocationLabels = villageLocationLabels(),
+            villageAssignments = villageAssignments(tuList, healthFacilityList)
         )
     }
 

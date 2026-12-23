@@ -14,11 +14,9 @@ import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.database.shared_preferences.ReferralStatusManager
 import org.piramalswasthya.stoptb.model.BenRegCache
 import org.piramalswasthya.stoptb.model.Gender
-import org.piramalswasthya.stoptb.model.ReferalCache
 import org.piramalswasthya.stoptb.model.VitalCache
 import org.piramalswasthya.stoptb.model.getAgeGenderDisplayString
 import org.piramalswasthya.stoptb.repositories.BenRepo
-import org.piramalswasthya.stoptb.repositories.NcdReferalRepo
 import org.piramalswasthya.stoptb.repositories.VitalRepo
 import timber.log.Timber
 import javax.inject.Inject
@@ -29,8 +27,7 @@ class VitalScreenViewModel @Inject constructor(
     private val benRepo: BenRepo,
     private val vitalRepo: VitalRepo,
     private val preferenceDao: PreferenceDao,
-    private val referralStatusManager: ReferralStatusManager,
-    private val ncdReferalRepo: NcdReferalRepo
+    private val referralStatusManager: ReferralStatusManager
 ) : ViewModel() {
 
     enum class ReferralType {
@@ -223,11 +220,11 @@ class VitalScreenViewModel @Inject constructor(
                         syncState = SyncState.UNSYNCED
                     )
                     org.piramalswasthya.stoptb.helpers.withDirectSaveHttpOrigin { vitalRepo.saveVitalsAndSync(cache) }
-                    if (thresholdEvaluation.shouldRefer) {
-                        buildAutoReferral(thresholdEvaluation.referredFor)?.let {
-                            ncdReferalRepo.saveReferedNCD(it)
-                            referralStatusManager.markAsReferred(benId, ReferralType.TB.name)
-                        }
+                    if (thresholdEvaluation.shouldRefer &&
+                        thresholdEvaluation.referredFor.isNotEmpty() &&
+                        preferenceDao.getLoggedInUser() != null
+                    ) {
+                        referralStatusManager.markAsReferred(benId, ReferralType.TB.name)
                     }
                     _existingVitals.postValue(cache)
                     _state.postValue(State.SAVE_SUCCESS)
@@ -346,29 +343,6 @@ class VitalScreenViewModel @Inject constructor(
             shouldRefer = shouldRefer,
             referredFor = getDefaultReferralTests(benCache),
             triggers = triggers
-        )
-    }
-
-    private fun buildAutoReferral(selectedTests: List<String>): ReferalCache? {
-        if (selectedTests.isEmpty()) return null
-        val user = preferenceDao.getLoggedInUser() ?: return null
-        return ReferalCache(
-            benId = benId,
-            referredToInstituteID = 2,
-            refrredToAdditionalServiceList = selectedTests,
-            referredToInstituteName = "HWC",
-            referralReason = "Vital Screening Referral",
-            revisitDate = System.currentTimeMillis(),
-            vanID = user.vanId,
-            parkingPlaceID = user.serviceMapId,
-            beneficiaryRegID = benRegId,
-            benVisitID = 0L,
-            visitCode = 0L,
-            providerServiceMapID = user.serviceMapId,
-            createdBy = user.userName,
-            type = ReferralType.TB.name,
-            isSpecialist = false,
-            syncState = SyncState.UNSYNCED
         )
     }
 

@@ -245,7 +245,7 @@
             android:minWidth="@dimen/_25sdp"
             android:minHeight="@dimen/_25sdp"
             android:src="@drawable/ic_filter"
-            android:tint="?attr/colorPrimary" />
+            app:tint="?attr/colorPrimary" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView

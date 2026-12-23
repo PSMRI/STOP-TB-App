@@ -108,7 +108,6 @@ personal health profile.</string>
     <string name="deworming_date">Date of Deworming</string>
     <string name="deworming_location">Location of Deworming</string>
     <string name="age_group">Age Group</string>
-    <string name="deworming_title">National Deworming Day Form</string>
     <string name="deworming_list_title">National Deworming Day Forms List</string>
     <string name="ndd_list_title">NDD Form</string>
 
@@ -123,19 +122,12 @@ personal health profile.</string>
         <item name="nbr_gender_1">Male</item>
         <item name="nbr_gender_2">Female</item>
         <item name="nbr_gender_3">Transgender</item>
-        <item name="nbr_gender_4">Prefer not to say</item>
     </string-array>
 
     <string-array name="nbr_reproductive_status_array1">
         <item>Adolescent Girl</item>
     </string-array>
 
-    <string-array name="nbr_reproductive_status_array2">
-        <item name="ec">Eligible Couple</item>
-        <item>Pregnant Woman</item>
-        <item>Postnatal Mother</item>
-        <item>Permanently Sterilised</item>
-    </string-array>
 
     <string-array name="nbr_reproductive_status_array3">
         <item>Not Applicable</item>
@@ -530,18 +522,18 @@ personal health profile.</string>
         <item>Railway Platform</item>
         <item>Bus Station</item>
         <item>Under a Tree</item>
-        <item>Temple</item>
-        <item>Mosque</item>
-        <item>Church</item>
-        <item>Other Praying Place</item>
+        <item>In a Temple</item>
+        <item>In a Mosque</item>
+        <item>In a Church</item>
+        <item>Any Other Praying Place</item>
         <item>Educational Institution</item>
         <item>Ekalavya School</item>
         <item>Rehabilitation Centre</item>
-        <item>Orphanage</item>
+        <item>Orphanage Home</item>
         <item>Old Age Home</item>
         <item>Private Hostel</item>
         <item>Govt Hostel</item>
-        <item>NGO Hostel</item>
+        <item>NGO\'s Hostel</item>
         <item>Other</item>
     </string-array>
 

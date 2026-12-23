@@ -30,7 +30,6 @@ import org.piramalswasthya.stoptb.model.AgeUnit
 import org.piramalswasthya.stoptb.model.BenRegCache
 import org.piramalswasthya.stoptb.model.Gender
 import org.piramalswasthya.stoptb.model.getAgeGenderDisplayString
-import org.piramalswasthya.stoptb.ui.home_activity.HomeActivity
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.work.WorkerUtils
@@ -46,6 +45,8 @@ class AnthropometryFragment : Fragment() {
         const val MAX_WEIGHT_KG = 250.0
         const val MIN_HEIGHT_CM = 30.0
         const val MAX_HEIGHT_CM = 250.0
+        const val MIN_BMI = 5.0
+        const val MAX_BMI = 99.0
         const val DEFAULT_MEASUREMENT = "0"
         const val MIN_TEMPERATURE_F = 90.0
         const val MAX_TEMPERATURE_F = 110.0
@@ -112,18 +113,20 @@ class AnthropometryFragment : Fragment() {
         }
         viewModel.existingAnthropometry.observe(viewLifecycleOwner) { ben ->
             ben ?: return@observe
+            // STOP-964: wrong height and weight stay unlocked and show empty, to be entered again.
+            val reenterMeasurements = hasOutOfRangeBmi(ben)
             // Lock form FIRST so that setText below does not trigger the HWC alert in view mode
-            lockFormIfExistingData(ben)
+            if (!reenterMeasurements) lockFormIfExistingData(ben)
             binding.tvAgeGender.text = ben.getAgeGenderDisplayString()
             setPickerValue(
                 binding.weightPicker,
-                ben.weight?.formatOneDecimal() ?: DEFAULT_MEASUREMENT
+                ben.weight?.takeUnless { reenterMeasurements }?.formatOneDecimal() ?: DEFAULT_MEASUREMENT
             )
             setPickerValue(
                 binding.heightPicker,
-                ben.height?.formatOneDecimal() ?: DEFAULT_MEASUREMENT
+                ben.height?.takeUnless { reenterMeasurements }?.formatOneDecimal() ?: DEFAULT_MEASUREMENT
             )
-            binding.etBmi.setText(ben.bmi?.formatOneDecimal().orEmpty())
+            binding.etBmi.setText(ben.bmi?.takeUnless { reenterMeasurements }?.formatOneDecimal().orEmpty())
             binding.etTemperature.setText(ben.temperature?.formatOneDecimal().orEmpty())
             selectTemperatureRange(ben.temperature)
         }
@@ -194,12 +197,26 @@ class AnthropometryFragment : Fragment() {
             weightKg = binding.weightPicker.etNumberInput.text?.toString()
         )
         binding.etBmi.setText(bmi?.formatOneDecimal().orEmpty())
+        validateBmi()
     }
 
     private fun validateInput(): Boolean {
         return validateWeight(showBlankError = false) &&
             validateHeight(showBlankError = false) &&
+            validateBmi() &&
             validateTemperature(showBlankError = false)
+    }
+
+    // STOP-964: height and weight are each in range, but together can give an impossible BMI
+    // (30 cm, 250 kg = 2777.8) that the server cannot store, so the record never syncs.
+    private fun validateBmi(): Boolean {
+        val bmi = viewModel.calculateBmi(
+            heightCm = measurementOrNull(binding.heightPicker.etNumberInput.text?.toString()),
+            weightKg = measurementOrNull(binding.weightPicker.etNumberInput.text?.toString())
+        )
+        val valid = bmi == null || bmi in MIN_BMI..MAX_BMI
+        binding.tilBmi.error = if (valid) null else getString(R.string.bmi_should_be_between_5_99)
+        return valid
     }
 
     private fun validateWeight(showBlankError: Boolean): Boolean {
@@ -284,6 +301,16 @@ class AnthropometryFragment : Fragment() {
             else -> binding.rbTempNormal.isChecked = true
         }
         isUpdatingTemperatureSelection = false
+    }
+
+    // STOP-964: height and weight entered the wrong way round (e.g. 30 cm, 250 kg). Same check as
+    // BenDao's ANTHROPOMETRY_BMI_OUT_OF_RANGE, which keeps such a record out of "filled".
+    private fun hasOutOfRangeBmi(ben: org.piramalswasthya.stoptb.model.BenRegCache): Boolean {
+        val bmi = viewModel.calculateBmi(
+            heightCm = ben.height?.toString(),
+            weightKg = ben.weight?.toString()
+        ) ?: return false
+        return bmi !in MIN_BMI..MAX_BMI
     }
 
     private fun lockFormIfExistingData(ben: org.piramalswasthya.stoptb.model.BenRegCache) {
@@ -411,10 +438,6 @@ class AnthropometryFragment : Fragment() {
         super.onStart()
         activity?.let {
             when (it) {
-                is HomeActivity -> it.updateActionBar(
-                    R.drawable.ic__ncd,
-                    getString(R.string.anthropometry_screen)
-                )
                 is VolunteerActivity -> it.updateActionBar(
                     R.drawable.ic__ncd,
                     getString(R.string.anthropometry_screen)
@@ -426,7 +449,6 @@ class AnthropometryFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         if (viewModel.autoFlow) {
-            (activity as? HomeActivity)?.setToolbarNavigationVisible(true)
             (activity as? VolunteerActivity)?.setToolbarNavigationVisible(true)
         }
         _binding = null

@@ -12,75 +12,38 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.shareIn
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import org.piramalswasthya.stoptb.R
-import org.piramalswasthya.stoptb.configuration.GeneralOpdMasterConfig
 import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.TBDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
-import org.piramalswasthya.stoptb.database.shared_preferences.SyncRetryStore
+import org.piramalswasthya.stoptb.helpers.AmritApiCaller
 import org.piramalswasthya.stoptb.helpers.Konstants
-import org.piramalswasthya.stoptb.helpers.NetworkResponse
 import org.piramalswasthya.stoptb.helpers.SyncDailyStore
 import org.piramalswasthya.stoptb.helpers.logSyncModule
 import org.piramalswasthya.stoptb.helpers.logSyncSkip
-import org.piramalswasthya.stoptb.helpers.manualResultTextToStore
-import org.piramalswasthya.stoptb.helpers.serverResultOrNull
 import org.piramalswasthya.stoptb.model.BenRegCache
-import org.piramalswasthya.stoptb.model.ChestXrayResult
-import org.piramalswasthya.stoptb.model.ChiefComplaintMasterCache
 import org.piramalswasthya.stoptb.model.GeneralOpdCache
-import org.piramalswasthya.stoptb.model.GeneralOpdPrescription
-import org.piramalswasthya.stoptb.model.MtbResult
-import org.piramalswasthya.stoptb.model.OpdDrugMasters
-import org.piramalswasthya.stoptb.model.OpdMedicineDraft
 import org.piramalswasthya.stoptb.model.DiagnosticResultEntry
 import org.piramalswasthya.stoptb.model.OrderResultData
-import org.piramalswasthya.stoptb.model.OrderStatus
-import org.piramalswasthya.stoptb.model.RifResult
 import org.piramalswasthya.stoptb.model.TBConfirmedTreatmentCache
+import org.piramalswasthya.stoptb.model.OrderStatus
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
-import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
-import org.piramalswasthya.stoptb.model.VisitCategoryMasterCache
 import org.piramalswasthya.stoptb.network.AmritApiService
-import org.piramalswasthya.stoptb.network.DiagnosticBeneficiaryStatusData
-import org.piramalswasthya.stoptb.network.DiagnosticManualResultRequest
-import org.piramalswasthya.stoptb.network.DiagnosticOrderPushRequest
 import org.piramalswasthya.stoptb.network.GeneralOpdDrugResponse
-import org.piramalswasthya.stoptb.network.GeneralOpdRequestDTO
-import org.piramalswasthya.stoptb.network.GeneralOpdSaveRequest
 import org.piramalswasthya.stoptb.network.GetDataPaginatedRequest
-import org.piramalswasthya.stoptb.network.PatientRequest
 import org.piramalswasthya.stoptb.network.StopTbVillageRequest
 import org.piramalswasthya.stoptb.network.TBConfirmedRequestDTO
-import org.piramalswasthya.stoptb.network.TBDiagnosticsRequestDTO
-import org.piramalswasthya.stoptb.network.TBDiagnosticsSaveRequest
-import org.piramalswasthya.stoptb.network.TBScreeningRequestDTO
-import org.piramalswasthya.stoptb.network.TBScreeningSaveRequest
 import org.piramalswasthya.stoptb.network.TBSuspectedRequestDTO
 import org.piramalswasthya.stoptb.repositories.*
-import org.piramalswasthya.stoptb.repositories.TBRepo.Companion.PENDING_SYNC
 import org.piramalswasthya.stoptb.repositories.TBRepo.Companion.canRecoverChiefComplaints
 import org.piramalswasthya.stoptb.repositories.TBRepo.Companion.canRecoverGeneralOpdDrugs
 import org.piramalswasthya.stoptb.repositories.TBRepo.Companion.optChiefComplaintsOrNull
-import org.piramalswasthya.stoptb.utils.ServerDateParser
-import org.piramalswasthya.stoptb.utils.throttleLatest
 import org.piramalswasthya.stoptb.work.WorkerUtils
 import timber.log.Timber
 
@@ -94,17 +57,23 @@ class TbPullRepo @Inject constructor(
     private val tbDao: TBDao,
     private val benDao: BenDao,
     private val preferenceDao: PreferenceDao,
-    private val userRepo: UserRepo,
+    private val amritApiCaller: AmritApiCaller,
     private val tmcNetworkApiService: AmritApiService,
     private val database: InAppDb,
     @ApplicationContext private val context: Context,
     private val tbLocalRepo: TbLocalRepo,
     private val generalOpdRepo: GeneralOpdRepo,
     private val diagnosticOrderRepo: DiagnosticOrderRepo,
-    private val deviceIntegrationRepo: DeviceIntegrationRepo,
     private val tbPushRepo: TbPushRepo,
     private val benIdLocks: BenIdLocks
 ) {
+    private fun becamePending(before: TBDiagnosticsCache?, after: TBDiagnosticsCache): Boolean {
+        fun pending(status: String?) = status.equals(OrderStatus.PENDING.name, ignoreCase = true)
+        return (pending(after.xrayOrderStatus) && !pending(before?.xrayOrderStatus)) ||
+            (pending(after.trueNatOrderStatus) && !pending(before?.trueNatOrderStatus)) ||
+            (pending(after.rifOrderStatus) && !pending(before?.rifOrderStatus))
+    }
+
     private companion object {
         /**
          * Records per write transaction in the pull loops below.
@@ -124,110 +93,129 @@ class TbPullRepo @Inject constructor(
         const val pullWriteChunkSize = 500
     }
 
+    /**
+     * One TB getAll pull, shared by screening, General OPD, diagnostics, suspected and confirmed.
+     * Returns 1 when [save] saved the reply (or [save]'s own result), 0 for "No record found",
+     * [saveFailedResult] when [save] throws, -2 when the login had expired and the token was
+     * refreshed (the pull runs again next sync), and -1 for anything else. An HTTP 401 that
+     * reaches this function fails the pull: AmritApiCaller does not refresh on it, as before.
+     * (OkHttp's TokenAuthenticator may still refresh and resend a 401 before it gets here; that
+     * is unchanged.) Network and reply-parsing errors are thrown, except a timeout, which
+     * returns -2.
+     *
+     * The reply is parsed once, and its statusCode and errorMessage read with [readStatus] and
+     * [readErrorMessage], before it is checked for an expired login, so a reply they cannot
+     * read fails the same way as before. The statusCode read here is what AmritApiCaller checks.
+     */
+    private suspend fun pullTbModule(
+        module: String,
+        logTag: String,
+        request: suspend () -> retrofit2.Response<okhttp3.ResponseBody>,
+        readStatus: (JSONObject) -> Int,
+        readErrorMessage: (JSONObject) -> String,
+        save: suspend (JSONObject) -> Int,
+        saveFailedResult: Int = 0,
+        expiredStatusCodes: Set<Int> = AmritApiCaller.AUTH_EXPIRED_STATUS_CODES,
+        logNoRecordsCodes: Boolean = true,
+    ): Int {
+        var jsonObj: JSONObject? = null
+        var errorMessage = ""
+        var status = 0
+        try {
+            val result = amritApiCaller.call(
+                request = request,
+                readBody = { response ->
+                    if (response.code() != 200) {
+                        response.body()?.close()
+                        null
+                    } else {
+                        response.body()?.string()?.also { body ->
+                            val parsed = JSONObject(body)
+                            errorMessage = readErrorMessage(parsed)
+                            status = readStatus(parsed)
+                            jsonObj = parsed
+                        }
+                    }
+                },
+                refreshOnHttp401 = false,
+                expiredStatusCodes = expiredStatusCodes,
+                retryAfterRefresh = false,
+                // Already read in readBody: the body is not parsed again.
+                statusCodeOf = { status },
+            )
+            return when (tbPullReply(result)) {
+                is TbPullReply.Data -> {
+                    Timber.d("Pull from amrit $module : $status")
+                    when (tbPullStatus(status, errorMessage)) {
+                        TbPullStatus.SAVE -> try {
+                            save(jsonObj!!)
+                        } catch (e: CancellationException) {
+                            throw e // a cancelled pull must stop, not report 0 / -1 records
+                        } catch (e: Exception) {
+                            Timber.e(e, "$module entries not synced")
+                            logSyncModule(module, "PULL", "FAILURE", "reason" to e.javaClass.simpleName)
+                            saveFailedResult
+                        }
+
+                        TbPullStatus.NO_RECORDS -> {
+                            if (logNoRecordsCodes) {
+                                logSyncModule(module, "PULL", "NO_RECORDS_RETURNED",
+                                    "received" to 0, "saved" to 0, "httpCode" to 200, "backendStatus" to 5000)
+                            } else {
+                                logSyncModule(module, "PULL", "NO_RECORDS_RETURNED", "received" to 0, "saved" to 0)
+                            }
+                            0
+                        }
+
+                        TbPullStatus.FAILED -> {
+                            Timber.e("$logTag error : $status received, don't know what todo!?")
+                            -1
+                        }
+                    }
+                }
+
+                TbPullReply.TokenRefreshed -> {
+                    Timber.e("$logTag error : token refreshed, pull runs again next sync")
+                    -2
+                }
+
+                TbPullReply.Failed -> -1
+            }
+        } catch (e: CancellationException) {
+            throw e // a cancelled pull must stop, not report 0 / -1 records
+        } catch (e: SocketTimeoutException) {
+            Timber.e("$logTag error : $e")
+            return -2
+        } catch (e: IllegalStateException) {
+            Timber.e("$logTag error : $e")
+            return -1
+        }
+    }
+
     suspend fun getTBScreeningDetailsFromServer(): Int {
         return withContext(Dispatchers.IO) {
             val user =
                 preferenceDao.getLoggedInUser()
                     ?: throw IllegalStateException("No user logged in!!")
             val villageId = preferenceDao.getLocationRecord()?.village?.id ?: return@withContext 0
-            try {
-                val response = tmcNetworkApiService.getTBScreeningData(
-                    StopTbVillageRequest(
-                        providerServiceMapID = user.serviceMapId,
-                        villageID = villageId
+            pullTbModule(
+                module = "TB_SCREENING", logTag = "get_tb",
+                request = {
+                    tmcNetworkApiService.getTBScreeningData(
+                        StopTbVillageRequest(providerServiceMapID = user.serviceMapId, villageID = villageId)
                     )
-                )
-                val statusCode = response.code()
-                if (statusCode == 200) {
-                    val responseString = response.body()?.string()
-                    if (responseString != null) {
-                        val jsonObj = JSONObject(responseString)
-                        val errorMessage = jsonObj.optString("errorMessage")
-                        val responseStatusCode = jsonObj.optInt("statusCode")
-                        Timber.d("Pull from amrit tb screening data : $responseStatusCode")
-                        when (responseStatusCode) {
-                            200 -> {
-                                try {
-                                    val saved = saveTBScreeningCacheFromNewResponse(jsonObj)
-                                    logSyncModule("TB_SCREENING", "PULL", "SUCCESS",
-                                        "received" to getStopTbDataArray(jsonObj).length(), "saved" to saved.size,
-                                        "skipped" to getStopTbDataArray(jsonObj).length() - saved.size)
-                                } catch (e: CancellationException) {
-                                    throw e // a cancelled pull must stop, not report 0 / -1 records
-                                } catch (e: Exception) {
-                                    Timber.d("TB Screening entries not synced $e")
-                                    logSyncModule("TB_SCREENING", "PULL", "FAILURE", "reason" to e.javaClass.simpleName)
-                                    return@withContext 0
-                                }
-
-                                return@withContext 1
-                            }
-
-                            401,5002 -> {
-                                if (userRepo.refreshTokenTmc(
-                                        user.userName, user.password
-                                    )
-                                ) throw SocketTimeoutException("Refreshed Token!")
-                                else throw IllegalStateException("User Logged out!!")
-                            }
-
-                            5000 -> {
-                                if (errorMessage == "No record found") {
-                                    logSyncModule("TB_SCREENING", "PULL", "NO_RECORDS_RETURNED",
-                                        "received" to 0, "saved" to 0, "httpCode" to statusCode,
-                                        "backendStatus" to 5000)
-                                    return@withContext 0
-                                }
-                            }
-
-                            else -> {
-                                throw IllegalStateException("$responseStatusCode received, dont know what todo!?")
-                            }
-                        }
-                    }
-                }
-
-            } catch (e: CancellationException) {
-                throw e // a cancelled pull must stop, not report 0 / -1 records
-            } catch (e: SocketTimeoutException) {
-                Timber.e("get_tb error : $e")
-                return@withContext -2
-
-            } catch (e: java.lang.IllegalStateException) {
-                Timber.e("get_tb error : $e")
-                return@withContext -1
-            }
-            -1
+                },
+                readStatus = { it.optInt("statusCode") },
+                readErrorMessage = { it.optString("errorMessage") },
+                save = { jsonObj ->
+                    val saved = saveTBScreeningCacheFromNewResponse(jsonObj)
+                    logSyncModule("TB_SCREENING", "PULL", "SUCCESS",
+                        "received" to getStopTbDataArray(jsonObj).length(), "saved" to saved.size,
+                        "skipped" to getStopTbDataArray(jsonObj).length() - saved.size)
+                    1
+                },
+            )
         }
-    }
-
-    private suspend fun saveTBScreeningCacheFromResponse(dataObj: String): MutableList<TBScreeningCache> {
-        val tbScreeningList = mutableListOf<TBScreeningCache>()
-        var requestDTO = Gson().fromJson(dataObj, TBScreeningRequestDTO::class.java)
-        database.withTransaction {
-            requestDTO?.tbScreeningList?.forEach { tbScreeningDTO ->
-                tbScreeningDTO.visitDate?.let {
-                    var tbScreeningCache: TBScreeningCache? =
-                        tbDao.getTbScreening(
-                            tbScreeningDTO.benId,
-                            getLongFromDate(tbScreeningDTO.visitDate),
-                            getLongFromDate(tbScreeningDTO.visitDate) - 19_800_000
-                        )
-                    val cache = tbScreeningDTO.toCache()
-                    if (shouldApplyServerRecord(
-                            tbScreeningCache?.syncState,
-                            tbScreeningCache?.serverUpdatedDate,
-                            cache.serverUpdatedDate ?: 0L
-                        )
-                    ) {
-                        benDao.getBen(tbScreeningDTO.benId)?.let {
-                            tbDao.saveTbScreening(cache)
-                        }
-                    }
-                }
-            }
-        }
-        return tbScreeningList
     }
 
     suspend fun getGeneralOpdDetailsFromServer(): Int {
@@ -235,66 +223,20 @@ class TbPullRepo @Inject constructor(
             val user =
                 preferenceDao.getLoggedInUser()
                     ?: throw IllegalStateException("No user logged in!!")
-            try {
-                val response = tmcNetworkApiService.getGeneralOpdData(
-                    StopTbVillageRequest(
-                        providerServiceMapID = user.serviceMapId,
-                        villageID = preferenceDao.getLocationRecord()?.village?.id ?: return@withContext 0
+            val villageId = preferenceDao.getLocationRecord()?.village?.id ?: return@withContext 0
+            pullTbModule(
+                module = "GENERAL_OPD", logTag = "get_general_opd",
+                request = {
+                    tmcNetworkApiService.getGeneralOpdData(
+                        StopTbVillageRequest(providerServiceMapID = user.serviceMapId, villageID = villageId)
                     )
-                )
-                val statusCode = response.code()
-                if (statusCode == 200) {
-                    val responseString = response.body()?.string()
-                    if (responseString != null) {
-                        val jsonObj = JSONObject(responseString)
-                        val errorMessage = jsonObj.optString("errorMessage")
-                        when (val responseStatusCode = jsonObj.getInt("statusCode")) {
-                            200 -> {
-                                try {
-                                    return@withContext if (saveGeneralOpdCacheFromNewResponse(jsonObj)) 1 else -1
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    Timber.e(e, "General OPD entries not synced")
-                                    logSyncModule("GENERAL_OPD", "PULL", "FAILURE", "reason" to e.javaClass.simpleName)
-                                    return@withContext -1
-                                }
-                            }
-
-                            401, 5002 -> {
-                                if (userRepo.refreshTokenTmc(
-                                        user.userName,
-                                        user.password
-                                    )
-                                ) throw SocketTimeoutException("Refreshed Token!")
-                                else throw IllegalStateException("User Logged out!!")
-                            }
-
-                            5000 -> {
-                                if (errorMessage == "No record found") {
-                                    logSyncModule("GENERAL_OPD", "PULL", "NO_RECORDS_RETURNED",
-                                        "received" to 0, "saved" to 0, "httpCode" to statusCode,
-                                        "backendStatus" to 5000)
-                                    return@withContext 0
-                                }
-                            }
-
-                            else -> {
-                                throw IllegalStateException("$responseStatusCode received, dont know what todo!?")
-                            }
-                        }
-                    }
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: SocketTimeoutException) {
-                Timber.e("get_general_opd error : $e")
-                return@withContext -2
-            } catch (e: IllegalStateException) {
-                Timber.e("get_general_opd error : $e")
-                return@withContext -1
-            }
-            -1
+                },
+                readStatus = { it.getInt("statusCode") },
+                readErrorMessage = { it.optString("errorMessage") },
+                save = { jsonObj -> if (saveGeneralOpdCacheFromNewResponse(jsonObj)) 1 else -1 },
+                // General OPD returned -1, not 0, when saving failed.
+                saveFailedResult = -1,
+            )
         }
     }
 
@@ -352,20 +294,16 @@ class TbPullRepo @Inject constructor(
 
         // Sorted TrueNat -> RIF -> X-ray and resolved to the local beneficiary; an older row than
         // an order this tablet just created is dropped.
-        data class FeedOrder(val ben: BenRegCache, val localType: String, val data: OrderResultData)
+        data class FeedOrder(val ben: BenRegCache, val localType: String, val serverRowId: Long, val data: OrderResultData)
         val bulk = ArrayList<FeedOrder>()
-        // benRegId has no index: resolve the page's keys in one query (was a full-table scan per
-        // order), then load each beneficiary by its primary key. A key that is not a benRegId
-        // falls back to a beneficiaryId lookup, as before.
-        val benIdByRegId = latest.keys.map { (benKey, _) -> benKey }.distinct().chunked(500)
-            .flatMap { regIds -> benDao.getBenIdsByRegIds(regIds) }
-            .associate { mapping -> mapping.benRegId to mapping.beneficiaryId }
+        // The feed's beneficiaryId is the beneficiary's beneficiaryId (the id order/push sends),
+        // so it is looked up by primary key only; reading it as a benRegId could pick another patient.
         for ((key, value) in latest.entries.sortedBy { typeOrder.indexOf(it.key.second) }) {
             val (benKey, localType) = key
-            val ben = benDao.getBen(benIdByRegId[benKey] ?: benKey) ?: continue
+            val ben = benDao.getBen(benKey) ?: continue
             // Nothing to fetch later: the tablet's newer order reaches the feed on its own.
-            if (isOlderThanLocalOrder(ben.beneficiaryId, localType, value.second, now)) continue
-            bulk += FeedOrder(ben, localType, value.second)
+            if (isOlderThanLocalOrder(ben.beneficiaryId, localType, value.first, value.second, now)) continue
+            bulk += FeedOrder(ben, localType, value.first, value.second)
         }
 
         // One set of locks and one write transaction for the page. Applying each order on its own
@@ -375,9 +313,8 @@ class TbPullRepo @Inject constructor(
         // order. Rows that come out unchanged are not written at all, so a page that only
         // repeats what the tablet already holds costs no writes.
         var applied = 0
+        var newPendingOrder = false
         if (bulk.isNotEmpty()) {
-            val truenatIntegrated = deviceIntegrationRepo.isTruenatIntegrated()
-            val hubCreates = deviceIntegrationRepo.hubCreatesOrders()
             var bulkApplied = 0
             // Households of beneficiaries this page confirms. saveTBSuspected() selects "Contact of
             // Known TB" on their members' screenings; this path writes TB_SUSPECTED directly, so
@@ -391,21 +328,24 @@ class TbPullRepo @Inject constructor(
                         // Checked again under the lock: diagnosticOrderRepo.createOrder() saves a new order and records
                         // its time under this same lock, so one placed after the page was sorted
                         // above shows here, and the older feed row must not overwrite it.
-                        if (isOlderThanLocalOrder(benId, order.localType, order.data, System.currentTimeMillis())) continue
+                        if (isOlderThanLocalOrder(benId, order.localType, order.serverRowId, order.data, System.currentTimeMillis())) continue
                         val rawStatus = order.data.status
                         val status = if (rawStatus.isNullOrBlank()) "IN_PROGRESS" else rawStatus
                         val existing = tbDao.getTbDiagnosticsByBenId(benId)
-                        val merged = diagnosticOrderRepo.mergeOrderResult(existing, benId, order.localType, order.data, status, truenatIntegrated, hubCreates)
-                        // Enqueued before the row is saved, as before: WorkManager keeps the work
-                        // across a restart, so the referral is not lost if the process dies after
-                        // the completed X-ray is stored.
-                        if (merged.triggerTrueNat) {
-                            WorkerUtils.triggerDiagnosticOrderPushWorkers(context, benId, listOf("SPUTUM_TRUENAT"))
+                        // A late change to an order the row has already moved past.
+                        if (OrderResultMerger.isOlderThanStoredOrder(existing, order.localType, order.serverRowId.takeIf { it > 0 })) {
+                            if (skipKey in skippedBefore) appliedSkipKeys += skipKey
+                            continue
                         }
-                        val synced = merged.cache.copy(syncState = SyncState.SYNCED)
+                        val merged = OrderResultMerger.mergeOrderResult(
+                            existing, benId, order.localType, order.data, status,
+                            serverRowId = order.serverRowId.takeIf { it > 0 }
+                        )
+                        val synced = merged.copy(syncState = SyncState.SYNCED)
                         if (synced != existing) tbDao.saveTbDiagnostics(synced)
+                        if (becamePending(existing, synced)) newPendingOrder = true
                         val existingSuspected = tbDao.getTbSuspected(benId)
-                        val suspected = diagnosticOrderRepo.suspectedFromDiagnostics(existingSuspected, benId, synced)
+                        val suspected = suspectedFromDiagnostics(existingSuspected, benId, synced)
                         if (suspected != null) {
                             order.ben.gpsLatitude?.let { suspected.latitude = it }
                             order.ben.gpsLongitude?.let { suspected.longitude = it }
@@ -435,6 +375,10 @@ class TbPullRepo @Inject constructor(
         }
         preferenceDao.removeFeedSkippedOrders(appliedSkipKeys)
 
+        // The poll worker stops when nothing is pending; a new device order (made by the hub from an
+        // uploaded screening) restarts it, so results still arrive if the feed later stops.
+        if (newPendingOrder) WorkerUtils.triggerDiagnosticResultPollWorker(context)
+
         if (applied > 0) {
             // Pushes whatever TB_SUSPECTED rows are waiting, including ones an earlier failed
             // upload left behind; it returns at once when there are none.
@@ -447,31 +391,6 @@ class TbPullRepo @Inject constructor(
             }
         }
         applied
-    }
-
-    /**
-     * The orders the feed skipped inside the grace period whose grace period has now ended, as
-     * (benId, order type) pairs ready for [fetchOrderResult]. They stay recorded until
-     * [ackFeedSkippedOrder] (after a successful fetch) or a later feed row for the same order, so
-     * a failed or interrupted fetch is tried again on the next run. After a restart the creation
-     * time is gone, so the pair is due straight away.
-     */
-    fun feedSkippedOrdersPastGrace(): List<Pair<Long, String>> {
-        val now = System.currentTimeMillis()
-        return preferenceDao.getFeedSkippedOrders().mapNotNull { entry ->
-            val benId = entry.substringBefore('|').toLongOrNull()
-            val type = entry.substringAfter('|', "")
-            if (benId == null || type.isEmpty()) {
-                preferenceDao.removeFeedSkippedOrder(entry)
-                return@mapNotNull null
-            }
-            val createdAt = diagnosticOrderRepo.orderCreatedTimestamps["${benId}_$type"]
-            if (createdAt == null || now - createdAt >= diagnosticOrderRepo.ORDER_STATUS_GRACE_PERIOD_MS) benId to type else null
-        }
-    }
-
-    fun ackFeedSkippedOrder(benId: Long, type: String) {
-        preferenceDao.removeFeedSkippedOrder(diagnosticOrderRepo.feedSkippedKey(benId, type))
     }
 
     private val nikshayBackfillDone = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -534,22 +453,19 @@ class TbPullRepo @Inject constructor(
         )
     }
 
-    private suspend fun isOlderThanLocalOrder(benId: Long, localType: String, data: OrderResultData, now: Long): Boolean {
+    private suspend fun isOlderThanLocalOrder(
+        benId: Long, localType: String, serverRowId: Long, data: OrderResultData, now: Long
+    ): Boolean {
         val createdAt = diagnosticOrderRepo.orderCreatedTimestamps["${benId}_$localType"] ?: return false
         if (now - createdAt >= diagnosticOrderRepo.ORDER_STATUS_GRACE_PERIOD_MS) return false
+        val stored = tbDao.getTbDiagnosticsByBenId(benId)
+        // A newer order than the one just created (e.g. a server reorder) is never dropped: the feed
+        // won't send its row again.
+        if (OrderResultMerger.isNewerThanStoredOrder(stored, localType, serverRowId.takeIf { it > 0 })) return false
         val feedOrderId = data.externalOrderId.asValidOrderId() ?: return true
-        val localOrderId = localOrderIdFor(benId, localType) ?: return true
+        val localOrderId = stored?.orderIdFor(localType).asValidOrderId() ?: return true
         return feedOrderId != localOrderId
     }
-
-    private suspend fun localOrderIdFor(benId: Long, localType: String): String? =
-        tbDao.getTbDiagnosticsByBenId(benId)?.let { diag ->
-            when {
-                localType.equals("XRAY_CHEST", ignoreCase = true) -> diag.xrayOrderId
-                localType.equals("MDR_RIF", ignoreCase = true) -> diag.rifOrderId
-                else -> diag.trueNatOrderId
-            }
-        }.asValidOrderId()
 
     private fun feedResponse(records: JSONArray): JSONObject =
         JSONObject().put("statusCode", 200).put("data", JSONObject().put("data", records))
@@ -614,6 +530,15 @@ class TbPullRepo @Inject constructor(
                     val existing = existingByBenId[benId]
                     val serverUpdatedDate = getServerUpdatedDate(item)
                     if (!shouldApplyServerRecord(existing?.syncState, existing?.serverUpdatedDate, serverUpdatedDate)) {
+                        // Still learn the visitCode, so the next re-send updates this hub row.
+                        val serverVisitCode = item.optPositiveLongOrNull("visitCode")
+                        if (existing != null && existing.visitCode == null && serverVisitCode != null) {
+                            val learned = existing.copy(visitCode = serverVisitCode)
+                            existingByBenId[benId] = learned
+                            // A row written earlier in this chunk is saved below, so carry the code there.
+                            if (benId in pendingWrites) pendingWrites[benId] = learned
+                            else tbDao.setTbScreeningVisitCode(existing.id, serverVisitCode)
+                        }
                         logTbSkip("TB_SCREENING", item, null,
                             if (existing?.syncState != SyncState.SYNCED) "LOCAL_PENDING_EDITS_PROTECTED"
                             else "SERVER_VERSION_NOT_NEWER", existing?.syncState,
@@ -657,7 +582,8 @@ class TbPullRepo @Inject constructor(
                         hivStatusId = item.optIntOrNull("hivStatusId"),
                         hivStatus = item.optStringOrNull("hivStatus"),
                         serverUpdatedDate = serverUpdatedDate.takeIf { it > 0L },
-                        syncState = SyncState.SYNCED
+                        syncState = SyncState.SYNCED,
+                        visitCode = item.optPositiveLongOrNull("visitCode") ?: existing?.visitCode
                     )
                     existingByBenId[benId] = cache
                     pendingWrites[benId] = cache
@@ -668,29 +594,6 @@ class TbPullRepo @Inject constructor(
             }
         }
         return tbScreeningList
-    }
-
-    private suspend fun saveGeneralOpdCacheFromResponse(dataObj: String): MutableList<GeneralOpdCache> {
-        val generalOpdList = mutableListOf<GeneralOpdCache>()
-        val requestDTO = Gson().fromJson(dataObj, GeneralOpdRequestDTO::class.java)
-        database.withTransaction {
-            requestDTO?.generalOpdList?.forEach { generalOpdDTO ->
-                val existing = tbDao.getGeneralOpd(generalOpdDTO.benId)
-                val cache = generalOpdDTO.toCache()
-                if (shouldApplyServerRecord(
-                        existing?.syncState,
-                        existing?.serverUpdatedDate,
-                        cache.serverUpdatedDate ?: 0L
-                    )
-                ) {
-                    benDao.getBen(generalOpdDTO.benId)?.let {
-                        tbDao.saveGeneralOpd(cache)
-                        generalOpdList.add(cache)
-                    }
-                }
-            }
-        }
-        return generalOpdList
     }
 
     private suspend fun saveGeneralOpdCacheFromNewResponse(jsonObj: JSONObject): Boolean {
@@ -813,100 +716,25 @@ class TbPullRepo @Inject constructor(
             val user =
                 preferenceDao.getLoggedInUser()
                     ?: throw IllegalStateException("No user logged in!!")
-            try {
-                val response = tmcNetworkApiService.getTBDiagnosticsData(
-                    StopTbVillageRequest(
-                        providerServiceMapID = user.serviceMapId,
-                        villageID = preferenceDao.getLocationRecord()?.village?.id ?: return@withContext 0
+            val villageId = preferenceDao.getLocationRecord()?.village?.id ?: return@withContext 0
+            pullTbModule(
+                module = "TB_DIAGNOSTICS", logTag = "get_tb_diagnostics",
+                request = {
+                    tmcNetworkApiService.getTBDiagnosticsData(
+                        StopTbVillageRequest(providerServiceMapID = user.serviceMapId, villageID = villageId)
                     )
-                )
-                if (response.code() == 200) {
-                    val responseString = response.body()?.string()
-                    if (responseString != null) {
-                        val jsonObj = JSONObject(responseString)
-                        val errorMessage = jsonObj.optString("errorMessage")
-                        when (val responseStatusCode = jsonObj.getInt("statusCode")) {
-                            200 -> {
-                                try {
-                                    val saved = saveTBDiagnosticsCacheFromNewResponse(jsonObj)
-                                    logSyncModule("TB_DIAGNOSTICS", "PULL", "SUCCESS",
-                                        "received" to getStopTbDataArray(jsonObj).length(), "saved" to saved.size,
-                                        "skipped" to getStopTbDataArray(jsonObj).length() - saved.size)
-                                } catch (e: CancellationException) {
-                                    throw e // a cancelled pull must stop, not report 0 / -1 records
-                                } catch (e: Exception) {
-                                    Timber.d("TB Diagnostics entries not synced $e")
-                                    logSyncModule("TB_DIAGNOSTICS", "PULL", "FAILURE", "reason" to e.javaClass.simpleName)
-                                    return@withContext 0
-                                }
-                                return@withContext 1
-                            }
-
-                            401, 5002 -> {
-                                if (userRepo.refreshTokenTmc(user.userName, user.password)) {
-                                    throw SocketTimeoutException("Refreshed Token!")
-                                } else {
-                                    throw IllegalStateException("User Logged out!!")
-                                }
-                            }
-
-                            5000 -> {
-                                if (errorMessage == "No record found") {
-                                    logSyncModule("TB_DIAGNOSTICS", "PULL", "NO_RECORDS_RETURNED",
-                                        "received" to 0, "saved" to 0, "httpCode" to response.code(),
-                                        "backendStatus" to 5000)
-                                    return@withContext 0
-                                }
-                            }
-
-                            else -> {
-                                throw IllegalStateException("$responseStatusCode received, don't know what todo!?")
-                            }
-                        }
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e // a cancelled pull must stop, not report 0 / -1 records
-            } catch (e: SocketTimeoutException) {
-                Timber.e("get_tb_diagnostics error : $e")
-                return@withContext -2
-            } catch (e: IllegalStateException) {
-                Timber.e("get_tb_diagnostics error : $e")
-                return@withContext -1
-            }
-            -1
+                },
+                readStatus = { it.getInt("statusCode") },
+                readErrorMessage = { it.optString("errorMessage") },
+                save = { jsonObj ->
+                    val saved = saveTBDiagnosticsCacheFromNewResponse(jsonObj)
+                    logSyncModule("TB_DIAGNOSTICS", "PULL", "SUCCESS",
+                        "received" to getStopTbDataArray(jsonObj).length(), "saved" to saved.size,
+                        "skipped" to getStopTbDataArray(jsonObj).length() - saved.size)
+                    1
+                },
+            )
         }
-    }
-
-    private suspend fun saveTBDiagnosticsCacheFromResponse(dataObj: String): MutableList<TBDiagnosticsCache> {
-        val tbDiagnosticsList = mutableListOf<TBDiagnosticsCache>()
-        val requestDTO = Gson().fromJson(dataObj, TBDiagnosticsRequestDTO::class.java)
-        database.withTransaction {
-            requestDTO?.tbDiagnosticsList?.forEach { tbDiagnosticsDTO ->
-                tbDiagnosticsDTO.visitDate?.let {
-                    val tbDiagnosticsCache: TBDiagnosticsCache? =
-                        tbDao.getTbDiagnostics(
-                            tbDiagnosticsDTO.benId,
-                            getLongFromDate(tbDiagnosticsDTO.visitDate),
-                            getLongFromDate(tbDiagnosticsDTO.visitDate) - 19_800_000
-                        )
-                    val cache = tbDiagnosticsDTO.toCache()
-                    if (shouldApplyServerRecord(
-                            tbDiagnosticsCache?.syncState,
-                            tbDiagnosticsCache?.serverUpdatedDate,
-                            cache.serverUpdatedDate ?: 0L
-                        )
-                    ) {
-                        benDao.getBen(tbDiagnosticsDTO.benId)?.let {
-                            tbDao.saveTbDiagnostics(cache)
-                            benDao.linkNikshayId(cache.benId, cache.nikshayId)
-                            tbDiagnosticsList.add(cache)
-                        }
-                    }
-                }
-            }
-        }
-        return tbDiagnosticsList
     }
 
     private suspend fun saveTBDiagnosticsCacheFromNewResponse(jsonObj: JSONObject): MutableList<TBDiagnosticsCache> {
@@ -969,6 +797,8 @@ class TbPullRepo @Inject constructor(
                                 existing?.serverUpdatedDate, serverUpdatedDate)
                             continue
                         }
+                        val pulledXrayOrderId = item.optStringOrNull("xrayOrderId") ?: existing?.xrayOrderId
+                        val pulledTrueNatOrderId = item.optStringOrNull("trueNatOrderId") ?: existing?.trueNatOrderId
                         val cache = (existing ?: TBDiagnosticsCache(benId = benId)).copy(
                             visitDate = visitDate,
                             nikshayId = item.optStringOrNull("nikshayId") ?: existing?.nikshayId,
@@ -978,9 +808,12 @@ class TbPullRepo @Inject constructor(
                             naatResult = item.optStringOrNull("truenatResult") ?: existing?.naatResult,
                             recommendedForLiquidCultureTest = item.optNullableBoolean("recommendedForLiquidCulture") ?: existing?.recommendedForLiquidCultureTest,
                             liquidCultureResult = item.optStringOrNull("liquidCultureResult") ?: existing?.liquidCultureResult,
-                            xrayOrderId = item.optStringOrNull("xrayOrderId") ?: existing?.xrayOrderId,
+                            xrayOrderId = pulledXrayOrderId,
+                            // The row id belongs to the old order once the order id changes.
+                            xrayOrderServerId = existing?.xrayOrderServerId?.takeIf { pulledXrayOrderId == existing.xrayOrderId },
                             xrayOrderStatus = item.optStringOrNull("xrayOrderStatus") ?: existing?.xrayOrderStatus,
-                            trueNatOrderId = item.optStringOrNull("trueNatOrderId") ?: existing?.trueNatOrderId,
+                            trueNatOrderId = pulledTrueNatOrderId,
+                            trueNatOrderServerId = existing?.trueNatOrderServerId?.takeIf { pulledTrueNatOrderId == existing.trueNatOrderId },
                             trueNatOrderStatus = item.optStringOrNull("trueNatOrderStatus") ?: existing?.trueNatOrderStatus,
                             trueNatRifResult = item.optStringOrNull("trueNatRifResult") ?: existing?.trueNatRifResult,
                             rifOrderId = item.optStringOrNull("rifOrderId") ?: existing?.rifOrderId,
@@ -1012,81 +845,31 @@ class TbPullRepo @Inject constructor(
             val user =
                 preferenceDao.getLoggedInUser()
                     ?: throw IllegalStateException("No user logged in!!")
-            val lastTimeStamp = preferenceDao.getLastSyncedTimeStamp()
-            try {
-                val villageId = preferenceDao.getLocationRecord()?.village?.id
-                val response = tmcNetworkApiService.getTBSuspectedData(
-                    GetDataPaginatedRequest(
-                        ashaId = user.userId,
-                        pageNo = 0,
-                        fromDate = BenRepo.getCurrentDate(Konstants.defaultTimeStamp),
-                        toDate = getCurrentDate(),
-                        providerServiceMapID = user.serviceMapId,
-                        villageID = villageId
+            val villageId = preferenceDao.getLocationRecord()?.village?.id
+            pullTbModule(
+                module = "TB_SUSPECTED", logTag = "get_tb",
+                request = {
+                    tmcNetworkApiService.getTBSuspectedData(
+                        GetDataPaginatedRequest(
+                            ashaId = user.userId,
+                            pageNo = 0,
+                            fromDate = BenRepo.getCurrentDate(Konstants.defaultTimeStamp),
+                            toDate = getCurrentDate(),
+                            providerServiceMapID = user.serviceMapId,
+                            villageID = villageId
+                        )
                     )
-                )
-                val statusCode = response.code()
-                if (statusCode == 200) {
-                    val responseString = response.body()?.string()
-                    if (responseString != null) {
-                        val jsonObj = JSONObject(responseString)
-
-                        val errorMessage = jsonObj.getString("errorMessage")
-                        val responseStatusCode = jsonObj.getInt("statusCode")
-                        Timber.d("Pull from amrit tb suspected data : $responseStatusCode")
-                        when (responseStatusCode) {
-                            200 -> {
-                                try {
-                                    val dataObj = jsonObj.getString("data")
-                                    val saved = saveTBSuspectedCacheFromResponse(dataObj)
-                                    logSyncModule("TB_SUSPECTED", "PULL", "SUCCESS", "saved" to saved.size,
-                                        "received" to null)
-                                } catch (e: CancellationException) {
-                                    throw e // a cancelled pull must stop, not report 0 / -1 records
-                                } catch (e: Exception) {
-                                    Timber.d("TB Suspected entries not synced $e")
-                                    logSyncModule("TB_SUSPECTED", "PULL", "FAILURE", "reason" to e.javaClass.simpleName)
-                                    return@withContext 0
-                                }
-
-                                return@withContext 1
-                            }
-
-                            401,5002 -> {
-                                if (userRepo.refreshTokenTmc(
-                                        user.userName, user.password
-                                    )
-                                ) throw SocketTimeoutException("Refreshed Token!")
-                                else throw IllegalStateException("User Logged out!!")
-                            }
-
-                            5000 -> {
-                                if (errorMessage == "No record found") {
-                                    logSyncModule("TB_SUSPECTED", "PULL", "NO_RECORDS_RETURNED",
-                                        "received" to 0, "saved" to 0, "httpCode" to statusCode,
-                                        "backendStatus" to 5000)
-                                    return@withContext 0
-                                }
-                            }
-
-                            else -> {
-                                throw IllegalStateException("$responseStatusCode received, don't know what todo!?")
-                            }
-                        }
-                    }
-                }
-
-            } catch (e: CancellationException) {
-                throw e // a cancelled pull must stop, not report 0 / -1 records
-            } catch (e: SocketTimeoutException) {
-                Timber.e("get_tb error : $e")
-                return@withContext -2
-
-            } catch (e: java.lang.IllegalStateException) {
-                Timber.e("get_tb error : $e")
-                return@withContext -1
-            }
-            -1
+                },
+                readStatus = { it.getInt("statusCode") },
+                // getString, as before: a reply without errorMessage fails the pull.
+                readErrorMessage = { it.getString("errorMessage") },
+                save = { jsonObj ->
+                    val saved = saveTBSuspectedCacheFromResponse(jsonObj.getString("data"))
+                    logSyncModule("TB_SUSPECTED", "PULL", "SUCCESS", "saved" to saved.size,
+                        "received" to null)
+                    1
+                },
+            )
         }
     }
 
@@ -1179,78 +962,32 @@ class TbPullRepo @Inject constructor(
     suspend fun getTbConfirmedDetailsFromServer(): Int {
         return withContext(Dispatchers.IO) {
 
+            // Unlike the other pulls, any error (no user, network, bad reply) returns -1 here.
             try {
+                preferenceDao.getLoggedInUser()
+                    ?: throw IllegalStateException("No user logged in!!")
 
-                val user =
-                    preferenceDao.getLoggedInUser()
-                        ?: throw IllegalStateException("No user logged in!!")
-
-                val response = tmcNetworkApiService.getTBConfirmedData()
-                val statusCode = response.code()
-
-                if (statusCode == 200) {
-                    val responseString = response.body()?.string()
-
-                    if (responseString != null) {
-                        val jsonObj = JSONObject(responseString)
-
-                        val errorMessage = jsonObj.getString("errorMessage")
-                        val responseStatusCode = jsonObj.getInt("statusCode")
-
-                        when (responseStatusCode) {
-                            200 -> {
-                                try {
-                                    val dataObj = jsonObj.getString("data")
-
-                                    val saved = saveTBConfirmedCacheFromResponse(dataObj)
-                                    logSyncModule("TB_CONFIRMED", "PULL", "SUCCESS", "saved" to saved.size,
-                                        "received" to null)
-
-                                } catch (e: CancellationException) {
-                                    throw e // a cancelled pull must stop, not report 0 / -1 records
-                                } catch (e: Exception) {
-                                    Timber.e(e, "TBConfirmed: Error while saving data")
-                                    logSyncModule("TB_CONFIRMED", "PULL", "FAILURE", "reason" to e.javaClass.simpleName)
-                                    return@withContext 0
-                                }
-
-                                return@withContext 1
-                            }
-
-                            5002 -> {
-                                if (userRepo.refreshTokenTmc(user.userName, user.password))
-                                    throw SocketTimeoutException("Refreshed Token!")
-                                else
-                                    throw IllegalStateException("User Logged out!!")
-                            }
-
-                            5000 -> {
-                                if (errorMessage == "No record found") {
-                                    logSyncModule("TB_CONFIRMED", "PULL", "NO_RECORDS_RETURNED",
-                                        "received" to 0, "saved" to 0)
-                                    return@withContext 0
-                                }
-                            }
-
-                            else -> {
-                                throw IllegalStateException("$responseStatusCode received, don't know what todo!?")
-                            }
-                        }
-                    }
-                }
-
+                pullTbModule(
+                    module = "TB_CONFIRMED", logTag = "get_tb_confirmed",
+                    request = { tmcNetworkApiService.getTBConfirmedData() },
+                    readStatus = { it.getInt("statusCode") },
+                    readErrorMessage = { it.getString("errorMessage") },
+                    // Only 5002 refreshed the token here; a body statusCode 401 failed the pull.
+                    expiredStatusCodes = setOf(5002),
+                    // This pull logged no HTTP / backend code for "No record found".
+                    logNoRecordsCodes = false,
+                    save = { jsonObj ->
+                        val saved = saveTBConfirmedCacheFromResponse(jsonObj.getString("data"))
+                        logSyncModule("TB_CONFIRMED", "PULL", "SUCCESS", "saved" to saved.size,
+                            "received" to null)
+                        1
+                    },
+                )
             } catch (e: CancellationException) {
                 throw e // a cancelled pull must stop, not report 0 / -1 records
-            } catch (e: SocketTimeoutException) {
-                return@withContext -2
-
-            } catch (e: IllegalStateException) {
-                return@withContext -1
             } catch (e: Exception) {
-                return@withContext -1
+                -1
             }
-
-            -1
         }
     }
 

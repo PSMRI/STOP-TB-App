@@ -16,6 +16,7 @@ import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.helpers.MyContextWrapper
 import org.piramalswasthya.stoptb.helpers.NetworkResponse
 import org.piramalswasthya.stoptb.helpers.TokenExpiryManager
+import org.piramalswasthya.stoptb.helpers.TokenRefreshGate
 import org.piramalswasthya.stoptb.model.LocationEntity
 import org.piramalswasthya.stoptb.model.LocationRecord
 import org.piramalswasthya.stoptb.model.User
@@ -201,7 +202,25 @@ class UserRepo @Inject constructor(
         return util.encrypt(password)
     }
 
-    suspend fun refreshTokenTmc(userName: String, password: String): Boolean {
+    /**
+     * Refreshes the Amrit token. Concurrent callers share one refresh: a caller that waited
+     * while another refreshed reuses that token instead of calling the server again.
+     */
+    suspend fun refreshTokenTmc(userName: String, password: String): Boolean =
+        TokenRefreshGate.refreshOnce(currentJwt = { preferenceDao.getJWTAmritToken() }) {
+            refreshTokenTmcUnlocked(userName, password)
+        }
+
+    /**
+     * Same, for a request rejected as expired that was sent with [sentJwt]: if the token has
+     * changed since then, it was already refreshed and is reused without calling the server.
+     */
+    suspend fun refreshTokenTmc(userName: String, password: String, sentJwt: String?): Boolean =
+        TokenRefreshGate.refreshOnce(sentJwt = sentJwt, currentJwt = { preferenceDao.getJWTAmritToken() }) {
+            refreshTokenTmcUnlocked(userName, password)
+        }
+
+    private suspend fun refreshTokenTmcUnlocked(userName: String, password: String): Boolean {
         return withContext(Dispatchers.IO) {
             if (tokenExpiryManager.loginRequired.value) return@withContext false
             try {

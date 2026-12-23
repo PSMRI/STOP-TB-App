@@ -11,10 +11,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.piramalswasthya.stoptb.database.room.InAppDb
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.utils.CampHubUrlValidator
-import org.piramalswasthya.stoptb.helpers.Konstants
+import org.piramalswasthya.stoptb.helpers.LogoutManager
 import org.piramalswasthya.stoptb.helpers.NetworkResponse
 import org.piramalswasthya.stoptb.model.User
 import org.piramalswasthya.stoptb.repositories.UserRepo
@@ -25,7 +24,7 @@ import javax.inject.Inject
 @HiltViewModel
 class SignInViewModel @Inject constructor(
     private val userRepo: UserRepo,
-    private val database: InAppDb,
+    private val logoutManager: LogoutManager,
     private val pref: PreferenceDao,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
@@ -186,18 +185,7 @@ class SignInViewModel @Inject constructor(
      */
     fun logout() {
         viewModelScope.launch {
-            val rememberedUser = pref.getRememberedUserName()
-            val rememberedPwd = pref.getRememberedPassword()
-            val restoreUsernameOnly =
-                !rememberedUser.isNullOrBlank() && !rememberedPwd.isNullOrBlank()
-            withContext(Dispatchers.IO) {
-                database.clearAllTables()
-            }
-            pref.deleteForLogout()
-            pref.setLastSyncedTimeStamp(Konstants.defaultTimeStamp)
-            if (restoreUsernameOnly) {
-                pref.setRememberedUsernameOnly(rememberedUser!!.trim())
-            }
+            logoutManager.logout(LogoutManager.Type.SWITCH_USER)
             _loggedInUser.value = null
             _campHubStatus.value = CampHubStatus.IDLE
             Thread.sleep(2000)

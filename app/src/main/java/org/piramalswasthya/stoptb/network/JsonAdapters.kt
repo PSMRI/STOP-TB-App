@@ -6,15 +6,7 @@ import com.squareup.moshi.JsonClass
 import kotlinx.parcelize.Parcelize
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.model.ABHAModel
-import org.piramalswasthya.stoptb.model.AESScreeningCache
-import org.piramalswasthya.stoptb.model.FilariaScreeningCache
 import org.piramalswasthya.stoptb.model.GeneralOpdCache
-import org.piramalswasthya.stoptb.model.KalaAzarScreeningCache
-import org.piramalswasthya.stoptb.model.LeprosyFollowUpCache
-import org.piramalswasthya.stoptb.model.LeprosyScreeningCache
-import org.piramalswasthya.stoptb.model.MalariaConfirmedCasesCache
-import org.piramalswasthya.stoptb.model.MalariaScreeningCache
-import org.piramalswasthya.stoptb.model.ReferalCache
 import org.piramalswasthya.stoptb.model.TBConfirmedTreatmentCache
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.TBScreeningCache
@@ -26,18 +18,6 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import org.piramalswasthya.stoptb.utils.ServerDateParser
 
-@JsonClass(generateAdapter = true)
-data class D2DAuthUserRequest(val username: String, val password: String)
-
-@JsonClass(generateAdapter = true)
-data class D2DAuthUserResponse(val jwt: String)
-
-@JsonClass(generateAdapter = true)
-data class D2DSaveUserRequest(val id: Int, val username: String, val password: String)
-
-@JsonClass(generateAdapter = true)
-data class D2DSaveUserResponse(val jwt: String)
-
 ////////////////////---------TMC------------//////////////////////
 
 @JsonClass(generateAdapter = true)
@@ -48,18 +28,6 @@ data class TmcAuthUserRequest(
 
 @JsonClass(generateAdapter = true)
 data class TmcRefreshTokenRequest(val refreshToken: String)
-
-@JsonClass(generateAdapter = true)
-data class TmcUserDetailsRequest(val userID: Int)
-
-@JsonClass(generateAdapter = true)
-data class TmcUserVanSpDetailsRequest(val userID: Int, val providerServiceMapID: Int)
-
-@JsonClass(generateAdapter = true)
-data class TmcLocationDetailsRequest(val spID: Int, val spPSMID: Int)
-
-@JsonClass(generateAdapter = true)
-data class TmcGenerateBenIdsRequest(val benIDRequired: Int, val vanID: Int)
 
 @JsonClass(generateAdapter = true)
 data class GetDataPaginatedRequest(
@@ -121,39 +89,8 @@ data class NikshayUpdateData(
     val recordsUpdated: Int
 )
 
-@JsonClass(generateAdapter = true)
-data class NurseWorklistRequest(
-    val providerServiceMapID: Int,
-    val villageId: Int,
-    val pageNumber: Int,
-)
-
-@JsonClass(generateAdapter = true)
-data class GetCBACRequest(val createdBy: String)
-
-@JsonClass(generateAdapter = true)
-data class GetDataPaginatedRequestForGeneralOPD(
-    val userId: Int, val villageID: Int, val userName: String,
-    val ashaId: Int, val pageNo: Int, val fromDate: String, val toDate: String
-)
-
-@JsonClass(generateAdapter = true)
-data class GetVHNDRequest(val formType: String, val userId: Int)
-
-@JsonClass(generateAdapter = true)
-data class GetDataPaginatedRequestForDisease(
-    val ashaId: Int, val pageNo: Int, val fromDate: String,
-    val toDate: String, val diseaseTypeID: Int, val userName: String? = null
-)
-
 data class ValidateOtpRequest(val otp: Int, val mobNo: String)
 data class sendOtpRequest(val mobNo: String)
-
-@JsonClass(generateAdapter = true)
-data class GetDataRequest(
-    val villageID: Int, val fromDate: String, val toDate: String,
-    val pageNo: Int, val userId: Long, val userName: String, val ashaId: Long
-)
 
 @JsonClass(generateAdapter = true)
 data class BenResponse(
@@ -442,7 +379,11 @@ data class TBScreeningSaveRequest(
     val keyPopulationRiskFactorIds: List<Int>? = null,
     val keyPopulationRiskFactors: List<String>? = null,
     val hivStatusId: Int? = null,
-    val hivStatus: String? = null
+    val hivStatus: String? = null,
+    // Tells the hub to update the screening it already holds instead of adding a new row.
+    val fromTBMJA: Boolean = true,
+    // Null for a first save; then the visitCode the hub returned.
+    val visitCode: Long? = null
 ) {
     companion object {
         fun from(cache: TBScreeningCache, beneficiaryRegID: Long, providerServiceMapID: Int, createdBy: String?): TBScreeningSaveRequest {
@@ -481,7 +422,8 @@ data class TBScreeningSaveRequest(
                 keyPopulationRiskFactorIds = cache.keyPopulationRiskFactorIds,
                 keyPopulationRiskFactors = cache.keyPopulationRiskFactors,
                 hivStatusId = cache.hivStatusId,
-                hivStatus = cache.hivStatus
+                hivStatus = cache.hivStatus,
+                visitCode = cache.visitCode
             )
         }
     }
@@ -525,22 +467,6 @@ data class DiagnosticManualResultRequest(
     val reasonToCloseXray: String? = null,
     val reasonToCloseMTB: String? = null,
     val reasonToCloseRif: String? = null
-)
-
-// Real, confirmed `getBeneficiariesByStatus` response shape — exactly these 5 buckets.
-data class DiagnosticBeneficiaryStatusData(
-    val awaitingProviderResult: List<Long>? = emptyList(),
-    val completed: List<Long>? = emptyList(),
-    val failed: List<Long>? = emptyList(),
-    val closed: List<Long>? = emptyList(),
-    val awaitingManualEntry: List<Long>? = emptyList()
-)
-
-data class DiagnosticBeneficiariesStatusResponse(
-    val success: Boolean? = true,
-    val message: String? = null,
-    val statusCode: Int? = null,
-    val data: DiagnosticBeneficiaryStatusData? = null
 )
 
 data class TBDiagnosticsSaveRequest(
@@ -613,15 +539,6 @@ data class TBDiagnosticsSaveRequest(
         }
     }
 }
-data class KalaAzarScreeningRequestDTO(val userId: Int, val kalaAzarLists: List<KALAZARScreeningDTO>)
-data class MalariaScreeningRequestDTO(val userId: Int, val malariaLists: List<MalariaScreeningDTO>)
-data class IRSScreeningRequestDTO(val rounds: List<ScreeningRoundDTO>)
-data class LeprosyScreeningRequestDTO(val userId: Int, val leprosyLists: List<LeprosyScreeningDTO>)
-data class AESScreeningRequestDTO(val userId: Int, val aesJeLists: List<AESScreeningDTO>)
-data class FilariaScreeningRequestDTO(val userId: Int, val filariaLists: List<FilariaScreeningDTO>)
-data class UserDataDTO<T>(val userId: Int, val entries: List<T>)
-data class MalariaConfirmedRequestDTO(val userId: Int, val malariaFollowListUp: List<MalariaConfirmedDTO>)
-
 data class ABHAGeneratedDTO(
     val id: Int = 0, val beneficiaryID: Long, val beneficiaryRegID: Long,
     val benName: String, val createdBy: String, val message: String, val txnId: String,
@@ -773,6 +690,7 @@ data class TBSuspectedDTO(
 
 data class TBConfirmedTreatmentDTO(
     val id: Long, val benId: Long, val regimenType: String?,
+    val treatmentType: String? = null, val dsTbRegimen: String? = null, val pmdtRegimen: String? = null,
     val treatmentStartDate: String?, val expectedTreatmentCompletionDate: String?,
     val followUpDate: String?, val monthlyFollowUpDone: String?,
     val anyDiscomfort: Boolean?, val sideEffects: List<String>?,
@@ -784,6 +702,7 @@ data class TBConfirmedTreatmentDTO(
 ) {
     fun toCache(): TBConfirmedTreatmentCache = TBConfirmedTreatmentCache(
         benId = benId, regimenType = regimenType,
+        treatmentType = treatmentType, dsTbRegimen = dsTbRegimen, pmdtRegimen = pmdtRegimen,
         treatmentStartDate = getLongFromDateMultipleSupport(treatmentStartDate) ?: System.currentTimeMillis(),
         expectedTreatmentCompletionDate = getLongFromDateMultipleSupport(expectedTreatmentCompletionDate),
         followUpDate = getLongFromDateMultipleSupport(followUpDate),
@@ -888,251 +807,6 @@ data class TBDiagnosticsDTO(
         address = address,
         serverUpdatedDate = getLongFromDateMultipleSupport(updateDate),
         syncState = SyncState.SYNCED
-    )
-}
-
-data class MalariaScreeningDTO(
-    val id: Int = 0, val benId: Long, val visitId: Long, val caseDate: String,
-    val houseHoldDetailsId: Long, val screeningDate: String, val beneficiaryStatus: String,
-    val beneficiaryStatusId: Int = 0, val dateOfDeath: String, val placeOfDeath: String,
-    val otherPlaceOfDeath: String, val reasonForDeath: String, val otherReasonForDeath: String,
-    val rapidDiagnosticTest: String, val dateOfRdt: String, val slideTestName: String,
-    val slideTestPf: String, val slideTestPv: String, val dateOfSlideTest: String,
-    val dateOfVisitBySupervisor: String, var caseStatus: String? = "",
-    var referredTo: Int? = 0, var referToName: String? = null,
-    var otherReferredFacility: String? = null, var remarks: String? = null,
-    var diseaseTypeID: Int? = 0, var followUpDate: String,
-    var feverMoreThanTwoWeeks: Boolean? = false, var fluLikeIllness: Boolean? = false,
-    var shakingChills: Boolean? = false, var headache: Boolean? = false,
-    var muscleAches: Boolean? = false, var tiredness: Boolean? = false,
-    var nausea: Boolean? = false, var vomiting: Boolean? = false,
-    var diarrhea: Boolean? = false, var createdBy: String? = "",
-    var malariaTestType: Int? = 0, var malariaSlideTestType: Int? = 0,
-) {
-    fun toCache(): MalariaScreeningCache = MalariaScreeningCache(
-        benId = benId, caseDate = getLongFromDate(caseDate), caseStatus = caseStatus,
-        houseHoldDetailsId = houseHoldDetailsId, referredTo = referredTo,
-        referToName = referToName.toString(), otherReferredFacility = otherReferredFacility,
-        remarks = remarks, followUpDate = getLongFromDate(followUpDate),
-        syncState = SyncState.SYNCED, diseaseTypeID = diseaseTypeID,
-        feverMoreThanTwoWeeks = feverMoreThanTwoWeeks, fluLikeIllness = fluLikeIllness,
-        shakingChills = shakingChills, headache = headache, muscleAches = muscleAches,
-        tiredness = tiredness, nausea = nausea, vomiting = vomiting, diarrhea = diarrhea,
-        beneficiaryStatusId = beneficiaryStatusId, beneficiaryStatus = beneficiaryStatus,
-        createdBy = createdBy, screeningDate = getLongFromDate(screeningDate),
-        rapidDiagnosticTest = rapidDiagnosticTest, slideTestName = slideTestName,
-        slideTestPf = slideTestPf, slideTestPv = slideTestPv,
-        dateOfSlideTest = getLongFromDate(dateOfSlideTest), dateOfRdt = getLongFromDate(dateOfRdt),
-        dateOfDeath = getLongFromDate(dateOfDeath), dateOfVisitBySupervisor = getLongFromDate(dateOfVisitBySupervisor),
-        reasonForDeath = reasonForDeath, otherReasonForDeath = otherReasonForDeath,
-        otherPlaceOfDeath = otherPlaceOfDeath, placeOfDeath = placeOfDeath, visitId = visitId,
-        malariaTestType = malariaTestType, malariaSlideTestType = malariaSlideTestType
-    )
-}
-
-data class MalariaConfirmedDTO(
-    val id: Int = 0, val diseaseId: Int = 0, val benId: Long, val houseHoldDetailsId: Long,
-    var dateOfDiagnosis: String, var treatmentStartDate: String,
-    var treatmentCompletionDate: String, var treatmentGiven: String,
-    var referralDate: String, var day: String,
-    var updateDate: String? = null,
-) {
-    fun toCache(): MalariaConfirmedCasesCache = MalariaConfirmedCasesCache(
-        benId = benId, dateOfDiagnosis = getLongFromDate(dateOfDiagnosis),
-        treatmentStartDate = getLongFromDate(treatmentStartDate),
-        treatmentCompletionDate = getLongFromDate(treatmentCompletionDate),
-        referralDate = getLongFromDate(referralDate), treatmentGiven = treatmentGiven,
-        houseHoldDetailsId = houseHoldDetailsId, diseaseId = diseaseId, day = day,
-        serverUpdatedDate = getLongFromDateMultipleSupport(updateDate)
-    )
-}
-
-data class AESScreeningDTO(
-    val id: Int = 0, val benId: Long, var visitDate: String, val houseHoldDetailsId: Long,
-    var beneficiaryStatus: String? = null, var beneficiaryStatusId: Int = 0,
-    var dateOfDeath: String, var placeOfDeath: String? = null,
-    var otherPlaceOfDeath: String? = null, var reasonForDeath: String? = null,
-    var otherReasonForDeath: String? = null, var aesJeCaseStatus: String? = "",
-    var referredTo: Int? = 0, var referToName: String? = null,
-    var otherReferredFacility: String? = null, var diseaseTypeID: Int? = 0,
-    var createdDate: String, var createdBy: String? = null,
-    var followUpPoint: Int? = 1, var syncState: SyncState = SyncState.UNSYNCED,
-) {
-    fun toCache(): AESScreeningCache = AESScreeningCache(
-        benId = benId, visitDate = getLongFromDate(visitDate),
-        aesJeCaseStatus = aesJeCaseStatus, houseHoldDetailsId = houseHoldDetailsId,
-        referredTo = referredTo, referToName = referToName.toString(),
-        otherReferredFacility = otherReferredFacility, createdDate = getLongFromDate(createdDate),
-        syncState = SyncState.SYNCED, diseaseTypeID = diseaseTypeID,
-        beneficiaryStatusId = beneficiaryStatusId, beneficiaryStatus = beneficiaryStatus,
-        createdBy = createdBy, dateOfDeath = getLongFromDate(dateOfDeath),
-        reasonForDeath = reasonForDeath, otherReasonForDeath = otherReasonForDeath,
-        otherPlaceOfDeath = otherPlaceOfDeath, placeOfDeath = placeOfDeath,
-        followUpPoint = followUpPoint
-    )
-}
-
-data class NCDReferalDTO(
-    val id: Int = 0, val benId: Long, val referredToInstituteID: Int?,
-    val refrredToAdditionalServiceList: List<String>?, val referredToInstituteName: String?,
-    val referralReason: String?, val revisitDate: String, val vanID: Int?,
-    val parkingPlaceID: Int?, val beneficiaryRegID: Long?, val benVisitID: Long?,
-    val visitCode: Long?, val providerServiceMapID: Int?, val createdBy: String?,
-    var type: String?, val isSpecialist: Boolean? = false,
-    var syncState: SyncState = SyncState.UNSYNCED,
-) {
-    fun toCache(): ReferalCache = ReferalCache(
-        id = 0, benId = benId, revisitDate = getLongFromDate(revisitDate),
-        referredToInstituteID = referredToInstituteID,
-        refrredToAdditionalServiceList = refrredToAdditionalServiceList,
-        referredToInstituteName = referredToInstituteName, visitCode = visitCode,
-        benVisitID = benVisitID, createdBy = createdBy, isSpecialist = false,
-        vanID = vanID, providerServiceMapID = providerServiceMapID,
-        beneficiaryRegID = beneficiaryRegID, referralReason = referralReason,
-        parkingPlaceID = parkingPlaceID, syncState = SyncState.SYNCED, type = type
-    )
-}
-
-data class LeprosyScreeningDTO(
-    val id: Int = 0, val benId: Long, val homeVisitDate: String,
-    val leprosyStatusDate: String, val dateOfDeath: String, val houseHoldDetailsId: Long,
-    var leprosyStatus: String? = "", var referredTo: Int? = 0, var referToName: String? = null,
-    var otherReferredTo: String? = null, var typeOfLeprosy: String? = null,
-    var remarks: String? = null, var beneficiaryStatus: String? = null,
-    var placeOfDeath: String? = null, var otherPlaceOfDeath: String? = null,
-    var reasonForDeath: String? = null, var otherReasonForDeath: String? = null,
-    var diseaseTypeID: Int? = 0, var beneficiaryStatusId: Int? = 0,
-    var leprosySymptoms: String? = null, var leprosySymptomsPosition: Int? = 1,
-    var lerosyStatusPosition: Int? = 0, var currentVisitNumber: Int = 1,
-    var visitLabel: String? = "Visit -1", var visitNumber: Int? = 1,
-    var isConfirmed: Boolean = false, var leprosyState: String? = "Screening",
-    var treatmentStartDate: String = getDateTimeStringFromLong(System.currentTimeMillis()).toString(),
-    var totalFollowUpMonthsRequired: Int = 0,
-    var treatmentEndDate: String = getDateTimeStringFromLong(System.currentTimeMillis()).toString(),
-    var mdtBlisterPackRecived: String? = null, var treatmentStatus: String? = null,
-    val createdBy: String, val createdDate: String, val modifiedBy: String, val lastModDate: String,
-    var recurrentUlceration: String? = null, var recurrentUlcerationId: Int? = 1,
-    var recurrentTingling: String? = null, var recurrentTinglingId: Int? = 1,
-    var hypopigmentedPatch: String? = null, var hypopigmentedPatchId: Int? = 1,
-    var thickenedSkin: String? = null, var thickenedSkinId: Int? = 1,
-    var skinNodules: String? = null, var skinNodulesId: Int? = 1,
-    var skinPatchDiscoloration: String? = null, var skinPatchDiscolorationId: Int? = 1,
-    var recurrentNumbness: String? = null, var recurrentNumbnessId: Int? = 1,
-    var clawingFingers: String? = null, var clawingFingersId: Int? = 1,
-    var tinglingNumbnessExtremities: String? = null, var tinglingNumbnessExtremitiesId: Int? = 1,
-    var inabilityCloseEyelid: String? = null, var inabilityCloseEyelidId: Int? = 1,
-    var difficultyHoldingObjects: String? = null, var difficultyHoldingObjectsId: Int? = 1,
-    var weaknessFeet: String? = null, var weaknessFeetId: Int? = 1,
-) {
-    fun toCache(): LeprosyScreeningCache = LeprosyScreeningCache(
-        benId = benId, homeVisitDate = getLongFromDate(homeVisitDate),
-        leprosyStatusDate = getLongFromDate(leprosyStatusDate), dateOfDeath = getLongFromDate(dateOfDeath),
-        houseHoldDetailsId = houseHoldDetailsId, leprosyStatus = leprosyStatus,
-        referredTo = referredTo, referToName = referToName, otherReferredTo = otherReferredTo,
-        typeOfLeprosy = typeOfLeprosy, remarks = remarks, beneficiaryStatus = beneficiaryStatus,
-        placeOfDeath = placeOfDeath, otherPlaceOfDeath = otherPlaceOfDeath,
-        reasonForDeath = reasonForDeath, otherReasonForDeath = otherReasonForDeath,
-        diseaseTypeID = diseaseTypeID, beneficiaryStatusId = beneficiaryStatusId,
-        leprosySymptoms = leprosySymptoms, leprosySymptomsPosition = leprosySymptomsPosition,
-        lerosyStatusPosition = lerosyStatusPosition, currentVisitNumber = currentVisitNumber,
-        visitLabel = visitLabel, visitNumber = visitNumber, isConfirmed = isConfirmed,
-        leprosyState = leprosyState, treatmentStartDate = getLongFromDate(treatmentStartDate),
-        totalFollowUpMonthsRequired = totalFollowUpMonthsRequired,
-        treatmentEndDate = getLongFromDate(treatmentEndDate),
-        mdtBlisterPackRecived = mdtBlisterPackRecived, treatmentStatus = treatmentStatus,
-        createdBy = createdBy, createdDate = getLongFromDate(createdDate),
-        modifiedBy = modifiedBy, lastModDate = getLongFromDate(lastModDate),
-        syncState = SyncState.SYNCED, recurrentUlceration = recurrentUlceration,
-        recurrentUlcerationId = recurrentUlcerationId, recurrentTingling = recurrentTingling,
-        recurrentTinglingId = recurrentTinglingId, hypopigmentedPatchId = hypopigmentedPatchId,
-        hypopigmentedPatch = hypopigmentedPatch, thickenedSkin = thickenedSkin,
-        thickenedSkinId = thickenedSkinId, skinNodules = skinNodules, skinNodulesId = skinNodulesId,
-        skinPatchDiscoloration = skinPatchDiscoloration, skinPatchDiscolorationId = skinPatchDiscolorationId,
-        recurrentNumbness = recurrentNumbness, recurrentNumbnessId = recurrentNumbnessId,
-        clawingFingers = clawingFingers, clawingFingersId = clawingFingersId,
-        tinglingNumbnessExtremities = tinglingNumbnessExtremities,
-        tinglingNumbnessExtremitiesId = tinglingNumbnessExtremitiesId,
-        inabilityCloseEyelid = inabilityCloseEyelid, inabilityCloseEyelidId = inabilityCloseEyelidId,
-        difficultyHoldingObjects = difficultyHoldingObjects, difficultyHoldingObjectsId = difficultyHoldingObjectsId,
-        weaknessFeet = weaknessFeet, weaknessFeetId = weaknessFeetId,
-    )
-}
-
-data class LeprosyFollowUpDTO(
-    val benId: Long, val visitNumber: Int,
-    var followUpDate: String = getDateTimeStringFromLong(System.currentTimeMillis()).toString(),
-    var treatmentStatus: String? = null, var mdtBlisterPackReceived: String? = null,
-    var treatmentCompleteDate: String = getDateTimeStringFromLong(0).toString(),
-    var remarks: String? = null,
-    var homeVisitDate: String = getDateTimeStringFromLong(System.currentTimeMillis()).toString(),
-    var leprosySymptoms: String? = null, var typeOfLeprosy: String? = null,
-    var leprosySymptomsPosition: Int? = 1, var visitLabel: String? = "Visit -1",
-    var leprosyStatus: String? = "", var referredTo: Int? = 0, var referToName: String? = null,
-    var treatmentEndDate: String = getDateTimeStringFromLong(System.currentTimeMillis()).toString(),
-    var mdtBlisterPackRecived: String? = null, val createdBy: String, val createdDate: String,
-    val modifiedBy: String, val lastModDate: String,
-    var treatmentStartDate: String = getDateTimeStringFromLong(System.currentTimeMillis()).toString()
-) {
-    fun toCache(): LeprosyFollowUpCache = LeprosyFollowUpCache(
-        benId = benId, visitNumber = visitNumber, followUpDate = getLongFromDate(followUpDate),
-        treatmentStatus = treatmentStatus, mdtBlisterPackReceived = mdtBlisterPackReceived,
-        treatmentCompleteDate = getLongFromDate(treatmentCompleteDate), remarks = remarks,
-        homeVisitDate = getLongFromDate(homeVisitDate), leprosySymptoms = leprosySymptoms,
-        typeOfLeprosy = typeOfLeprosy, leprosySymptomsPosition = leprosySymptomsPosition,
-        visitLabel = visitLabel, leprosyStatus = leprosyStatus, referredTo = referredTo,
-        referToName = referToName, treatmentEndDate = getLongFromDate(treatmentEndDate),
-        mdtBlisterPackRecived = mdtBlisterPackRecived,
-        treatmentStartDate = getLongFromDate(treatmentStartDate),
-        createdBy = createdBy, createdDate = getLongFromDate(createdDate),
-        modifiedBy = modifiedBy, lastModDate = getLongFromDate(lastModDate),
-        syncState = SyncState.SYNCED
-    )
-}
-
-data class FilariaScreeningDTO(
-    val id: Int = 0, val benId: Long, val mdaHomeVisitDate: String,
-    val houseHoldDetailsId: Long, var sufferingFromFilariasis: Boolean? = false,
-    var doseStatus: String? = null, var affectedBodyPart: String? = null,
-    var otherDoseStatusDetails: String? = null, var filariasisCaseCount: String? = null,
-    var medicineSideEffect: String? = "", var otherSideEffectDetails: String? = "",
-    var createdBy: String? = "", var diseaseTypeID: Int? = 0,
-    var createdDate: String, var syncState: SyncState = SyncState.UNSYNCED,
-) {
-    fun toCache(): FilariaScreeningCache = FilariaScreeningCache(
-        benId = benId, syncState = SyncState.SYNCED, diseaseTypeID = diseaseTypeID,
-        mdaHomeVisitDate = getLongFromDate(mdaHomeVisitDate), houseHoldDetailsId = houseHoldDetailsId,
-        doseStatus = doseStatus.toString(), sufferingFromFilariasis = sufferingFromFilariasis!!,
-        affectedBodyPart = affectedBodyPart.toString(), otherDoseStatusDetails = otherDoseStatusDetails.toString(),
-        medicineSideEffect = medicineSideEffect.toString(), otherSideEffectDetails = otherSideEffectDetails.toString(),
-        createdBy = createdBy.toString(), createdDate = getLongFromDate(createdDate),
-    )
-}
-
-data class ScreeningRoundDTO(val date: String, val rounds: Int, val householdId: Long)
-
-data class KALAZARScreeningDTO(
-    val id: Int = 0, val benId: Long, var visitDate: String, val houseHoldDetailsId: Long,
-    var beneficiaryStatus: String, var beneficiaryStatusId: Int = 0,
-    var dateOfDeath: String, var placeOfDeath: String, var otherPlaceOfDeath: String,
-    var reasonForDeath: String, var otherReasonForDeath: String,
-    var rapidDiagnosticTest: String, var dateOfRdt: String,
-    var kalaAzarCaseStatus: String? = "", var referredTo: Int? = 0,
-    var referToName: String, var otherReferredFacility: String,
-    var diseaseTypeID: Int? = 0, var createdDate: String, var createdBy: String,
-    var followUpPoint: Int? = 0, var syncState: SyncState = SyncState.UNSYNCED,
-) {
-    fun toCache(): KalaAzarScreeningCache = KalaAzarScreeningCache(
-        benId = benId, visitDate = getLongFromDate(visitDate),
-        kalaAzarCaseStatus = kalaAzarCaseStatus, houseHoldDetailsId = houseHoldDetailsId,
-        referredTo = referredTo, referToName = referToName.toString(),
-        otherReferredFacility = otherReferredFacility, createdDate = getLongFromDate(createdDate),
-        syncState = SyncState.SYNCED, diseaseTypeID = diseaseTypeID,
-        beneficiaryStatusId = beneficiaryStatusId, beneficiaryStatus = beneficiaryStatus,
-        createdBy = createdBy, rapidDiagnosticTest = rapidDiagnosticTest,
-        dateOfRdt = getLongFromDate(dateOfRdt), dateOfDeath = getLongFromDate(dateOfDeath),
-        reasonForDeath = reasonForDeath, otherReasonForDeath = otherReasonForDeath,
-        otherPlaceOfDeath = otherPlaceOfDeath, placeOfDeath = placeOfDeath,
-        followUpPoint = followUpPoint
     )
 }
 

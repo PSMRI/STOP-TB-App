@@ -319,6 +319,19 @@ class TBDaoTest {
         println("=== Scenario 5: PASSED ===")
     }
 
+    /** An INVALID TrueNat order counts as pollable only when asked for (the feed's startup wait). */
+    @Test
+    fun invalidTrueNatOrderIsPollableOnlyWhenAskedFor() = runBlocking {
+        val benId = 5101L
+        insertBeneficiary(benId)
+        tbDao.saveTbDiagnostics(TBDiagnosticsCache(benId = benId, trueNatOrderId = "ext-mtb", trueNatOrderStatus = "INVALID"))
+
+        assertEquals(false, tbDao.hasPollableOrder(xray = true, truenat = true))
+        assertEquals(true, tbDao.hasPollableOrder(xray = true, truenat = true, invalidTrueNat = true))
+        // TrueNat not integrated: nothing to poll either way.
+        assertEquals(false, tbDao.hasPollableOrder(xray = true, truenat = false, invalidTrueNat = true))
+    }
+
     @Test
     fun sputumCount_sputumCollectedTrueNatPending_shouldNotCount() = runBlocking {
         println("\n=== Scenario 6: Sputum Collected, TrueNat Test Pending ===")

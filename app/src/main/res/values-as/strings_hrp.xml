@@ -55,7 +55,6 @@
     <string name="assess_for_high_risk_conditions_in_the_pregnant_women">গৰ্ভৱতী মহিলাৰ উচ্চ বিপদজনক অৱস্থাৰ বাবে মূল্যায়ন কৰা</string>
     <string name="rd_pmsa">PMSAৰ তারিখ</string>
     <string name="rd_dengue">আৰ ডি ডেংগু</string>
-    <string name="rd_filaria">আৰ ডি ফিলাৰিয়া</string>
     <string name="pregnancy_induced_hypertension">গৰ্ভাৱস্থাৰ ফলত হোৱা উচ্চ ৰক্তচাপ</string>
     <string name="hiv_syphilis_hep_b">HIV/শিফিলিছ/হেপ B</string>
     <string name="mal_presentation">দোষ প্ৰদৰ্শন</string>
@@ -73,7 +72,6 @@
     <string name="assess">মূল্যাংকন কৰা</string>
     <string name="high_risk_list_npw">উচ্চ ঝুঁকিৰ সূচী - অগৰ্ভবতী নহয়ে মহিলা</string>
     <string name="high_risk_list_pw">উচ্চ ঝুঁকিৰ সূচী - গৰ্ভিণী মহিলা</string>
-    <string name="micro_birth_plan">মাইক্ৰ’ বাৰ্থ প্লেন</string>
     <string name="add_beneficiary">হিতাধিকাৰী যোগ কৰক</string>
     <string name="assessment_form_filled_successfully">মূল্যায়ন প্ৰ-পত্ৰ সফলতাৰে পূৰণ কৰা হ’ল</string>
     <string name="visit_on">"দিন যোগ দি"</string>
@@ -113,7 +111,6 @@
     <string name="b_age"><b>Age:</b></string>
     <string name="c_no"><b>Contact no:\n1-</b></string>
     <string name="b_blood_donor"><b>Blood donor identified\n1:</b></string>
-    <string name="pregnant_women_pw_section">গৰ্ভৱতী মহিলা (PW) অংশ</string>
     <string name="round">ৰাউণ্ডছ</string>
     <string name="irs_round">আইআৰএছ ৰাউণ্ডছ</string>
     <string name="last_visit_date">শেষ পৰিদৰ্শনৰ তাৰিখ</string>

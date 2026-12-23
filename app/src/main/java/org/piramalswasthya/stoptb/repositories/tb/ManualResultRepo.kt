@@ -55,32 +55,16 @@ import org.piramalswasthya.stoptb.model.TBSuspectedCache
 import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
 import org.piramalswasthya.stoptb.model.VisitCategoryMasterCache
 import org.piramalswasthya.stoptb.network.AmritApiService
-import org.piramalswasthya.stoptb.network.DiagnosticBeneficiaryStatusData
 import org.piramalswasthya.stoptb.network.DiagnosticManualResultRequest
-import org.piramalswasthya.stoptb.network.DiagnosticOrderPushRequest
-import org.piramalswasthya.stoptb.network.GeneralOpdDrugResponse
-import org.piramalswasthya.stoptb.network.GeneralOpdRequestDTO
-import org.piramalswasthya.stoptb.network.GeneralOpdSaveRequest
-import org.piramalswasthya.stoptb.network.GetDataPaginatedRequest
-import org.piramalswasthya.stoptb.network.PatientRequest
-import org.piramalswasthya.stoptb.network.StopTbVillageRequest
-import org.piramalswasthya.stoptb.network.TBConfirmedRequestDTO
-import org.piramalswasthya.stoptb.network.TBDiagnosticsRequestDTO
-import org.piramalswasthya.stoptb.network.TBDiagnosticsSaveRequest
-import org.piramalswasthya.stoptb.network.TBScreeningRequestDTO
-import org.piramalswasthya.stoptb.network.TBScreeningSaveRequest
-import org.piramalswasthya.stoptb.network.TBSuspectedRequestDTO
 import org.piramalswasthya.stoptb.repositories.*
 import org.piramalswasthya.stoptb.repositories.TBRepo.Companion.PENDING_SYNC
 import org.piramalswasthya.stoptb.utils.ServerDateParser
 import org.piramalswasthya.stoptb.utils.throttleLatest
-import org.piramalswasthya.stoptb.work.WorkerUtils
 import timber.log.Timber
 
 /**
  * Manually entered diagnostic results (Enter Result / Not Conducted): submitting them, queueing
- * them while the hub is unreachable, replaying them and the follow-up order cascade. Moved out of
- * TBRepo unchanged.
+ * them while the hub is unreachable and replaying them. Follow-on orders are created by the server.
  */
 @Singleton
 class ManualResultRepo @Inject constructor(
@@ -91,8 +75,7 @@ class ManualResultRepo @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tbLocalRepo: TbLocalRepo,
     private val diagnosticOrderRepo: DiagnosticOrderRepo,
-    private val benIdLocks: BenIdLocks,
-    private val deviceIntegrationRepo: DeviceIntegrationRepo
+    private val benIdLocks: BenIdLocks
 ) {
 
     /**
@@ -101,21 +84,20 @@ class ManualResultRepo @Inject constructor(
      * in the server's wording; null with a [reasonForRefusal] closes the test ("Not Conducted").
      *
      * The server decides the order status, so the accepted response is written through
-     * [mergeOrderResult] rather than assuming COMPLETED.
+     * [OrderResultMerger.mergeOrderResult] rather than assuming COMPLETED.
      */
     suspend fun submitManualResult(
         benId: Long,
         orderType: String,
         resultSummary: String? = null,
-        reasonForRefusal: String? = null,
-        isRetryAfterOrderCreation: Boolean = false
+        reasonForRefusal: String? = null
     ):NetworkResponse<String> {
         return withContext(Dispatchers.IO) {
             val ben = benDao.getBen(benId)
                 ?: return@withContext NetworkResponse.Error(context.getString(R.string.error_beneficiary_not_found))
             val targetBenId = ben.beneficiaryId
-            val isXray = orderType.equals("XRAY_CHEST", ignoreCase = true)
-            val isRif = orderType.equals("MDR_RIF", ignoreCase = true)
+            val isXray = DiagnosticOrderTypes.isXray(orderType)
+            val isRif = DiagnosticOrderTypes.isRif(orderType)
             val apiOrderType = if (isXray) "XRAY_CHEST" else "MTB"
             val wireResult = toServerResultWording(orderType, resultSummary)
 
@@ -148,32 +130,9 @@ class ManualResultRepo @Inject constructor(
                         return@withContext NetworkResponse.Success(context.getString(R.string.diagnostic_manual_result_success))
                     } else {
                         val errMsg = responseBody.errorMessage ?: context.getString(R.string.error_manual_result_rejected)
-                        // RIF has no order of its own to create: it is a test on the MTB order.
-                        if (!isRif && !isRetryAfterOrderCreation &&
-                            errMsg.contains("DiagnosticOrder not found for beneficiaryId=")
-                        ) {
-                            if (WorkerUtils.isDiagnosticOrderPushActive(context, benId)) {
-                                // This device's order push is still in flight; queued and replayed by
-                                // DiagnosticResultPollWorker once it lands.
-                                return@withContext queueForLaterReplay(benId, orderType, wireResult, reasonForRefusal)
-                            }
-                            val orderResult = diagnosticOrderRepo.createOrder(benId, orderType)
-                            if (orderResult is NetworkResponse.Success) {
-                                // A real order exists now — retry this exact submission against it, once.
-                                return@withContext submitManualResult(
-                                    benId, orderType, resultSummary, reasonForRefusal,
-                                    isRetryAfterOrderCreation = true
-                                )
-                            }
-                            val orderErrMsg = (orderResult as? NetworkResponse.Error)?.message
-                            val isDefinitiveOrderFailure = orderErrMsg == context.getString(R.string.error_no_user_logged_in) ||
-                                orderErrMsg == context.getString(R.string.error_beneficiary_not_found) ||
-                                orderErrMsg == context.getString(R.string.error_beneficiary_id_invalid)
-                            if (isDefinitiveOrderFailure) {
-                                return@withContext NetworkResponse.Error(
-                                    context.getString(R.string.diagnostic_order_creation_failed, orderErrMsg)
-                                )
-                            }
+                        // No order on the server yet: the server creates it, so the entry waits and
+                        // is replayed once the order exists. RIF is a test on the MTB order.
+                        if (!isRif && errMsg.contains("DiagnosticOrder not found for beneficiaryId=")) {
                             return@withContext queueForLaterReplay(benId, orderType, wireResult, reasonForRefusal)
                         }
                         // A definitive rejection (e.g. already COMPLETED, or RIF on a negative MTB)
@@ -197,14 +156,14 @@ class ManualResultRepo @Inject constructor(
     private fun toServerResultWording(orderType: String, resultSummary: String?): String? {
         if (resultSummary.isNullOrBlank()) return null
         return when {
-            orderType.equals("XRAY_CHEST", ignoreCase = true) -> ChestXrayResult.fromResultText(resultSummary)?.displayValue
-            orderType.equals("MDR_RIF", ignoreCase = true) -> RifResult.fromResultText(resultSummary)?.displayValue
+            DiagnosticOrderTypes.isXray(orderType) -> ChestXrayResult.fromResultText(resultSummary)?.displayValue
+            DiagnosticOrderTypes.isRif(orderType) -> RifResult.fromResultText(resultSummary)?.displayValue
             else -> MtbResult.fromResultText(resultSummary)?.displayValue
         } ?: resultSummary
     }
 
     /**
-     * Writes an accepted manual result: a `results` list response goes through [mergeOrderResult];
+     * Writes an accepted manual result: a `results` list response goes through [OrderResultMerger.mergeOrderResult];
      * an older server returns no result, so the entered values are written.
      */
     private suspend fun saveAcceptedManualResult(
@@ -219,16 +178,14 @@ class ManualResultRepo @Inject constructor(
         benIdLocks.withLock(benId) {
             val cleared = tbDao.getTbDiagnosticsByBenId(benId)?.let { diag ->
                 when {
-                    orderType.equals("XRAY_CHEST", ignoreCase = true) -> diag.copy(xrayManualResultPendingSync = false)
-                    orderType.equals("MDR_RIF", ignoreCase = true) -> diag.copy(rifManualResultPendingSync = false)
+                    DiagnosticOrderTypes.isXray(orderType) -> diag.copy(xrayManualResultPendingSync = false)
+                    DiagnosticOrderTypes.isRif(orderType) -> diag.copy(rifManualResultPendingSync = false)
                     else -> diag.copy(trueNatManualResultPendingSync = false)
                 }
             }
             val cache = if (data.results != null && !data.status.isNullOrBlank()) {
-                val mergeType = if (orderType.equals("XRAY_CHEST", ignoreCase = true)) "XRAY_CHEST" else "SPUTUM_TRUENAT"
-                // The manual MTB -> TrueNat referral of an X-ray is raised by the form itself
-                // (cascadeOrdersForConfirmedResult), so the merge's trigger is not used here.
-                diagnosticOrderRepo.mergeOrderResult(cleared, benId, mergeType, data, data.status, deviceIntegrationRepo.isTruenatIntegrated(), hubCreatesOrders = true).cache
+                val mergeType = if (DiagnosticOrderTypes.isXray(orderType)) "XRAY_CHEST" else "SPUTUM_TRUENAT"
+                OrderResultMerger.mergeOrderResult(cleared, benId, mergeType, data, data.status)
                     .let { merged -> keepEnteredReason(merged, orderType, reasonForRefusal) }
             } else {
                 buildManualResultCache(cleared, benId, orderType, wireResult, reasonForRefusal, fetchedOrderId, pendingSync = false)
@@ -240,49 +197,13 @@ class ManualResultRepo @Inject constructor(
     /** The form's own reason fields stay as entered ("Other" + free text) when the server echoes it. */
     private fun keepEnteredReason(merged: TBDiagnosticsCache, orderType: String, reasonForRefusal: String?): TBDiagnosticsCache {
         if (reasonForRefusal == null) return merged
-        val (reason, other) = diagnosticOrderRepo.splitOtherReason(reasonForRefusal) ?: return merged
+        val (reason, other) = OrderResultMerger.splitOtherReason(reasonForRefusal) ?: return merged
         return when {
-            orderType.equals("XRAY_CHEST", ignoreCase = true) ->
+            DiagnosticOrderTypes.isXray(orderType) ->
                 merged.copy(reasonNotConductedChestXray = reason, reasonNotConductedChestXrayOther = other)
-            orderType.equals("MDR_RIF", ignoreCase = true) ->
+            DiagnosticOrderTypes.isRif(orderType) ->
                 merged.copy(reasonNotConductedRif = reason, reasonNotConductedRifOther = other)
             else -> merged.copy(reasonNotConductedNaat = reason, reasonNotConductedNaatOther = other)
-        }
-    }
-
-    /**
-     * The follow-on orders a manual result raises, once the backend has actually accepted it.
-     *
-     * Single source of truth for both callers: the form (which cascades as soon as its submit is
-     * confirmed) and [retryPendingManualResultSyncs] (which cascades when a queued entry is
-     * finally accepted). Cascading off an *unconfirmed* entry is what left a beneficiary showing
-     * "RIF Order ID: Pending" after their offline TrueNat result was refused and replaced by a
-     * TB Negative one - a drug-resistance test apparently in progress that the backend had never
-     * heard of, on a patient who did not need one.
-     */
-    suspend fun cascadeOrdersForConfirmedResult(
-        benId: Long,
-        orderType: String,
-        resultSummary: String?
-    ): List<String> {
-        val existing = tbDao.getTbDiagnosticsByBenId(benId)
-        return when {
-            orderType.equals("XRAY_CHEST", ignoreCase = true) -> {
-                when (ChestXrayResult.fromResultText(resultSummary)) {
-                    ChestXrayResult.TB_PRESUMPTIVE, ChestXrayResult.ABNORMAL_NOT_PRESUMPTIVE -> {
-                        val hasTrueNat = !existing?.trueNatOrderId.isNullOrBlank() ||
-                                existing?.trueNatOrderStatus.equals(OrderStatus.COMPLETED.name, ignoreCase = true) ||
-                                existing?.trueNatOrderStatus.equals(OrderStatus.PENDING.name, ignoreCase = true) ||
-                                existing?.trueNatOrderStatus.equals(OrderStatus.CLOSED.name, ignoreCase = true)
-                        if (hasTrueNat) emptyList() else listOf("SPUTUM_TRUENAT")
-                    }
-                    ChestXrayResult.AI_INVALID -> listOf("XRAY_CHEST")
-                    else -> emptyList()
-                }
-            }
-            // RIF is a test on the MTB order, never an order of its own. An invalid MTB closes
-            // the order on the server; the nurse raises a new one (Create New Order).
-            else -> emptyList()
         }
     }
 
@@ -341,9 +262,9 @@ class ManualResultRepo @Inject constructor(
     ): TBDiagnosticsCache {
         val base = existing ?: TBDiagnosticsCache(benId = benId)
         val notConducted = wireResult == null && reasonForRefusal != null
-        val reason = diagnosticOrderRepo.splitOtherReason(reasonForRefusal)
+        val reason = OrderResultMerger.splitOtherReason(reasonForRefusal)
         return when {
-            orderType.equals("XRAY_CHEST", ignoreCase = true) -> if (notConducted) base.copy(
+            DiagnosticOrderTypes.isXray(orderType) -> if (notConducted) base.copy(
                 xrayOrderId = fetchedOrderId ?: base.xrayOrderId,
                 xrayOrderStatus = OrderStatus.CLOSED.name,
                 isChestXRayDone = false,
@@ -360,7 +281,7 @@ class ManualResultRepo @Inject constructor(
                 xrayManualResultPendingSync = pendingSync,
                 syncState = SyncState.UNSYNCED
             )
-            orderType.equals("MDR_RIF", ignoreCase = true) -> if (notConducted) base.copy(
+            DiagnosticOrderTypes.isRif(orderType) -> if (notConducted) base.copy(
                 trueNatOrderStatus = OrderStatus.CLOSED.name,
                 rifOrderId = base.trueNatOrderId ?: base.rifOrderId,
                 rifOrderStatus = OrderStatus.CLOSED.name,
@@ -445,49 +366,11 @@ class ManualResultRepo @Inject constructor(
             var stillPending = false
             // Only rows with a manual result pending sync; every branch below requires one.
             for (diag in tbLocalRepo.getDiagnosticsWithPendingManualResult()) {
-                if (diag.xrayManualResultPendingSync == true) {
-                    val resultSummary = ChestXrayResult.fromResultText(diag.chestXRayResult)?.displayValue
-                    val reason = if (resultSummary == null)
-                        formatNotConductedReason(diag.reasonNotConductedChestXray, diag.reasonNotConductedChestXrayOther) else null
-                    if (resultSummary != null || reason != null) {
-                        val response = submitManualResult(diag.benId, "XRAY_CHEST", resultSummary, reason)
-                        when {
-                            response.data == PENDING_SYNC -> stillPending = true
-                            response is NetworkResponse.Error -> clearStuckPendingSync(diag.benId, "XRAY_CHEST", response.message)
-                            // Accepted at last - raise the follow-on orders the form could not
-                            // raise at entry time, because back then nothing had accepted it yet.
-                            else -> cascadeAcceptedReplay(diag.benId, "XRAY_CHEST", resultSummary)
-                        }
-                    }
-                }
-                if (diag.trueNatManualResultPendingSync == true) {
-                    val resultSummary = MtbResult.fromResultText(diag.naatResult)?.displayValue
-                    val reason = if (resultSummary == null)
-                        formatNotConductedReason(diag.reasonNotConductedNaat, diag.reasonNotConductedNaatOther) else null
-                    if (resultSummary != null || reason != null) {
-                        val response = submitManualResult(diag.benId, "SPUTUM_TRUENAT", resultSummary, reason)
-                        when {
-                            response.data == PENDING_SYNC -> stillPending = true
-                            response is NetworkResponse.Error -> clearStuckPendingSync(diag.benId, "SPUTUM_TRUENAT", response.message)
-                            // Accepted at last - raise the follow-on orders the form could not
-                            // raise at entry time, because back then nothing had accepted it yet.
-                            else -> cascadeAcceptedReplay(diag.benId, "SPUTUM_TRUENAT", resultSummary)
-                        }
-                    }
-                }
-                if (diag.rifManualResultPendingSync == true) {
-                    val resultSummary = RifResult.fromResultText(diag.trueNatRifResult)?.displayValue
-                    val reason = if (resultSummary == null)
-                        formatNotConductedReason(diag.reasonNotConductedRif, diag.reasonNotConductedRifOther) else null
-                    if (resultSummary != null || reason != null) {
-                        val response = submitManualResult(diag.benId, "MDR_RIF", resultSummary, reason)
-                        when {
-                            response.data == PENDING_SYNC -> stillPending = true
-                            response is NetworkResponse.Error -> clearStuckPendingSync(diag.benId, "MDR_RIF", response.message)
-                            // Accepted at last - raise the follow-on orders the form could not
-                            // raise at entry time, because back then nothing had accepted it yet.
-                            else -> cascadeAcceptedReplay(diag.benId, "MDR_RIF", resultSummary)
-                        }
+                for (replay in pendingReplays(diag)) {
+                    val response = submitManualResult(diag.benId, replay.orderType, replay.resultSummary, replay.reason)
+                    when {
+                        response.data == PENDING_SYNC -> stillPending = true
+                        response is NetworkResponse.Error -> clearStuckPendingSync(diag.benId, replay.orderType, response.message)
                     }
                 }
             }
@@ -495,17 +378,29 @@ class ManualResultRepo @Inject constructor(
         }
     }
 
-    private suspend fun cascadeAcceptedReplay(benId: Long, orderType: String, resultSummary: String?) {
-        try {
-            val orders = cascadeOrdersForConfirmedResult(benId, orderType, resultSummary)
-            if (orders.isNotEmpty()) {
-                WorkerUtils.triggerDiagnosticOrderPushWorkers(context, benId, orders)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.e(e, "Could not raise follow-on orders after an accepted manual-result replay")
-        }
+    private class PendingReplay(val orderType: String, val resultSummary: String?, val reason: String?)
+
+    /** [diag]'s pending manual entries (X-ray, MTB, RIF); one with neither a result nor a reason is skipped. */
+    private fun pendingReplays(diag: TBDiagnosticsCache): List<PendingReplay> = listOfNotNull(
+        if (diag.xrayManualResultPendingSync == true) pendingReplay(
+            DiagnosticOrderTypes.XRAY, ChestXrayResult.fromResultText(diag.chestXRayResult)?.displayValue,
+            diag.reasonNotConductedChestXray, diag.reasonNotConductedChestXrayOther
+        ) else null,
+        if (diag.trueNatManualResultPendingSync == true) pendingReplay(
+            DiagnosticOrderTypes.TRUENAT, MtbResult.fromResultText(diag.naatResult)?.displayValue,
+            diag.reasonNotConductedNaat, diag.reasonNotConductedNaatOther
+        ) else null,
+        if (diag.rifManualResultPendingSync == true) pendingReplay(
+            DiagnosticOrderTypes.RIF, RifResult.fromResultText(diag.trueNatRifResult)?.displayValue,
+            diag.reasonNotConductedRif, diag.reasonNotConductedRifOther
+        ) else null
+    )
+
+    private fun pendingReplay(orderType: String, resultSummary: String?, reason: String?, other: String?): PendingReplay? {
+        val notConductedReason = if (resultSummary == null) formatNotConductedReason(reason, other) else null
+        return if (resultSummary != null || notConductedReason != null) {
+            PendingReplay(orderType, resultSummary, notConductedReason)
+        } else null
     }
 
     /** A definitively-rejected retry (e.g. "already COMPLETED") won't succeed by retrying again —
@@ -521,8 +416,8 @@ class ManualResultRepo @Inject constructor(
         benIdLocks.withLock(benId) {
             val existing = tbDao.getTbDiagnosticsByBenId(benId) ?: return@withLock
             val cache = when {
-                orderType.equals("XRAY_CHEST", ignoreCase = true) -> existing.copy(xrayManualResultPendingSync = false)
-                orderType.equals("MDR_RIF", ignoreCase = true) -> existing.copy(rifManualResultPendingSync = false)
+                DiagnosticOrderTypes.isXray(orderType) -> existing.copy(xrayManualResultPendingSync = false)
+                DiagnosticOrderTypes.isRif(orderType) -> existing.copy(rifManualResultPendingSync = false)
                 else -> existing.copy(trueNatManualResultPendingSync = false)
             }
             tbDao.saveTbDiagnostics(cache)

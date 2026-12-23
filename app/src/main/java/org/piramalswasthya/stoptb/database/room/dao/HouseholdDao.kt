@@ -1,6 +1,6 @@
 package org.piramalswasthya.stoptb.database.room.dao
 
-import androidx.paging.PagingSource
+
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -19,18 +19,8 @@ interface HouseholdDao {
     @Update
     suspend fun update(household: HouseholdCache)
 
-    @Query("UPDATE HOUSEHOLD SET processed = :proccess , serverUpdatedStatus =:updateStatus WHERE householdId = :householdId")
-    suspend fun updateHouseholdToSync(
-        householdId: Long,
-        proccess: String,
-        updateStatus: Int
-    )
-
     @Query("SELECT * FROM HOUSEHOLD WHERE isDraft = 1 LIMIT 1")
     suspend fun getDraftHousehold(): HouseholdCache?
-
-    @Query("SELECT * FROM HOUSEHOLD WHERE isDraft = 0 and loc_village_Id = :selectedVillage")
-    fun getAllHouseholds(selectedVillage: Int): Flow<List<HouseholdCache>>
 
     @Query("SELECT h.*, count(b.householdId) as numMembers FROM HOUSEHOLD as h left outer join BENEFICIARY b on b.householdId = h.householdId WHERE h.isDraft = 0 and h.loc_village_Id = :selectedVillage and ifnull(h.isDoorLocked, 0) = 0 group by h.householdId")
     fun getAllHouseholdWithNumMembers(selectedVillage: Int): Flow<List<HouseholdBasicCache>>
@@ -51,11 +41,30 @@ interface HouseholdDao {
             OR CAST(h.householdId AS TEXT) LIKE '%' || :query || '%'
             OR (IFNULL(h.fam_familyHeadName, '') || ' ' || IFNULL(h.fam_familyName, '')) LIKE '%' || :query || '%'
             OR CAST(h.fam_familyHeadPhoneNo AS TEXT) LIKE '%' || :query || '%')
+        AND h.householdId NOT IN (:excludeIds)
         GROUP BY h.householdId
         ORDER BY h.isDeactivate ASC, h.createdTimeStamp DESC, h.householdId ASC
         LIMIT :limit OFFSET :offset
     """)
-    suspend fun getHouseholdsWithNumMembersPage(selectedVillage: Int, doorLocked: Boolean, query: String, limit: Int, offset: Int): List<HouseholdBasicCache>
+    suspend fun getHouseholdsWithNumMembersPage(selectedVillage: Int, doorLocked: Boolean, query: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<HouseholdBasicCache>
+
+    /**
+     * Exact matches of a broad household search: `query` (lowercased) is a whole word, or whole
+     * words, of the head's full name, or the full household ID or head's phone number.
+     */
+    @Query("""
+        SELECT h.*, COUNT(b.householdId) AS numMembers FROM HOUSEHOLD AS h
+        LEFT OUTER JOIN BENEFICIARY b ON b.householdId = h.householdId
+        WHERE h.isDraft = 0 AND h.loc_village_Id = :selectedVillage
+        AND (CASE WHEN :doorLocked THEN h.isDoorLocked = 1 ELSE IFNULL(h.isDoorLocked, 0) = 0 END)
+        AND ((' ' || LOWER(TRIM(IFNULL(h.fam_familyHeadName, '') || ' ' || IFNULL(h.fam_familyName, ''))) || ' ') LIKE '% ' || :query || ' %'
+            OR CAST(h.householdId AS TEXT) = :query
+            OR CAST(h.fam_familyHeadPhoneNo AS TEXT) = :query)
+        GROUP BY h.householdId
+        ORDER BY h.isDeactivate ASC, h.createdTimeStamp DESC, h.householdId ASC
+        LIMIT :limit
+    """)
+    suspend fun getHouseholdExactMatches(selectedVillage: Int, doorLocked: Boolean, query: String, limit: Int): List<HouseholdBasicCache>
 
     @Query("SELECT h.*, count(b.householdId) as numMembers FROM HOUSEHOLD as h left outer join BENEFICIARY b on b.householdId = h.householdId WHERE h.isDraft = 0 and h.loc_village_Id = :selectedVillage and h.isDoorLocked = 1 group by h.householdId")
     fun getDoorLockHouseholds(selectedVillage: Int): Flow<List<HouseholdBasicCache>>
@@ -75,8 +84,13 @@ interface HouseholdDao {
     @Query("DELETE  FROM HOUSEHOLD WHERE isDraft=1")
     suspend fun deleteDraftHousehold()
 
-    @Query("UPDATE HOUSEHOLD SET processed = 'P' WHERE householdId in(:hhId)")
-    suspend fun householdSyncedWithServer(vararg hhId: Long)
+    /**
+     * Marks a household synced only if it is unchanged since it was read for upload
+     * ([uploadedUpdatedTimeStamp]); an edit saved while the upload was in flight stays pending.
+     * Returns 1 if marked, 0 if not.
+     */
+    @Query("UPDATE HOUSEHOLD SET processed = 'P' WHERE householdId = :hhId AND updatedTimeStamp IS :uploadedUpdatedTimeStamp")
+    suspend fun householdSyncedWithServer(hhId: Long, uploadedUpdatedTimeStamp: Long?): Int
 
     @Query("UPDATE HOUSEHOLD SET householdId  = :newId WHERE householdId = :oldId ")
     suspend fun substituteHouseholdId(oldId: Long, newId: Long)

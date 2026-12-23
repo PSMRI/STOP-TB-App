@@ -51,10 +51,6 @@
     <string name="aadhar_disclaimer_consent_disclaimer">Consent for the creation of your ABHA number.</string>
     <string name="abha">ABHA</string>
     <string name="add_eye_surgery">Add Eye Surgery</string>
-    <string name="mda_form_title">MDA Form</string>
-    <string name="history_of_mda_form_campaign">Filaria MDA Campaign History</string>
-    <string name="history_of_mda_form_campaign_title">Annual Mass Drug Administration (MDA) campaign for cases of Lymphatic Filariasis (LF)</string>
-    <string name="add_mda_filaria_form_title">Add Filaria MDA Campaign</string>
     <string name="view_edit_eye_surgery">View/Edit Eye Surgery</string>
     <string name="eye_surgery_details_saved_successfully">Eye Surgery details saved successfully.</string>
     <string name="failed_to_submit_form">Failed to submit form. Please try again.</string>
@@ -77,7 +73,6 @@
     <string name="downloading_abha_card">Downloading abha card</string>
     <string name="str_create_abha">Create ABHA</string>
     <string name="str_search_abha">Search ABHA</string>
-    <string name="search_ben">Search Ben</string>
     <string name="str_invalid_aadhaar_no">Please Enter Valid Aadhaar Number</string>
     <string name="str_invalid_mobile_no">Please Enter Valid Mobile Number</string>
     <string name="str_invalid_ben_name">Please Enter Valid Beneficiary name</string>

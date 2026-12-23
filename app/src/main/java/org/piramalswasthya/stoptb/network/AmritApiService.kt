@@ -3,13 +3,9 @@ package org.piramalswasthya.stoptb.network
 import okhttp3.ResponseBody
 import org.piramalswasthya.stoptb.model.*
 import org.piramalswasthya.stoptb.model.dynamicEntity.CompletedBeneficiaryStatus
-import org.piramalswasthya.stoptb.model.dynamicEntity.FormNCDFollowUpSubmitRequest
 import org.piramalswasthya.stoptb.model.dynamicEntity.FormSchemaDto
-import org.piramalswasthya.stoptb.model.dynamicEntity.FormSubmitRequest
 import org.piramalswasthya.stoptb.model.dynamicEntity.LatestFormVersionDto
-import org.piramalswasthya.stoptb.model.dynamicEntity.NCDFollowUpResponse
 import org.piramalswasthya.stoptb.model.dynamicModel.ApiResponse
-import org.piramalswasthya.stoptb.model.dynamicModel.HBNCVisitRequest
 import retrofit2.Response
 import retrofit2.http.*
 
@@ -74,12 +70,6 @@ interface AmritApiService {
         @Body request: UpdateNikshaySyncStatusRequest
     ): Response<UpdateNikshaySyncStatusResponse>
 
-//    @POST("flw-api/stoptb/nurse/worklist")
-//    suspend fun getNurseWorklist(@Body request: NurseWorklistRequest): Response<ResponseBody>
-//
-//    @POST("flw-api/stoptb/registrar/worklist")
-//    suspend fun getRegistrarWorklist(@Body request: NurseWorklistRequest): Response<ResponseBody>
-
     @POST("common-api/beneficiaryConsent/sendConsent")
     suspend fun sendOtp(@Body sendOtpRequest: sendOtpRequest): Response<ResponseBody>
 
@@ -88,23 +78,6 @@ interface AmritApiService {
 
     @POST("common-api/beneficiaryConsent/validateConsent")
     suspend fun validateOtp(@Body validateOtp: ValidateOtpRequest): Response<ResponseBody>
-
-    // Unused — CBAC pull not used in StopTB flow
-//    @POST("flw-api/cbac/getAll")
-//    suspend fun getCbacs(@Body userDetail: GetDataPaginatedRequest): Response<ResponseBody>
-
-    @POST("/hwc-api/NCD/getByUserCbacDetails")
-    suspend fun getCbacData(@Body getcbacRequest: GetCBACRequest): Response<ResponseBody>
-
-    // Unused — referral pull not needed in StopTB
-//    @POST("/hwc-api/common/getBenReferDetailsByCreatedBy")
-//    suspend fun getCbacReferData(@Body getcbacRequest: GetCBACRequest): Response<ResponseBody>
-
-    @POST("hwc-api/NCD/save/nurseData")
-    suspend fun postCbacs(@Body list: CbacRequest): Response<ResponseBody>
-
-    @POST("hwc-api/NCD/save/referDetails")
-    suspend fun postRefer(@Body list: ReferralRequest): Response<ResponseBody>
 
     @POST("flw-api/stoptb/nurse/tbScreening/getAll")
     suspend fun getTBScreeningData(@Body request: StopTbVillageRequest): Response<ResponseBody>
@@ -131,33 +104,6 @@ interface AmritApiService {
     @POST("flw-api/stoptb/nurse/generalOpd/save")
     suspend fun saveGeneralOpdData(@Body request: List<GeneralOpdSaveRequest>): Response<ResponseBody>
 
-    @POST("flw-api/disease/kalaAzar/saveAll")
-    suspend fun saveKalaAzarScreeningData(@Body kalaAzarScreenRequestDTO: KalaAzarScreeningRequestDTO): Response<ResponseBody>
-
-    @POST("flw-api/disease/malaria/saveAll")
-    suspend fun saveMalariaScreeningData(@Body malariaScreeningRequestDTO: MalariaScreeningRequestDTO): Response<ResponseBody>
-
-    @POST("flw-api/disease/leprosy/saveAll")
-    suspend fun saveLeprosyScreeningData(@Body leprosyScreeningRequestDTO: LeprosyScreeningRequestDTO): Response<ResponseBody>
-
-    @POST("flw-api/disease/aesJe/saveAll")
-    suspend fun saveAESScreeningData(@Body aesScreeningRequestDTO: AESScreeningRequestDTO): Response<ResponseBody>
-
-    @POST("flw-api/disease/filaria/saveAll")
-    suspend fun saveFilariaScreeningData(@Body filariaScreeningRequestDTO: FilariaScreeningRequestDTO): Response<ResponseBody>
-
-    @POST("flw-api/disease/leprosy/getAll")
-    suspend fun getAllLeprosyData(@Body request: GetDataPaginatedRequestForDisease): Response<ResponseBody>
-
-    @POST("flw-api/disease/leprosy/followUp/getAll")
-    suspend fun getAllLeprosyFollowUpData(@Body request: GetDataPaginatedRequestForDisease): Response<ResponseBody>
-
-    @POST("flw-api/disease/leprosy/followUp/saveAll")
-    suspend fun saveLeprosyFollowUpData(@Body request: List<LeprosyFollowUpDTO>): Response<ResponseBody>
-
-    @POST("flw-api/disease/getAllDisease")
-    suspend fun getMalariaScreeningData(@Body userDetail: GetDataPaginatedRequestForDisease): Response<ResponseBody>
-
     @POST("flw-api/tb/suspected/saveAll")
     suspend fun saveTBSuspectedData(@Body tbSuspectedRequestDTO: TBSuspectedRequestDTO): Response<ResponseBody>
 
@@ -176,12 +122,6 @@ interface AmritApiService {
     // Unused — no caller found in codebase
 //    @POST("/hwc-api/sync/generalOPDNurseFormDataToServer")
 //    suspend fun saveVitalNurseData(@Body patientVisitInfo: VitalNurseDataRequest): Response<ResponseBody>
-
-    @POST("flw-api/follow-up/save")
-    suspend fun saveMalariaConfirmedData(@Body malariaConfirmedRequestDTO: MalariaConfirmedRequestDTO): Response<ResponseBody>
-
-    @POST("flw-api/follow-up/get")
-    suspend fun getMalariaConfirmedData(@Body malariaConfirmedRequestDTO: GetDataPaginatedRequestForDisease): Response<ResponseBody>
 
     // Unused — BenRepo.getBeneficiaryWithId() calls getBenHealthID instead
 //    @POST("identity-api/id/getByBenId")
@@ -205,13 +145,6 @@ interface AmritApiService {
     @POST("fhir-api/healthIDCard/verifyOTPAndGenerateHealthCard")
     suspend fun verifyOtpAndGenerateHealthCard(@Body validateOtpHid: ValidateOtpHid): Response<ResponseBody>
 
-    @GET("common-api/dynamicForm/form/{formId}/fields")
-    suspend fun fetchFormSchema(
-        @Path("formId") formId: String,
-        @Query("lang") lang: String
-    ): Response<ApiResponse<FormSchemaDto>>
-
-
     @GET("flw-api/dynamicForm/getAllForms")
     suspend fun getAllForms(
         @Header("Authorization") authHeader: String,
@@ -221,11 +154,6 @@ interface AmritApiService {
     suspend fun getLatestFormVersions(
         @Header("Authorization") authHeader: String,
     ): Response<ApiResponse<List<LatestFormVersionDto>>>
-
-    @POST("flw-api/child-care/hbncVisit/saveAll")
-    suspend fun submitForm(
-        @Body request: List<FormSubmitRequest>
-    ): Response<Unit>
 
 //    @POST("flw-api/counselling/save")
 //    suspend fun submitCounselling(
@@ -259,39 +187,10 @@ interface AmritApiService {
         @Query("providerServiceMapId") providerServiceMapId: Int
     ): Response<ApiResponse<List<CompletedBeneficiaryStatus>>>
 
-
-    @POST("flw-api/disease/cdtfVisit/saveAll")
-    suspend fun submitNCDFollowUp(
-        @Body request: List<FormNCDFollowUpSubmitRequest>
-    ): Response<Unit>
-
-    @POST("flw-api/disease/cdtfVisit/getAll")
-    suspend fun getAllFormNCDFollowUp(
-        @Body request: HBNCVisitRequest
-    ): Response<NCDFollowUpResponse>
-
-    // Unused — disease mosquito form APIs not used in StopTB flow
-//    @POST("flw-api/disease/{formName}/saveAll")
-//    suspend fun submitDiseaseMosquitoForm(
-//        @Path("formName") formName: String,
-//        @Body request: List<FormSubmitRequest>
-//    ): Response<Unit>
-//
-//    @POST("flw-api/disease/{formName}/getAll")
-//    suspend fun getAllDiseaseMosquitoFormVisits(
-//        @Path("formName") formName: String,
-//        @Body request: HBNCVisitRequest
-//    ): Response<HBNCVisitListResponse>
     @POST("flw-api/diagnostic/order/push")
     suspend fun pushDiagnosticOrder(
         @Body request: DiagnosticOrderPushRequest
     ): Response<OrderPushedResponse>
-
-    @POST("flw-api/diagnostic/order/testCompleted")
-    suspend fun markTestCompleted(
-        @Query("benRegID") benRegID: Long,
-        @Query("orderType") orderType: String
-    ): Response<ResponseBody>
 
     @POST("flw-api/diagnostic/order/result")
     suspend fun fetchOrderResult(
@@ -299,26 +198,20 @@ interface AmritApiService {
         @Query("orderType") orderType: String
     ): Response<OrderResultResponse>
 
-    @POST("flw-api/diagnostic/order/retry")
-    suspend fun retryOrder(
-        @Query("beneficiaryId") benId: Long,
-        @Query("orderType") orderType: String
-    ): Response<OrderResultResponse>
-
-    @GET("flw-api/diagnostic/order/getBeneficiariesByStatus")
-    suspend fun getBeneficiariesByStatus(
-        @Query("orderType") orderType: String,
-        @Query("villageId") villageId: Int,
-        @Query("providerServiceMapId") providerServiceMapId: Int
-    ): Response<ResponseBody>
-
     @POST("flw-api/diagnostic/order/manualResult")
     suspend fun submitManualResult(
         @Body request: DiagnosticManualResultRequest
     ): Response<OrderResultResponse>
 
-    @GET("flw-api/diagnostic/vendor/health")
-    suspend fun getVendorHealth(
-        @Query("orderType") orderType: String
-    ): Response<ResponseBody>
+    @GET("flw-api/diagnostic/camp/config")
+    suspend fun getCampDeviceConfig(): Response<CampDeviceConfigResponse>
+
+    @PUT("flw-api/diagnostic/camp/config")
+    suspend fun updateCampDeviceConfig(
+        @Body request: CampDeviceConfigUpdateRequest
+    ): Response<CampDeviceConfigResponse>
+
+    @GET("flw-api/diagnostic/camp/governmentStates")
+    suspend fun getCampGovernmentStates(): Response<CampGovernmentStatesResponse>
+
 }

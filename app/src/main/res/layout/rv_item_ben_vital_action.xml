@@ -48,6 +48,22 @@
                                 android:visibility="gone"
                                 tools:text="Error msg : Something went wrong… See more" />
 
+                            <TextView
+                                android:id="@+id/tv_screening_not_uploaded"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="4dp"
+                                android:background="@drawable/bg_card_info_note"
+                                android:paddingStart="8dp"
+                                android:paddingTop="5dp"
+                                android:paddingEnd="8dp"
+                                android:paddingBottom="5dp"
+                                android:text="@string/order_screening_not_uploaded"
+                                android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                                android:textColor="@color/card_info_note_text"
+                                android:visibility="gone"
+                                tools:visibility="visible" />
+
                             <!-- ── Order-status bar + banner ──────────────────────────────────
                                  Additive-only per the approved mockup: reused identically for
                                  Chest X-Ray (source 6) and the MTB block of TrueNat (source 7).

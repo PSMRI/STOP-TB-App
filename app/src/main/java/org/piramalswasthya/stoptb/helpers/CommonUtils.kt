@@ -6,11 +6,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.core.text.isDigitsOnly
-import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.model.BenBasicDomain
 import org.piramalswasthya.stoptb.model.BenBasicDomainForForm
-import org.piramalswasthya.stoptb.model.BenWithCbacReferDomain
-import org.piramalswasthya.stoptb.model.BenWithMalariaConfirmedDomain
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.Period
@@ -24,8 +21,34 @@ import java.util.concurrent.TimeUnit
 fun filterBenList(list: List<BenBasicDomain>, text: String): List<BenBasicDomain> {
     if (text == "") return list
     val filterText = text.lowercase()
-    return list.filter { filterForBen(it, filterText) }
+    // sortedBy is stable: within a rank the list keeps its own order.
+    return list.filter { ben -> filterForBen(ben, filterText) }
+        .sortedBy { ben -> benSearchRank(ben, filterText) }
 }
+
+/**
+ * How closely a row matches the search text, for putting the closest matches first:
+ * 0 full name, ID or mobile equals it, 1 first name equals it, 2 name starts with it,
+ * 3 a word of the name starts with it, 4 name contains it, 5 matched on another field
+ * (family head, spouse, father, ...). Case-insensitive; blank text ranks everything 0.
+ */
+fun searchRank(text: String, firstName: String?, surname: String?, id: Long?, mobile: String?): Int {
+    val query = text.trim().lowercase()
+    if (query.isEmpty()) return 0
+    val first = firstName.orEmpty().trim().lowercase()
+    val fullName = listOfNotNull(firstName, surname).joinToString(" ").trim().lowercase()
+    return when {
+        fullName == query || id?.toString() == query || (mobile != null && mobile == query.replace(" ", "")) -> 0
+        first == query -> 1
+        fullName.startsWith(query) -> 2
+        " $fullName".contains(" $query") -> 3
+        fullName.contains(query) -> 4
+        else -> 5
+    }
+}
+
+fun benSearchRank(ben: BenBasicDomain, text: String): Int =
+    searchRank(text, ben.benName, ben.benSurname, ben.benId, ben.mobileNo)
 
 fun filterBenList(list: List<BenBasicDomain>, rchPresent: Boolean) =
     if (rchPresent) {
@@ -93,32 +116,6 @@ fun filterBenFormList(list: List<BenBasicDomainForForm>, text: String): List<Ben
                 it.fatherName?.lowercase()?.contains(filterText) ?: false
     }
 }
-
-fun filterMalariaConfirmedList(list: List<BenWithMalariaConfirmedDomain>, filterText: String) =
-    list.filter {
-        it.ben.benId.toString().lowercase().contains(filterText) ||
-                it.ben.age.lowercase().contains(filterText) ||
-                it.ben.familyHeadName.lowercase().contains(filterText) ||
-                it.ben.benFullName.lowercase().contains(filterText) ||
-                it.ben.spouseName?.lowercase()?.contains(filterText) ?: false ||
-                it.ben.fatherName?.lowercase()?.contains(filterText) ?: false ||
-                it.ben.mobileNo.lowercase().contains(filterText) ||
-                it.ben.gender.lowercase().contains(filterText) ||
-                it.ben.rchId.takeIf { it1 -> it1.toString().isDigitsOnly() }?.contains(filterText) ?: false
-    }
-
-enum class EcFilterType {
-    NEWEST_FIRST, OLDEST_FIRST, AGE_WISE, SYNCING_FIRST, UNSYNCED_FIRST
-}
-
-fun sortHwcList(list: List<BenWithCbacReferDomain>, sort: EcFilterType): List<BenWithCbacReferDomain> =
-    when (sort) {
-        EcFilterType.NEWEST_FIRST   -> list.sortedByDescending { it.referalCac.revisitDate }
-        EcFilterType.OLDEST_FIRST   -> list.sortedBy { it.referalCac.revisitDate }
-        EcFilterType.AGE_WISE       -> list.sortedBy { it.ben.dob }
-        EcFilterType.SYNCING_FIRST  -> list.sortedBy { if (it.referalCac.syncState == SyncState.SYNCING) 0 else 1 }
-        EcFilterType.UNSYNCED_FIRST -> list.sortedBy { if (it.referalCac.syncState == SyncState.UNSYNCED) 0 else 1 }
-    }
 
 fun getWeeksOfPregnancy(regLong: Long, lmpLong: Long?): Int {
     return lmpLong?.let {

@@ -2,15 +2,17 @@ package org.piramalswasthya.stoptb.configuration
 
 import android.content.Context
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.configuration.tb.OrderStatusView
+import org.piramalswasthya.stoptb.configuration.tb.TbReferralRules
 import org.piramalswasthya.stoptb.helpers.Languages
 import org.piramalswasthya.stoptb.model.AgeUnit
 import org.piramalswasthya.stoptb.model.BenRegCache
 import org.piramalswasthya.stoptb.model.FormElement
 import org.piramalswasthya.stoptb.model.InputType
-import org.piramalswasthya.stoptb.model.OrderStatus
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
+import org.piramalswasthya.stoptb.model.VitalCache
 import org.piramalswasthya.stoptb.utils.Log
 
 class SuspectedTBDataset(
@@ -23,6 +25,7 @@ class SuspectedTBDataset(
     private val positiveNegativeEntries get() = resources.getStringArray(R.array.tb_test_result)
     private var benCache: BenRegCache? = null
     private var screeningCache: TBScreeningCache? = null
+    private var vitalCache: VitalCache? = null
     private var diagnosticsCache: TBDiagnosticsCache? = null
     private var savedCache: TBSuspectedCache? = null
     private var isQuickPrefillLockActive: Boolean = false
@@ -145,10 +148,12 @@ class SuspectedTBDataset(
         ben: BenRegCache?,
         screening: TBScreeningCache?,
         diagnostics: TBDiagnosticsCache?,
-        saved: TBSuspectedCache?
+        saved: TBSuspectedCache?,
+        vital: VitalCache? = null
     ) {
         benCache = ben
         screeningCache = screening
+        vitalCache = vital
         diagnosticsCache = diagnostics
         savedCache = saved
         isQuickPrefillLockActive = saved?.visitLabel.isNullOrBlank() && saved != null
@@ -203,7 +208,7 @@ class SuspectedTBDataset(
         }
 
         syncFieldStates()
-        applyResultPlaceholders()
+        applyOrderViews()
         setUpPage(buildFormList())
     }
 
@@ -363,7 +368,7 @@ class SuspectedTBDataset(
 
         if (isDigitalChestXRayReferralEnabled()) {
             add(digitalChestXRayConducted)
-            if (isYes(digitalChestXRayConducted) || hasActiveOrder(diagnosticsCache?.xrayOrderStatus)) {
+            if (isYes(digitalChestXRayConducted) || !digitalChestXRayResult.value.isNullOrBlank()) {
                 add(digitalChestXRayResult)
             }
         }
@@ -377,7 +382,7 @@ class SuspectedTBDataset(
 
         if (isNaatReferralEnabled()) {
             add(naatConducted)
-            if (isYes(naatConducted) || hasActiveOrder(diagnosticsCache?.trueNatOrderStatus)) {
+            if (isYes(naatConducted) || !naatResult.value.isNullOrBlank()) {
                 add(naatResult)
             }
         }
@@ -502,6 +507,7 @@ class SuspectedTBDataset(
 
     private fun isNaatReferralEnabled(): Boolean =
         isChestXRayPositive() ||
+            hasActiveOrder(diagnosticsCache?.trueNatOrderStatus) ||
             isYes(sputumCollected) ||
             diagnosticsCache?.isNaatConducted != null ||
             savedCache?.isNaatConducted != null
@@ -528,11 +534,9 @@ class SuspectedTBDataset(
         }
     }
 
-    private fun isPregnant(): Boolean {
-        val ben = benCache ?: return false
-        return ben.genDetails?.reproductiveStatusId == 1 ||
-            ben.genDetails?.reproductiveStatus?.equals("Yes", ignoreCase = true) == true
-    }
+    private fun isPregnant(): Boolean = TbReferralRules.isPregnant(
+        benCache, vitalCache?.keyPopulationRiskFactors, screeningCache?.keyPopulationRiskFactors
+    )
 
     private fun resetField(formElement: FormElement) {
         formElement.value = null
@@ -609,44 +613,59 @@ class SuspectedTBDataset(
         return positiveNegativeEntries.getOrNull(if (isPositive) 0 else 1)
     }
 
-    // "NONE" was never actually written anywhere as a status value — no order existing is
-    // represented by a null/blank status, not a magic string — so this only needs the blank
-    // check.
     private fun hasActiveOrder(status: String?): Boolean = !status.isNullOrBlank()
 
-    private fun resultPlaceholder(status: String?): String? = when {
-        status.isNullOrBlank() -> null
-        status.equals(OrderStatus.COMPLETED.name, ignoreCase = true) -> null
-        status.equals(OrderStatus.CLOSED.name, ignoreCase = true) -> "Test Closed"
-        status.equals(OrderStatus.FAILED.name, ignoreCase = true) -> "Referral Failed"
-        else -> "Waiting for Result" // PENDING or MANUAL_ENTRY
+    // ── Each test follows its own order's status ──────────────────────────────
+
+    private fun applyOrderViews() {
+        val d = diagnosticsCache
+        showOrder(
+            view = OrderStatusView.of(d?.xrayOrderStatus, !d?.chestXRayResult.isNullOrBlank()),
+            conducted = digitalChestXRayConducted,
+            result = digitalChestXRayResult,
+            savedConducted = savedCache?.isChestXRayDone ?: d?.isChestXRayDone,
+            storedResult = d?.chestXRayResult?.let { getLocalValueInArray(R.array.tb_test_result, it) ?: it },
+            closedReason = d?.reasonNotConductedChestXray?.let {
+                getLocalValueInArray(R.array.tb_reason_not_conducted_xray, it) ?: it
+            }
+        )
+        showOrder(
+            view = OrderStatusView.of(d?.trueNatOrderStatus, !d?.naatResult.isNullOrBlank()),
+            conducted = naatConducted,
+            result = naatResult,
+            savedConducted = savedCache?.isNaatConducted ?: d?.isNaatConducted,
+            storedResult = mapMtbResultForUi(d?.naatResult)?.let {
+                getLocalValueInArray(R.array.tb_truenat_mtb_result, it) ?: it
+            },
+            closedReason = d?.reasonNotConductedNaat?.let {
+                getLocalValueInArray(R.array.tb_reason_not_conducted_naat, it) ?: it
+            }
+        )
     }
 
-    private fun applyResultPlaceholders() {
-        val chestResultStr = diagnosticsCache?.chestXRayResult
-        if (!chestResultStr.isNullOrBlank()) {
-            digitalChestXRayResult.inputType = InputType.TEXT_VIEW
-            digitalChestXRayResult.value = getLocalValueInArray(R.array.tb_test_result, chestResultStr) ?: chestResultStr
-        } else if (digitalChestXRayResult.value.isNullOrBlank()) {
-            resultPlaceholder(diagnosticsCache?.xrayOrderStatus)?.let {
-                digitalChestXRayResult.inputType = InputType.TEXT_VIEW
-                digitalChestXRayResult.value = it
-            }
-        } else {
-            digitalChestXRayResult.inputType = InputType.RADIO
-        }
-
-        val mtbResultStr = diagnosticsCache?.naatResult
-        if (!mtbResultStr.isNullOrBlank()) {
-            naatResult.inputType = InputType.TEXT_VIEW
-            naatResult.value = getLocalValueInArray(R.array.tb_truenat_mtb_result, mapMtbResultForUi(mtbResultStr)) ?: mapMtbResultForUi(mtbResultStr)
-        } else if (naatResult.value.isNullOrBlank()) {
-            resultPlaceholder(diagnosticsCache?.trueNatOrderStatus)?.let {
-                naatResult.inputType = InputType.TEXT_VIEW
-                naatResult.value = it
-            }
-        } else {
-            naatResult.inputType = InputType.RADIO
+    private fun showOrder(
+        view: OrderStatusView,
+        conducted: FormElement,
+        result: FormElement,
+        savedConducted: Boolean?,
+        storedResult: String?,
+        closedReason: String?
+    ) {
+        // No order but an answer saved without one (e.g. recorded online): keep what was saved.
+        if (view == OrderStatusView.NO_ORDER && savedConducted != null) return
+        conducted.value = boolToYesNo(view.conducted)
+        conducted.isEnabled = false
+        result.inputType = InputType.TEXT_VIEW
+        result.isEnabled = false
+        result.required = false
+        result.value = when (view) {
+            OrderStatusView.COMPLETED -> storedResult
+            OrderStatusView.WAITING -> resources.getString(R.string.tb_order_waiting_result)
+            OrderStatusView.INVALID -> resources.getString(R.string.tb_order_invalid_retesting)
+            OrderStatusView.FAILED -> resources.getString(R.string.tb_order_failed_retry)
+            OrderStatusView.NO_ORDER -> resources.getString(R.string.tb_order_not_created)
+            OrderStatusView.CLOSED -> closedReason?.let { resources.getString(R.string.tb_order_not_conducted, it) }
+                ?: resources.getString(R.string.tb_order_closed)
         }
     }
 

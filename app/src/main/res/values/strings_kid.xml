@@ -45,11 +45,8 @@
     <string name="nbr_nb_age_unit">Age Unit</string>
     <string name="saving_mdsr_to_database_failed">Saving Mdsr to database Failed!</string>
     <string name="hbyc_form">HBYC Form</string>
-    <string name="saving_hbnc_part_ii_to_database_failed">Saving hbnc part II to database Failed!</string>
     <string name="part_i">Part I</string>
     <string name="part_ii">Part II</string>
-    <string name="hbnc_form">HBNC Form</string>
-    <string name="ncd_folloup_form">NCD Referal FollowUp Form</string>
 
     <string-array name="nbr_age_unit_array">
         <item name="nbr_age_unit_1">Day</item>

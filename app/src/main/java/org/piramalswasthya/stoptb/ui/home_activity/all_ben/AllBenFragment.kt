@@ -22,17 +22,24 @@ import androidx.paging.LoadState
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.combine
+import org.piramalswasthya.stoptb.work.WorkerUtils
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.piramalswasthya.stoptb.ui.loadedIds
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.configuration.HouseholdSpouseRelations
+import org.piramalswasthya.stoptb.configuration.OptionOrdering
 import org.piramalswasthya.stoptb.helpers.RoleManager
 import org.piramalswasthya.stoptb.repositories.BenRepo
 import org.piramalswasthya.stoptb.adapters.BenListAdapter
+import org.piramalswasthya.stoptb.ui.contact_tracing.ContactTracingActivity
+import org.piramalswasthya.stoptb.utils.CommonConstants
 import org.piramalswasthya.stoptb.adapters.BenPagingAdapter
 import org.piramalswasthya.stoptb.contracts.SpeechToTextContract
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
@@ -46,21 +53,18 @@ import kotlinx.coroutines.delay
 import org.piramalswasthya.stoptb.databinding.FragmentDisplaySearchAndToggleRvButtonBinding
 import org.piramalswasthya.stoptb.model.AppRole
 import org.piramalswasthya.stoptb.ui.abha_id_activity.AbhaIdActivity
-import org.piramalswasthya.stoptb.ui.home_activity.HomeActivity
 import org.piramalswasthya.stoptb.ui.home_activity.all_ben.examine.ExamineBottomSheetFragment
 import org.piramalswasthya.stoptb.ui.volunteer.VolunteerActivity
 import org.piramalswasthya.stoptb.utils.callPhoneNumber
-import org.piramalswasthya.stoptb.work.WorkerUtils
 import timber.log.Timber
 import javax.inject.Inject
-import org.piramalswasthya.stoptb.model.OrderAction
-import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 
 @AndroidEntryPoint
 class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
     private companion object {
-        val READ_ONLY_REFERRAL_SOURCES = setOf(5, 6, 7, 8, 10)
+        // ATT Beneficiaries (12) is view-only too: the list is shown, rows open nothing.
+        val READ_ONLY_REFERRAL_SOURCES = setOf(5, 6, 7, 8, 10, BenListAdapter.ATT_BENEFICIARIES_SOURCE)
     }
 
     private data class SearchUiState(
@@ -105,8 +109,11 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
     private var addMemberAlert: androidx.appcompat.app.AlertDialog? = null
     private var addMemberAlertBinding: AlertNewBenBinding? = null
+    private var addMemberLookupJob: Job? = null
 
     private val viewModel: AllBenViewModel by viewModels()
+
+    private val orderActions by lazy { DiagnosticOrderActions(this, viewModel, prefDao) }
 
     private val sttContract = registerForActivityResult(SpeechToTextContract()) { value ->
         val lowerValue = value.lowercase()
@@ -127,7 +134,10 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         ALL, WITH, WITHOUT, AGE_ABOVE_30,
     }
 
-    private val filterAlert by lazy {
+    // Built per view (it inflates against this view's root); released in onDestroyView.
+    private var filterAlert: androidx.appcompat.app.AlertDialog? = null
+
+    private fun buildFilterAlert(): androidx.appcompat.app.AlertDialog {
         val filterAlertBinding = AlertFilterBinding.inflate(layoutInflater, binding.root, false)
         filterAlertBinding.rgAbha.setOnCheckedChangeListener { radioGroup, i ->
             Timber.d("RG Gender selected id : $i")
@@ -161,15 +171,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         filterAlertBinding.btnCancel.setOnClickListener {
             alert.cancel()
         }
-        alert
-    }
-
-    override fun onAttach(context: android.content.Context) {
-        super.onAttach(context)
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        return alert
     }
 
     override fun onCreateView(
@@ -192,6 +194,8 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         addMemberAlert?.dismiss()
         addMemberAlert = null
         addMemberAlertBinding = null
+        filterAlert?.dismiss()
+        filterAlert = null
         super.onDestroyView()
         // A new adapter and binding are created per view; don't keep the old view tree alive
         // while the fragment sits on the back stack.
@@ -200,28 +204,10 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        // Legacy, kept for reference:
-//        val roleName = prefDao.getLoggedInUser()?.role
-//        val isRegistrar = roleName.isRegistrationOfficerRole()
-//        val isNurse = roleName.isNurseRole()
-//        val isCounsellor = roleName.isCounsellingOfficerRole()
-//        val isKnownRestrictedRole = isRegistrar || isNurse || isCounsellor
-//        val allowLegacyAccess = !isKnownRestrictedRole
         val isReadOnlyReferralList = args.source in READ_ONLY_REFERRAL_SOURCES
         val showResultButton = args.source == 6 || args.source == 7 || args.source == 8
         val privilege = roleManager.privilegesUnion()
         Timber.d("RoleManager: showAbhaButton=${privilege.showAbhaButton}, showCallButton=${privilege.showCallButton}")
-        // showAnthropometryButton/showBenActionButtons: confirmed dead code, not used anywhere.
-//        val showAnthropometryButton = isRegistrar && !isReadOnlyReferralList
-//        val showBenActionButtons = (isNurse || allowLegacyAccess) && !isReadOnlyReferralList
-//        val showAbhaButton = (isRegistrar || isNurse || allowLegacyAccess || isCounsellor) && !isReadOnlyReferralList
-//        val showCallButton = (isNurse || isRegistrar || allowLegacyAccess) && !isReadOnlyReferralList
-        // Legacy, kept for reference:
-//        val showAnthropometryButton = isRegistrar && !isReadOnlyReferralList
-//        val showBenActionButtons = (isNurse || allowLegacyAccess) && !isReadOnlyReferralList
-//        val showAbhaButton = (isRegistrar || isNurse || allowLegacyAccess || isCounsellor) &&
-//                !isReadOnlyReferralList && !args.showContactTracingForms
-//        val showCallButton = (isNurse || isRegistrar || allowLegacyAccess) && !isReadOnlyReferralList
         val showAbhaButton = privilege.showAbhaButton && !isReadOnlyReferralList && !args.showContactTracingForms
         val showCallButton = privilege.showCallButton && !isReadOnlyReferralList
 
@@ -237,11 +223,15 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         binding.ibDownload.visibility = View.GONE
 
         binding.ibFilter.setOnClickListener {
-            filterAlert.show()
+            (filterAlert ?: buildFilterAlert().also { alert -> filterAlert = alert }).show()
         }
 
         binding.ibDownload.setOnClickListener {
             viewModel.downloadCsv(requireContext())
+        }
+
+        if (args.source == BenListAdapter.VULNERABLE_POPULATION_SOURCE) {
+            setupVulnerabilityFilter()
         }
 
         var lastClickTime = 0L
@@ -328,118 +318,11 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                         )
                     }
                 },
-                clickedResult = { item, benId, hhId ->
-                    if (!showResultButton) return@BenClickListener
-                    findNavController().navigate(
-                        AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
-                            benId = benId,
-                            viewOnly = true
-                        )
-                    )
-                },
                 clickedOrderAction = { item, action, orderType ->
                     if (!showResultButton) return@BenClickListener
-                    when (action) {
-                        OrderAction.REFER -> {
-                            findNavController().navigate(
-                                AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
-                                    benId = item.benId,
-                                    viewOnly = false,
-                                    referralType = if (orderType == DiagnosticOrderType.XRAY_CHEST) 6 else 7
-                                )
-                            )
-                        }
-                        OrderAction.COMPLETE -> {
-                            findNavController().navigate(
-                                AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
-                                    benId = item.benId,
-                                    viewOnly = false,
-                                    referralType = if (orderType == DiagnosticOrderType.XRAY_CHEST) 6 else 7,
-                                    manualEntryAction = OrderAction.COMPLETE.name
-                                )
-                            )
-                        }
-                        OrderAction.NOT_CONDUCTED -> {
-                            findNavController().navigate(
-                                AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
-                                    benId = item.benId,
-                                    viewOnly = false,
-                                    referralType = if (orderType == DiagnosticOrderType.XRAY_CHEST) 6 else 7,
-                                    manualEntryAction = OrderAction.NOT_CONDUCTED.name
-                                )
-                            )
-                        }
-                        OrderAction.REORDER -> {
-                            viewModel.createNewOrder(item.benId, orderType ?: return@BenClickListener, requireContext())
-                        }
-                        // "Enter RIF Result" opens the same TrueNat form with MTB locked and only RIF open
-                        // (TBSuspectedQuickDataset.canEnterRif); "RIF Not Conducted" goes through NOT_CONDUCTED.
-                        OrderAction.COMPLETE_RIF -> {
-                            findNavController().navigate(
-                                AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
-                                    benId = item.benId,
-                                    viewOnly = false,
-                                    referralType = 7,
-                                    manualEntryAction = OrderAction.COMPLETE.name
-                                )
-                            )
-                        }
-                        OrderAction.POLL -> {
-                            viewModel.pollOrderResult(item.benId, orderType ?: return@BenClickListener)
-                        }
-                        OrderAction.RETRY_POLL -> {
-                            viewModel.retryResultFetch(item.benId, orderType ?: return@BenClickListener, requireContext())
-                        }
-                        OrderAction.RETRY_PUSH -> {
-                            viewModel.retryTest(item.benId, orderType ?: return@BenClickListener, requireContext())
-                        }
-                        OrderAction.CHECK_PUSH_ACTIVE -> {
-                            viewModel.checkAndTrackInFlightPush(item.benId, requireContext())
-                        }
-                        OrderAction.RETRY_RIF_POLL -> {
-                            viewModel.retryResultFetch(item.benId, DiagnosticOrderType.MDR_RIF, requireContext())
-                        }
-                        OrderAction.VIEW -> {
-                            findNavController().navigate(
-                                AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
-                                    benId = item.benId,
-                                    viewOnly = true,
-                                    referralType = if (orderType == DiagnosticOrderType.XRAY_CHEST) 6 else 7
-                                )
-                            )
-                        }
-                        OrderAction.VIEW_RIF -> {
-                            findNavController().navigate(
-                                AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
-                                    benId = item.benId,
-                                    viewOnly = true,
-                                    referralType = 7
-                                )
-                            )
-                        }
-                        OrderAction.ENTER_LC -> {
-                            findNavController().navigate(
-                                AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
-                                    benId = item.benId,
-                                    viewOnly = false,
-                                    referralType = 8
-                                )
-                            )
-                        }
-                        OrderAction.VIEW_LC -> {
-                            findNavController().navigate(
-                                AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
-                                    benId = item.benId,
-                                    viewOnly = true,
-                                    referralType = 8
-                                )
-                            )
-                        }
-                        // Disabled buttons — never clickable.
-                        OrderAction.NONE, OrderAction.NO_RESULT -> Unit
-                    }
+                    orderActions.onOrderAction(item.benId, action, orderType)
                 },
-                { item, benId, hhId, viewOnly ->
+                clickedGeneralOpd = { item, benId, hhId, viewOnly ->
                     if (isReadOnlyReferralList) return@BenClickListener
                     findNavController().navigate(
                         R.id.GeneralOpdFormFragment,
@@ -451,26 +334,23 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                         )
                     )
                 },
-                { item, benId, hhId, viewOnly ->
-                    // Dead code — the Anthropometry icon this guards is unreachable: the
-                    // adapter always passes showAnthropometryButton = false below, so this
-                    // listener never fires regardless of role. Kept as-is, not deleted.
-//                    if (!showAnthropometryButton) return@BenClickListener
-                    if (true) return@BenClickListener
-                    findNavController().navigate(
-                        R.id.anthropometryFragment,
-                        bundleOf(
-                            "benId" to benId,
-                            "autoFlow" to false
-                        )
-                    )
-                },
                 clickedExamine = { item, benId ->
                     pendingExamineBenId = benId
                     showExamineBottomSheet(benId)
                 },
                 clickedAddMember = { item ->
                     if (!isReadOnlyReferralList) addMemberToBeneficiaryHousehold(item)
+                },
+                clickedContactFollowUp = { item ->
+                    if (args.source != BenListAdapter.VULNERABLE_POPULATION_SOURCE) return@BenClickListener
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        // In Camp Mode the push can replace a temp benId after this card captured it;
+                        // open the form with the current ID so camp results and responses resolve.
+                        val currentBenId = benRepo.resolveCurrentBenId(item.benId)
+                        ContactTracingActivity.startForType(
+                            requireContext(), currentBenId, ContactTracingActivity.CONTACT_TYPE_FOLLOW_UP
+                        )
+                    }
                 }
             ),
             showBeneficiaries = true,
@@ -489,18 +369,14 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
             showRedesignedCard = true,
             source = args.source,
             showContactTracingForms = args.showContactTracingForms,
-            showAddMemberButton = !isReadOnlyReferralList
+            // Add Member is a Registrar action; hidden on the Counsellor-only Vulnerable Population list (STOP-771).
+            showAddMemberButton = !isReadOnlyReferralList &&
+                    args.source != BenListAdapter.VULNERABLE_POPULATION_SOURCE,
+            showVillageName = true
 
         )
 
-        // TEMPORARY PERF INSTRUMENTATION
         binding.rvAny.adapter = benAdapter
-        // Fires on the first frame that actually has rows laid out - this is the moment the
-        // user sees content, so it closes the trace.
-        //
-        // This runs on every frame and can still fire after the view is gone, so it holds the
-        // RecyclerView directly and never touches `binding` (which is `_binding!!` and would
-        // throw once the view is destroyed).
         val tracedRecyclerView = binding.rvAny
         tracedRecyclerView.viewTreeObserver.addOnPreDrawListener(
             object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -542,9 +418,10 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         benAdapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
             override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
                 val rv = _binding?.rvAny ?: return
-                val lm = rv.layoutManager as? LinearLayoutManager
-                    ?: return
-                if (positionStart == 0 && lm.findFirstCompletelyVisibleItemPosition() <= 0) {
+                // Only while rows are shown and the list is at its top: a new registration then
+                // appears at the top. Rows filling an empty list (back from a details page) must
+                // not scroll, or the saved scroll position is lost.
+                if (positionStart == 0 && rv.childCount > 0 && !rv.canScrollVertically(-1)) {
                     rv.scrollToPosition(0)
                 }
             }
@@ -578,6 +455,22 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     // This fires whether the list has rows or is empty, so it is the trigger
                     // rather than first-content-drawn (which never happens on an empty list).
                     startRowDecorationCollectors()
+                }
+            }
+        }
+
+        // A new search starts at the top, where its closest matches are. Without this the list
+        // kept its scroll offset and could hide the first result. Reloads from sync keep the
+        // same generation, so they don't move the list; nor does coming back to the screen, which
+        // shows the cached result of the search already on screen.
+        var scrolledForGeneration = viewModel.searchGeneration.value
+        viewLifecycleOwner.lifecycleScope.launch {
+            // After the new rows are in the adapter; at refresh NotLoading the old rows can still be shown.
+            benAdapter.onPagesUpdatedFlow.collect {
+                if (submittedGeneration != scrolledForGeneration) {
+                    scrolledForGeneration = submittedGeneration
+                    val rv = _binding?.rvAny ?: return@collect
+                    rv.post { (rv.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0) }
                 }
             }
         }
@@ -722,51 +615,8 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
 
         viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.orderActionState.collectLatest { state ->
-                when (state) {
-                    is AllBenViewModel.OrderActionResult.Idle -> {}
-                    is AllBenViewModel.OrderActionResult.Loading -> {}
-                    is AllBenViewModel.OrderActionResult.Success -> {
-                        Toast.makeText(requireContext(), state.message, Toast.LENGTH_LONG).show()
-                        viewModel.resetOrderActionState()
-                        if (state.message.contains("completed", ignoreCase = true) || state.orderType == DiagnosticOrderType.MDR_RIF) {
-                            if (state.orderType == DiagnosticOrderType.MDR_RIF) {
-                                WorkerUtils.triggerRifDiagnosticResultPollWorker(requireContext())
-                            } else if (state.orderType == DiagnosticOrderType.SPUTUM_TRUENAT) {
-                                WorkerUtils.triggerTrueNatDiagnosticResultPollWorker(requireContext())
-                            } else {
-                                WorkerUtils.triggerDiagnosticResultPollWorker(requireContext())
-                            }
-                        }
-                    }
-                    is AllBenViewModel.OrderActionResult.Error -> {
-                        val isNetworkError = state.error.contains("Unable to resolve host", ignoreCase = true) ||
-                                state.error.contains("failed to connect", ignoreCase = true) ||
-                                state.error.contains("timeout", ignoreCase = true) ||
-                                state.error.contains("timed out", ignoreCase = true) ||
-                                state.error.contains("Network is unreachable", ignoreCase = true) ||
-                                state.error.contains("No address associated with hostname", ignoreCase = true)
-                        val message = if (isNetworkError) {
-                            "Please connect to the camp hub to retry the referral."
-                        } else {
-                            state.error
-                        }
-                        Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
-                        viewModel.resetOrderActionState()
-                    }
-                }
-            }
+            viewModel.orderActionState.collectLatest { state -> orderActions.showResult(state) }
         }
-
-        // Opening this list used to kick off three result-poll runs (all three helpers enqueue
-        // the same unique DiagnosticResultPollWorker with REPLACE, so it was one worker started
-        // three times). That worker writes TB_DIAGNOSTICS and TB_SUSPECTED per beneficiary, both
-        // of which back BEN_BASIC_CACHE — so the screen was invalidating the very query it was
-        // waiting on, roughly every 400ms, and the Paging refresh could never settle.
-        //
-        // Polling still starts from every path that actually needs it: the worker reschedules
-        // itself every 60s while an order is in progress, and it is triggered on order
-        // creation/retry, on a completed result, and on camp-hub reconnect.
         binding.ibSearch.visibility = View.VISIBLE
         binding.ibSearch.setOnClickListener { sttContract.launch(Unit) }
 
@@ -814,7 +664,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
     }
 
     private fun checkAndGenerateABHA(benId: Long) {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             if (viewModel.getBenFromId(benId) == 0L) {
                 androidx.appcompat.app.AlertDialog.Builder(requireContext())
                     .setTitle("Alert!")
@@ -901,15 +751,6 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     )
                 )
             }
-            /*ExamineBottomSheetFragment.FORM_DIAGNOSIS -> {
-                findNavController().navigate(
-                    AllBenFragmentDirections.actionAllBenFragmentToTBSuspectedQuickFragment(
-                        benId = benId,
-                        viewOnly = viewOnly
-                    )
-                )
-            }
-             */
         }
     }
 
@@ -928,7 +769,6 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
     override fun onResume() {
         super.onResume()
         updateToolbarTitle()
-        viewModel.invalidateCheckedNoPushBenIds()
         // Order statuses and results arrive through the changes feed; no sweep on resume.
         
         val sh = findNavController().currentBackStackEntry?.savedStateHandle
@@ -1081,10 +921,21 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     }
                 }
 
-                launch {
-                    viewModel.retryingBenIds.collectLatest { benIds ->
-                        benAdapter.submitRetryingBenIds(benIds)
+                // Only the Clinical Assessment list (source 10) shows TB_SUSPECTED on the card;
+                // the other lists skip the whole-table read.
+                if (args.source == 10) launch {
+                    viewModel.allTbSuspected.collectLatest { suspectedList ->
+                        benAdapter.submitTbSuspected(suspectedList)
                     }
+                }
+
+                // Spinner rows: a Retry in flight, or an order push queued/running in WorkManager.
+                launch {
+                    combine(
+                        viewModel.retryingBenIds,
+                        WorkerUtils.diagnosticOrderPushBenIds(requireContext())
+                    ) { retrying, pushing -> pushing + retrying }
+                        .collectLatest { benIds -> benAdapter.submitRetryingBenIds(benIds.toList()) }
                 }
             }
         }
@@ -1108,6 +959,10 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 getString(R.string.icon_title_tpt_module)
             } else if (args.source == 10) {
                 getString(R.string.referral_clinical_assessment)
+            } else if (args.source == BenListAdapter.VULNERABLE_POPULATION_SOURCE) {
+                getString(R.string.icon_title_vulnerable_population)
+            } else if (args.source == BenListAdapter.ATT_BENEFICIARIES_SOURCE) {
+                getString(R.string.icon_title_att_beneficiaries)
             } else {
                 getString(R.string.icon_title_ben)
             }
@@ -1122,25 +977,70 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 R.drawable.ic_health_test_tubes
             } else if (args.source == 10) {
                 R.drawable.ic_clinical_assessment
+            } else if (args.source == BenListAdapter.ATT_BENEFICIARIES_SOURCE) {
+                R.drawable.ic_health_medicines
             } else {
                 R.drawable.ic__ben
             }
 
             when (it) {
-                is HomeActivity -> it.updateActionBar(icon, title)
                 is VolunteerActivity -> it.updateActionBar(icon, title)
             }
         }
     }
 
+    /**
+     * Vulnerable Population list (source 11, STOP-771): reuses the existing filterText row as the
+     * "Vulnerability conditions" filter. Options: All (default), Tribal, then every TB Screening
+     * risk factor except Other / Not Applicable, labelled from the same translated array the
+     * TB Screening Form uses (R.array.key_population_risk_factor_options, index-aligned with
+     * CommonConstants.RISK_FACTOR_CODES).
+     */
+    private fun setupVulnerabilityFilter() {
+        val riskFactorLabels = resources.getStringArray(R.array.key_population_risk_factor_options)
+        val options: List<Pair<String, String>> = buildList {
+            add("" to getString(R.string.all))
+            add(BenListAdapter.VULNERABILITY_TRIBAL_CODE to getString(R.string.vulnerability_tribal))
+            val riskFactors = CommonConstants.RISK_FACTOR_CODES.mapIndexedNotNull { index, code ->
+                if (code == "OTHER" || code == "NOT_APPLICABLE") return@mapIndexedNotNull null
+                riskFactorLabels.getOrNull(index)?.let { label -> code to label }
+            }
+            addAll(OptionOrdering.sortAlphabetically(riskFactors, label = { option -> option.second }))
+        }
+
+        fun renderSelected(code: String) {
+            val label = options.firstOrNull { it.first == code }?.second ?: getString(R.string.all)
+            binding.tvSelectedFilter.text = getString(R.string.vulnerability_conditions_selected, label)
+        }
+
+        binding.filterText.visibility = View.VISIBLE
+        renderSelected(viewModel.vulnerabilityCode.value)
+        binding.filterText.setOnClickListener {
+            val checked = options.indexOfFirst { it.first == viewModel.vulnerabilityCode.value }.coerceAtLeast(0)
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.vulnerability_conditions)
+                .setSingleChoiceItems(options.map { it.second }.toTypedArray(), checked) { dialog, which ->
+                    val code = options[which].first
+                    viewModel.filterVulnerability(code)
+                    renderSelected(code)
+                    dialog.dismiss()
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+    }
+
     private fun addMemberToBeneficiaryHousehold(item: org.piramalswasthya.stoptb.model.BenBasicDomain) {
         if (item.isNonHH || item.isDeath || item.isDeactivate) return
-        viewLifecycleOwner.lifecycleScope.launch {
+        addMemberLookupJob?.cancel()
+        addMemberLookupJob = viewLifecycleOwner.lifecycleScope.launch {
             if (viewModel.isHouseholdMemberLimitReached(item.hhId)) {
                 showHouseholdMemberLimitReachedMessage(item.hhId)
                 return@launch
             }
+            addMemberAlertBinding?.let { resetAddMemberDialog(it) }
             viewModel.setSelectedHouseholdForAddMember(item.hhId)
+            if (!isActive || viewModel.selectedHouseholdIdForAddMember != item.hhId) return@launch
             addMemberAlert?.show()
         }
     }
@@ -1150,7 +1050,9 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         val fatherRegistered: Boolean,
         val motherRegistered: Boolean,
         val unmarried: Boolean,
-        val married: Boolean
+        val married: Boolean,
+        val wifeRegistered: Boolean,
+        val husbandRegistered: Boolean
     )
 
     private fun computeHofContextForAddMember(): HofContext {
@@ -1160,7 +1062,15 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         val motherRegistered = list.any { it.familyHeadRelationPosition == 1 }
         val unmarried = hof?.genDetails?.maritalStatusId == 1
         val married = hof?.genDetails?.maritalStatusId == 2
-        return HofContext(hof, fatherRegistered, motherRegistered, unmarried, married)
+        val wifeRegistered = list.any {
+            HouseholdSpouseRelations.isWife(it.familyHeadRelationPosition)
+        }
+        val husbandRegistered = list.any {
+            HouseholdSpouseRelations.isHusband(it.familyHeadRelationPosition)
+        }
+        return HofContext(
+            hof, fatherRegistered, motherRegistered, unmarried, married, wifeRegistered, husbandRegistered
+        )
     }
 
     private fun baseRelationDropdownForAddMember(selectedGender: org.piramalswasthya.stoptb.model.Gender?): List<String> {
@@ -1177,12 +1087,14 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         baseList: List<String>,
         context: HofContext
     ): List<String> {
-        if (context.hof == null) return baseList
+        if (context.hof == null) return withoutRegisteredSpouseForAddMember(baseList, context)
 
         val relationList = baseList.toMutableList()
         val commonRelations = resources.getStringArray(R.array.nbr_relationship_to_head)
-        val unmarriedFilter =
-            resources.getStringArray(R.array.nbr_relationship_to_head_unmarried_filter).toSet()
+        // Hidden for an unmarried HoF. Taken by position from the gender list shown (male/female
+        // arrays share positions: Husband/Wife, Son/Daughter, Father/Mother in Law, Grand Son/Daughter,
+        // Son/Daughter in Law), so the labels match in every language.
+        val unmarriedFilter = listOf(2, 4, 6, 7, 8).mapNotNull { baseList.getOrNull(it) }.toSet()
 
         if (context.fatherRegistered) relationList.remove(commonRelations[1])
         if (context.motherRegistered) relationList.remove(commonRelations[0])
@@ -1202,7 +1114,18 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
             relationList.remove(commonRelations[4])
         }
 
-        return relationList
+        return withoutRegisteredSpouseForAddMember(relationList, context)
+    }
+
+    private fun withoutRegisteredSpouseForAddMember(relations: List<String>, context: HofContext): List<String> {
+        val labels = resources.getStringArray(R.array.nbr_relationship_to_head)
+        return HouseholdSpouseRelations.withoutRegisteredSpouse(
+            relations,
+            wifeLabel = labels.getOrNull(4),
+            husbandLabel = labels.getOrNull(5),
+            wifeRegistered = context.wifeRegistered,
+            husbandRegistered = context.husbandRegistered
+        )
     }
 
     private fun genderFromRadioIdForAddMember(alertBinding: AlertNewBenBinding, checkedId: Int): org.piramalswasthya.stoptb.model.Gender? =
@@ -1254,13 +1177,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
 
         addMemberAlert = MaterialAlertDialogBuilder(requireContext())
             .setView(alertBinding.root)
-            .setOnCancelListener {
-                viewModel.resetSelectedHouseholdForAddMember()
-                alertBinding.rgGender.clearCheck()
-                alertBinding.linearLayout4.visibility = View.GONE
-                alertBinding.actvRth.text = null
-                alertBinding.btnOk.isEnabled = false
-            }
+            .setOnCancelListener { dismissAddMemberDialog(alertBinding) }
             .create()
 
         alertBinding.btnOk.setOnClickListener {
@@ -1278,14 +1195,27 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     gender = gender
                 )
             )
-            viewModel.resetSelectedHouseholdForAddMember()
+            dismissAddMemberDialog(alertBinding)
             addMemberAlert?.dismiss()
         }
 
         alertBinding.btnCancel.setOnClickListener {
-            viewModel.resetSelectedHouseholdForAddMember()
+            dismissAddMemberDialog(alertBinding)
             addMemberAlert?.dismiss()
         }
+    }
+
+    private fun dismissAddMemberDialog(alertBinding: AlertNewBenBinding) {
+        addMemberLookupJob?.cancel()
+        viewModel.resetSelectedHouseholdForAddMember()
+        resetAddMemberDialog(alertBinding)
+    }
+
+    private fun resetAddMemberDialog(alertBinding: AlertNewBenBinding) {
+        alertBinding.rgGender.clearCheck()
+        alertBinding.linearLayout4.visibility = View.GONE
+        alertBinding.actvRth.text = null
+        alertBinding.btnOk.isEnabled = false
     }
 
     override fun onDestroy() {

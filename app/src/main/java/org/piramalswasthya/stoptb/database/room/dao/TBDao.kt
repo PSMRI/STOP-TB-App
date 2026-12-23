@@ -13,10 +13,8 @@ import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.model.GeneralOpdCache
 import org.piramalswasthya.stoptb.model.TBConfirmedTreatmentCache
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
-import org.piramalswasthya.stoptb.model.TbDiagnosticsCardFields
 import org.piramalswasthya.stoptb.model.TBScreeningCache
 import org.piramalswasthya.stoptb.model.TBSuspectedCache
-import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
 
 @Dao
 interface TBDao :
@@ -136,15 +134,6 @@ interface TBDao :
     LIMIT 1
 """)    suspend fun getTbConfirmed(benId: Long): TBConfirmedTreatmentCache?
 
-    @Query("""
-    SELECT *
-    FROM TB_CONFIRMED_TREATMENT
-    WHERE benId = :benId
-      AND followUpDate IS NOT NULL
-    ORDER BY followUpDate DESC
-    limit 1
-""")    suspend fun getALLTbConfirmed(benId: Long): TBConfirmedTreatmentCache?
-
     @Query("SELECT * FROM TB_SUSPECTED WHERE benId =:benId and (visitDate = :visitDate or visitDate = :visitDateGMT) limit 1")
     suspend fun getTbSuspected(benId: Long, visitDate: Long, visitDateGMT: Long): TBSuspectedCache?
 
@@ -170,6 +159,13 @@ interface TBDao :
 
     @Query("SELECT * FROM TB_SCREENING WHERE id = :id")
     suspend fun getTbScreeningById(id: Int): TBScreeningCache?
+
+    /**
+     * Stores the hub's visitCode without touching anything else, so a pending edit stays
+     * UNSYNCED. Writes only a changed value; the summary triggers don't read this column.
+     */
+    @Query("UPDATE TB_SCREENING SET visitCode = :visitCode WHERE id = :id AND visitCode IS NOT :visitCode")
+    suspend fun setTbScreeningVisitCode(id: Int, visitCode: Long): Int
 
     @Query("SELECT * FROM TB_CONFIRMED_TREATMENT WHERE id = :id")
     suspend fun getTbConfirmedById(id: Int): TBConfirmedTreatmentCache?

@@ -85,4 +85,19 @@ object BenSearchSql {
         }
         return trimmed.split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.isNotEmpty() }.joinToString(" ") { "$it*" }
     }
+
+    /**
+     * FTS query for the exact matches of [text]: every word is a whole word of the name ("ram"
+     * finds "Ram Rai", not "Ramu"); digits are the whole beneficiary ID or phone number.
+     * Returns "" when there is nothing to search for.
+     */
+    fun toExactFtsQuery(text: String): String {
+        val trimmed = text.trim().lowercase()
+        if (trimmed.isEmpty()) return ""
+        if (trimmed.all { it.isDigit() || it == ' ' || it == '-' }) {
+            val digits = trimmed.filter { it.isDigit() }
+            return if (digits.isEmpty()) "" else "benid:$digits OR phone:$digits"
+        }
+        return trimmed.split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.isNotEmpty() }.joinToString(" ") { "name:$it" }
+    }
 }

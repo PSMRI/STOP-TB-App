@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="add_asha_head">मितानिन परिवार पंजीकरण</string>
     <string name="btn_text_frag_home_nhhr">नया घरेलू पंजीकरण</string>
-    <string name="btn_new_maa_meeting">नई माँ बैठक पंजीकरण</string>
     <string name="no_records_found">कोई लाभार्थी प्रदर्शित करने के लिए नहीं है| कृपया लाभार्थी का पंजीकरण शुरू करें</string>
     <string name="household_search">ढूंढे</string>
     <string name="search_other_villages">अन्य गांवों में खोजें</string>
@@ -37,8 +35,6 @@
         <item>बीपीएल</item>
         <item>अज्ञात</item>
     </string-array>
-    <string name="btn_frag_nhhr_prev">previous</string>
-    <string name="btn_frag_nhhr_next">next</string>
     <string name="nhhr_type_residential_area">आवासीय क्षेत्र का प्रकार</string>
     <string name="nhhr_type_residential_area_1">चयन कीजिए</string>
     <string name="nhhr_type_residential_area_2">ग्रामीण क्षेत्र</string>
@@ -164,7 +160,6 @@
     <string name="nhhr_primary_water_other">पानी का अन्य स्रोत</string>
     <string name="nhhr_avail_electricity_other">प्रकाश का अन्य प्राथमिक स्रोत</string>
     <string name="nhhr_avail_toilet_other">अन्य प्रकार का शौचालय</string>
-    <string name="btn_frag_nhhr_to_ben">लाभार्थी रजिस्टर करने के लिए जारी रखें</string>
     <string name="consent_alert_title">कृपया सहमति फॉर्म की जांच करें</string>
     <string name="add_head_of_family">परिवार के मुखिया को जोड़ें </string>
     <string name="add_head_of_family_message">क्या आप <b>%1s</b> को मुखिया को लाभार्थी के रूप में जोड़ें?</string>

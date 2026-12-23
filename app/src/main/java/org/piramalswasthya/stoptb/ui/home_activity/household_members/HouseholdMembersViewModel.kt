@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.piramalswasthya.stoptb.model.BenBasicDomain
+import org.piramalswasthya.stoptb.model.BenRegCache
 import org.piramalswasthya.stoptb.repositories.BenRepo
 import org.piramalswasthya.stoptb.repositories.HouseholdRepo
 import org.piramalswasthya.stoptb.repositories.RowBadgeRepo
@@ -37,6 +38,16 @@ class HouseholdMembersViewModel @Inject constructor(
 
     var totalHhMembers: Int? = null
         private set
+
+    // Full member records (marital status, gender) for the Add Member relation filter.
+    private val _householdBenList = mutableListOf<BenRegCache>()
+    val householdBenList: List<BenRegCache> get() = _householdBenList
+
+    suspend fun loadHouseholdBenList() {
+        val members = householdRepo.getAllBenOfHousehold(hhId)
+        _householdBenList.clear()
+        _householdBenList.addAll(members)
+    }
 
     val memberLimitReached: Flow<Boolean> = benList.map { list ->
         if (totalHhMembers == null) totalHhMembers = householdRepo.getTotalHhMembers(hhId)

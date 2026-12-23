@@ -8,25 +8,18 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import org.piramalswasthya.stoptb.BuildConfig
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import org.piramalswasthya.stoptb.database.room.InAppDb
-import org.piramalswasthya.stoptb.database.room.NcdReferalDao
 import org.piramalswasthya.stoptb.database.room.dao.ABHAGenratedDao
-import org.piramalswasthya.stoptb.database.room.dao.AesDao
 import org.piramalswasthya.stoptb.database.room.dao.BenDao
 import org.piramalswasthya.stoptb.database.room.dao.BeneficiaryIdsAvailDao
-import org.piramalswasthya.stoptb.database.room.dao.CbacDao
 import org.piramalswasthya.stoptb.database.room.dao.DataMissingBenInfoDao
-import org.piramalswasthya.stoptb.database.room.dao.FilariaDao
 import org.piramalswasthya.stoptb.database.room.dao.HouseholdDao
-import org.piramalswasthya.stoptb.database.room.dao.KalaAzarDao
-import org.piramalswasthya.stoptb.database.room.dao.LeprosyDao
-import org.piramalswasthya.stoptb.database.room.dao.MalariaDao
 import org.piramalswasthya.stoptb.database.room.dao.SyncDao
 import org.piramalswasthya.stoptb.database.room.dao.TBDao
 import org.piramalswasthya.stoptb.database.room.dao.VitalDao
-import org.piramalswasthya.stoptb.database.room.dao.dynamicSchemaDao.FormResponseJsonDao
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.helpers.AnalyticsHelper
 import org.piramalswasthya.stoptb.helpers.ApiAnalyticsInterceptor
@@ -146,15 +139,10 @@ object AppModule {
     @Provides
     fun provideHttpLoggingInterceptor(): HttpLoggingInterceptor {
         val loggingInterceptor = HttpLoggingInterceptor(LoggingInterceptor()).apply {
-            // BASIC, not BODY. At BODY this interceptor reads every response fully into a
-            // Buffer and then copies it into a String purely to log it - for the bulk
-            // `getAll` endpoints that is a multi-megabyte UTF-16 copy of a body the parser is
-            // about to materialise again. On a camp device that showed up as ~93MB sitting in
-            // the large-object space and a heap pinned near its 186MB ceiling, which stalled
-            // the whole app in back-to-back GCs. BASIC keeps method, URL, status and size.
-            // Flip this to BODY temporarily when a payload actually has to be inspected; it
-            // also writes beneficiary PII (names, DOB, phone numbers) into logcat.
-            level = HttpLoggingInterceptor.Level.BASIC
+            // BODY materialises full payloads, including beneficiary data. Use metadata-only
+            // logging in debug and disable HTTP logging in release.
+            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC
+            else HttpLoggingInterceptor.Level.NONE
         }
         return loggingInterceptor
     }
@@ -275,39 +263,11 @@ object AppModule {
 
     @Singleton
     @Provides
-    fun provideCbacDao(database: InAppDb): CbacDao = database.cbacDao
-
-    @Singleton
-    @Provides
     fun provideTBDao(database: InAppDb): TBDao = database.tbDao
 
     @Singleton
     @Provides
-    fun provideMalariaDao(database: InAppDb): MalariaDao = database.malariaDao
-
-    @Singleton
-    @Provides
-    fun provideAesDao(database: InAppDb): AesDao = database.aesDao
-
-    @Singleton
-    @Provides
-    fun provideKalaAzarDao(database: InAppDb): KalaAzarDao = database.kalaAzarDao
-
-    @Singleton
-    @Provides
-    fun provideLeprosyDao(database: InAppDb): LeprosyDao = database.leprosyDao
-
-    @Singleton
-    @Provides
-    fun provideFilariaDao(database: InAppDb): FilariaDao = database.filariaDao
-
-    @Singleton
-    @Provides
     fun provideAbhaGenratedDao(database: InAppDb): ABHAGenratedDao = database.abhaGenratedDao
-
-    @Singleton
-    @Provides
-    fun provideNcdReferalDao(database: InAppDb): NcdReferalDao = database.referalDao
 
     @Singleton
     @Provides
@@ -320,10 +280,6 @@ object AppModule {
     @Singleton
     @Provides
     fun provideBeneficiaryIdsAvailDao(database: InAppDb): BeneficiaryIdsAvailDao = database.benIdGenDao
-
-    @Singleton
-    @Provides
-    fun provideFormResponseJsonDao(database: InAppDb): FormResponseJsonDao = database.formResponseJsonDao()
 
     @Singleton
     @Provides

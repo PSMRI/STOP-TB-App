@@ -89,7 +89,10 @@ class CounsellingRepositoryImpl @Inject constructor(
                         }
                         val activeVersion = metadataDao.getActiveVersionNumber(formId)
                         if (activeVersion == null || apiSchema.versionNumber > activeVersion || forceRefresh) {
-                            storeFormSchemaInDb(apiSchema)
+                            // STOP-964: keep older versions, as the force path does. t_form_response RESTRICTs
+                            // deleting a version that has responses, which failed the download and stuck the pull.
+                            storeFormSchemaInDb(apiSchema, wipeExistingVersions = false)
+                            metadataDao.deactivateOtherVersions(formId, formId * 1000 + apiSchema.versionNumber)
                         }
                     }
                 }

@@ -58,7 +58,6 @@
     <string name="assess_for_high_risk_conditions_in_the_pregnant_women">Assess for High Risk Conditions in the Pregnant Women</string>
     <string name="rd_pmsa">RD Malaria</string>
     <string name="rd_dengue">RD Dengue</string>
-    <string name="rd_filaria">RD Filaria</string>
     <string name="pregnancy_induced_hypertension">Pregnancy Induced Hypertension</string>
     <string name="hiv_syphilis_hep_b">HIV/Syphilis/Hep B</string>
     <string name="mal_presentation">Mal Presentation</string>
@@ -76,7 +75,6 @@
     <string name="assess">Assess</string>
     <string name="high_risk_list_npw">High Risk List-NPW</string>
     <string name="high_risk_list_pw">High Risk List-PW</string>
-    <string name="micro_birth_plan">Micro Birth Plan</string>
     <string name="add_beneficiary">Add Beneficiary</string>
     <string name="assessment_form_filled_successfully">Assessment form filled successfully</string>
     <string name="visit_on">"Visit On "</string>
@@ -115,7 +113,6 @@
     <string name="issued_quantity_ifa_or_folic_acid">Issued quantity of IFA or Folic Acid supplement</string>
     <string name="using_75gm_ogtt">Using 75 gm OGTT</string>
     <string name="after_2hrs">After 2 Hours (mg/dL)</string>
-    <string name="pregnant_women_pw_section">Pregnant Women (PW) section</string>
     <string name="micro_birth_plan_table">Micro Birth Plan Table</string>
     <string name="share">Share</string>
     <string name="pw_name"><b>PW name :</b></string>

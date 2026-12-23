@@ -16,7 +16,8 @@ object BenListSql {
      * Filter chips and the search box. The search uses the BEN_SEARCH_FTS index: every typed
      * word must match the start of a word in a name, phone, ABHA, ID, RCH, family head, spouse
      * or father field. :query is the raw text ('' = no search), :ftsQuery its FTS form
-     * (BenSearchSql.toFtsQuery).
+     * (BenSearchSql.toFtsQuery). :excludeIds leaves out rows already shown above the list
+     * (exact matches of a broad search); empty for a plain page.
      */
     const val FILTERS = """
         AND (:filterType = 0
@@ -28,6 +29,7 @@ object BenListSql {
                 AND (reproductiveStatusId = 1 OR reproductiveStatusId = 2))
         )
         AND (:query = '' OR benId IN (SELECT rowid FROM BEN_SEARCH_FTS WHERE BEN_SEARCH_FTS MATCH :ftsQuery))
+        AND benId NOT IN (:excludeIds)
     """
 
     /** Living before deceased, then newest registration first. */
@@ -54,6 +56,48 @@ object BenListSql {
     const val TPT = " AND isDeath = 0 AND " + ReferralListSql.TPT
 
     /**
+     * ATT Beneficiaries (source 12): the latest TB screening answers Yes to
+     * "Are you currently taking anti-TB drugs". Same latest-row rule as [VULNERABLE].
+     */
+    const val ATT_BEN_IDS = "(SELECT ats.benId FROM TB_SCREENING ats" +
+        " WHERE ats.id = (SELECT ats2.id FROM TB_SCREENING ats2 WHERE ats2.benId = ats.benId" +
+        " ORDER BY ats2.visitDate DESC, ats2.id DESC LIMIT 1)" +
+        " AND ats.takingAntiTBDrugs = 1)"
+    const val ATT = " AND isDeath = 0 AND benId IN " + ATT_BEN_IDS
+
+    /**
+     * Vulnerable Population / TPT-eligible groups. :vulnerabilityCode '' = all, 'TRIBAL' = tribal
+     * only, else a CommonConstants.RISK_FACTOR_CODES code on the latest screening (stored by
+     * StringListConverter as "CODE_A|||CODE_B").
+     */
+    const val VULNERABLE = """
+        AND isDeath = 0 AND benId IN (
+            SELECT vb.beneficiaryId FROM BENEFICIARY vb
+            WHERE :vulnerabilityCode IN ('', 'TRIBAL')
+              AND (
+                vb.residentialAreaId IN (1, 2)
+                OR REPLACE(UPPER(TRIM(IFNULL(vb.residentialArea, ''))), '-', ' ') IN ('TRIBAL NPVTG', 'TRIBAL PVTG')
+              )
+            UNION
+            SELECT vs.benId FROM TB_SCREENING vs
+            WHERE :vulnerabilityCode != 'TRIBAL'
+              AND vs.id = (
+                SELECT vs2.id FROM TB_SCREENING vs2
+                WHERE vs2.benId = vs.benId
+                ORDER BY vs2.visitDate DESC, vs2.id DESC
+                LIMIT 1
+              )
+              AND (
+                (:vulnerabilityCode = '' AND REPLACE(REPLACE(REPLACE(
+                    '|||' || IFNULL(vs.keyPopulationRiskFactors, '') || '|||',
+                    '|||OTHER|||', '|||'), '|||NOT_APPLICABLE|||', '|||'), '|||', '') != '')
+                OR (:vulnerabilityCode != '' AND
+                    ('|||' || IFNULL(vs.keyPopulationRiskFactors, '') || '|||') LIKE '%|||' || :vulnerabilityCode || '|||%')
+              )
+        )
+    """
+
+    /**
      * Referral lists read from TB_BEN_SUMMARY in its index order and stop after a page; every
      * member is alive and active, so the default order reduces to the stored key.
      */
@@ -62,6 +106,16 @@ object BenListSql {
         " WHERE villageId IN (:villageIds) AND isDeactivate = 0 AND isDeath = 0"
     private const val BY_REGISTRATION = " ORDER BY s.genKey DESC, s.beneficiaryId DESC"
 
+    /**
+     * The same rows and order as the referral lists below, starting from the search matches
+     * instead of walking the list's TB_BEN_SUMMARY index: a narrow search over a long list
+     * otherwise reads the whole list to find a few rows (seconds at 1M). Used only when the
+     * search index has few matches (RecordsRepo.searchBenPagedSource).
+     */
+    private const val FROM_MATCHES = "SELECT BEN_BASIC_CACHE.* FROM BEN_BASIC_CACHE" +
+        " JOIN TB_BEN_SUMMARY s ON s.beneficiaryId = BEN_BASIC_CACHE.benId" +
+        " WHERE villageId IN (:villageIds) AND isDeactivate = 0 AND isDeath = 0"
+
     const val HWC_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_hwc" + FROM_SUMMARY_TAIL + " AND s.hwc = 1" +
         FILTERS + BY_REGISTRATION + PAGE
 
@@ -69,15 +123,32 @@ object BenListSql {
         FILTERS + BY_REGISTRATION + PAGE
 
     /** Same rule as ClinicalAssessmentSql.MATCHING_BEN_IDS. */
-    const val CLINICAL_ASSESSMENT_PAGE = FROM_VILLAGES + " AND isDeath = 0 AND benId IN (" +
-        ClinicalAssessmentSql.MATCHING_BEN_IDS + ")" + FILTERS + DEFAULT_ORDER + PAGE
+    private const val CLINICAL_ASSESSMENT_WHERE =
+        " AND s.caCand = 1 AND (s.caFixed = 1 OR (s.caD0 = 1 AND (s.caSym = 1 OR reproductiveStatusId = 1)" +
+        " AND (reproductiveStatusId = 1 OR CAST((strftime('%s','now') - dob/1000)/60/60/24/365 AS INTEGER) < 14" +
+        " OR s.caElig = 1)))"
+
+    const val CLINICAL_ASSESSMENT_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_ca" + FROM_SUMMARY_TAIL +
+        CLINICAL_ASSESSMENT_WHERE + FILTERS + BY_REGISTRATION + PAGE
+
+    private const val XRAY_WHERE = " AND s.xrayList = 1 AND s.pregVitals = 0 AND reproductiveStatusId != 1"
+    private const val XRAY_ORDER = " ORDER BY s.xrayTier ASC, s.xrayKey DESC, s.beneficiaryId DESC"
+    private const val TRUENAT_WHERE =
+        " AND (s.tnOther = 1 OR ((reproductiveStatusId = 1 OR s.pregVitals = 1) AND s.hasScreening = 1))"
+    private const val TRUENAT_ORDER = " ORDER BY s.tnTier ASC, s.tnKey DESC, s.beneficiaryId DESC"
 
     /** Failed / manual entry first (oldest visit first), then in flight, no order, completed, closed. */
-    const val XRAY_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_xray" + FROM_SUMMARY_TAIL +
-        " AND s.xrayList = 1 AND s.pregVitals = 0 AND reproductiveStatusId != 1" +
-        FILTERS + " ORDER BY s.xrayTier ASC, s.xrayKey DESC, s.beneficiaryId DESC" + PAGE
+    const val XRAY_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_xray" + FROM_SUMMARY_TAIL + XRAY_WHERE + FILTERS + XRAY_ORDER + PAGE
 
-    const val TRUENAT_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_tn" + FROM_SUMMARY_TAIL +
-        " AND (s.tnOther = 1 OR ((reproductiveStatusId = 1 OR s.pregVitals = 1) AND s.hasScreening = 1))" +
-        FILTERS + " ORDER BY s.tnTier ASC, s.tnKey DESC, s.beneficiaryId DESC" + PAGE
+    const val TRUENAT_PAGE = FROM_SUMMARY_HEAD + "ind_tbsum_tn" + FROM_SUMMARY_TAIL + TRUENAT_WHERE + FILTERS + TRUENAT_ORDER + PAGE
+
+    const val HWC_MATCHES_PAGE = FROM_MATCHES + " AND s.hwc = 1" + FILTERS + BY_REGISTRATION + PAGE
+    const val LIQUID_CULTURE_MATCHES_PAGE = FROM_MATCHES + " AND s.lc = 1" + FILTERS + BY_REGISTRATION + PAGE
+    const val XRAY_MATCHES_PAGE = FROM_MATCHES + XRAY_WHERE + FILTERS + XRAY_ORDER + PAGE
+    const val TRUENAT_MATCHES_PAGE = FROM_MATCHES + TRUENAT_WHERE + FILTERS + TRUENAT_ORDER + PAGE
+    const val CLINICAL_ASSESSMENT_MATCHES_PAGE = FROM_MATCHES + CLINICAL_ASSESSMENT_WHERE + FILTERS + BY_REGISTRATION + PAGE
+
+    /** How many beneficiaries the search index matches, counting no further than :cap. */
+    const val SEARCH_MATCH_COUNT =
+        "SELECT COUNT(*) FROM (SELECT rowid FROM BEN_SEARCH_FTS WHERE BEN_SEARCH_FTS MATCH :ftsQuery LIMIT :cap)"
 }
