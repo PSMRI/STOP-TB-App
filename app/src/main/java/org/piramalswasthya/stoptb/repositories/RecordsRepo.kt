@@ -212,6 +212,24 @@ class RecordsRepo @Inject constructor(
         }
         val narrowMatches: (suspend () -> List<BenBasicCache>?)? =
             if (source in 5..8 || source in PENDING_TEST_SOURCES) ({ referralSearchMatches(source, villageIds, filterType, query, newestFirst) }) else null
+        // Pending X-ray / NAAT: own-name matches, then those matched by a relative's name; each in the chosen
+        // date order (the matches come in date order and the sort is stable).
+        if (source in PENDING_TEST_SOURCES) {
+            return rankedSearchSource(
+                query, *tables,
+                rankOf = { row: BenBasicCache -> if (BenSearchSql.matchesOwnName(query, row.benName, row.benSurname)) 0 else 1 },
+                smallMatchSet = narrowMatches,
+                idOf = { row -> row.benId },
+                exactFirst = RankedSearchPages.ExactFirst(
+                    matches = { pendingOwnNameMatches(source, villageIds, filterType, query, newestFirst) },
+                    rest = { shown, limit, offset ->
+                        benListPage(source, villageIds, filterType, query, vulnerabilityCode, limit, offset, shown, newestFirst)
+                    },
+                ),
+            ) { limit, offset ->
+                benListPage(source, villageIds, filterType, query, vulnerabilityCode, limit, offset, newestFirst = newestFirst)
+            }
+        }
         return rankedSearchSource(
             query, *tables,
             rankOf = { row: BenBasicCache -> benRank(query, row) },
@@ -251,6 +269,26 @@ class RecordsRepo @Inject constructor(
                 if (newestFirst) benDao.pendingXrayMatchesPageNewest(villageIds, filterType, query, fts, limit, 0)
                 else benDao.pendingXrayMatchesPage(villageIds, filterType, query, fts, limit, 0)
             else -> benDao.liquidCultureReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
+        }
+    }
+
+    /**
+     * A broad search on Pending X-ray / NAAT: the first [EXACT_MATCH_CAP] rows of the list whose own
+     * name matches, in the chosen date order, shown before the rest. Read through the list's date index
+     * (stops at the cap; 1M: under 0.5 s), not capped on the whole search index, where a common name
+     * has far more matches than any one list. Null for a number.
+     */
+    private suspend fun pendingOwnNameMatches(
+        source: Int, villageIds: List<Int>, filterType: Int, query: String, newestFirst: Boolean,
+    ): List<BenBasicCache>? {
+        val fts = BenSearchSql.toOwnNameFtsQuery(query).ifEmpty { return null }
+        val limit = EXACT_MATCH_CAP
+        return if (source == PendingList.NAAT.source) {
+            if (newestFirst) benDao.pendingNaatPageNewest(villageIds, filterType, query, fts, limit, 0)
+            else benDao.pendingNaatPage(villageIds, filterType, query, fts, limit, 0)
+        } else {
+            if (newestFirst) benDao.pendingXrayPageNewest(villageIds, filterType, query, fts, limit, 0)
+            else benDao.pendingXrayPage(villageIds, filterType, query, fts, limit, 0)
         }
     }
 

@@ -61,6 +61,8 @@ class PendingStripBinder(private val binding: RvItemBenBinding) {
             }
         }
         view.tvPendingInvalid.visibility = if (content.invalid) View.VISIBLE else View.GONE
+        // Phones only: the second row holds the reason and the Invalid tag.
+        view.llPendingRow2?.visibility = if (hasReasons || content.invalid) View.VISIBLE else View.GONE
     }
 
     private fun inflate(): RvItemBenPendingStripBinding {
