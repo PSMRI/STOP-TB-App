@@ -369,6 +369,9 @@ data class TBScreeningSaveRequest(
     val otherSymptomsDetails: String? = null,
     // STOP-925: multi-select, English values; null unless otherSymptoms = true.
     val eptbSymptoms: List<String>? = null,
+    // STOP-904: null unless historyOfTb = true; unit is "Months" or "Years".
+    val tbTreatmentCompletionDuration: Int? = null,
+    val tbTreatmentCompletionDurationUnit: String? = null,
     val contactWithTBPatient: Boolean?,
     val symptomatic: String?,
     val referredForDigitalChestXray: Boolean?,
@@ -411,6 +414,8 @@ data class TBScreeningSaveRequest(
                 otherSymptoms = cache.otherSymptoms,
                 otherSymptomsDetails = cache.otherSymptomsDetails,
                 eptbSymptoms = cache.eptbSymptoms?.takeIf { it.isNotEmpty() },
+                tbTreatmentCompletionDuration = cache.tbTreatmentCompletionDuration.takeIf { cache.historyOfTb == true },
+                tbTreatmentCompletionDurationUnit = cache.tbTreatmentCompletionDurationUnit.takeIf { cache.historyOfTb == true },
                 contactWithTBPatient = cache.contactWithTBPatient,
                 symptomatic = cache.sympotomatic ?: cache.asymptomatic,
                 referredForDigitalChestXray = cache.referredForDigitalChestXray,

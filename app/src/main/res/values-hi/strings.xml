@@ -457,6 +457,15 @@
     <string name="tb_status_asymptomatic_detail">कोई टीबी संबंधी लक्षण नहीं मिला</string>
     <string name="tb_status_symptomatic_detail">कम से कम एक टीबी संबंधी लक्षण मिला</string>
     <string name="tb_symptom_status_pending">लक्षण वाले प्रश्नों के उत्तर दें। यह स्थिति अपने आप तय होगी।</string>
+    <!-- STOP-904: History of TB -->
+    <string name="tb_status_tb_care">टीबी देखभाल</string>
+    <string name="tb_status_tb_care_detail">टीबी का इतिहास, उपचार या संपर्क बताया गया है। जांच और फॉलो-अप सुनिश्चित करें।</string>
+    <string name="tb_treatment_completion_period">टीबी उपचार पूरा होने के बाद से समय</string>
+    <string name="tb_treatment_completion_unit">महीने / वर्ष</string>
+    <string-array name="tb_treatment_completion_unit_array">
+        <item>महीने</item>
+        <item>वर्ष</item>
+    </string-array>
     <string name="tb_rise_of_fever">रोजाना शाम को तेज बुखार आता है?</string>
     <string name="tb_loss_of_appetite">भूख कम लगना</string>
     <string name="tb_age_more_than_60">उम्र 60 वर्ष से अधिक</string>

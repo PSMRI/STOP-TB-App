@@ -50,5 +50,6 @@ data class FormElement(
     val isAlphanumeric: Boolean = false,
     val isAlphabetsOnly: Boolean = false,
     val showCharacterCounter: Boolean = false,
+    val numberPickerQuestionStyle: Boolean = false,
 
 )

@@ -51,6 +51,26 @@ class TBScreeningSaveRequestTest {
     }
 
     @Test
+    fun `sends the treatment completion duration when history of TB is yes`() {
+        val json = adapter.toJson(requestFor(TBScreeningCache(benId = 1, historyOfTb = true,
+            tbTreatmentCompletionDuration = 6, tbTreatmentCompletionDurationUnit = "Months")))
+
+        assertTrue(json, json.contains("\"tbTreatmentCompletionDuration\":6"))
+        assertTrue(json, json.contains("\"tbTreatmentCompletionDurationUnit\":\"Months\""))
+    }
+
+    @Test
+    fun `leaves the treatment completion duration out when history of TB is not yes`() {
+        val withNo = adapter.toJson(requestFor(TBScreeningCache(benId = 1, historyOfTb = false,
+            tbTreatmentCompletionDuration = 6, tbTreatmentCompletionDurationUnit = "Months")))
+        val unanswered = adapter.toJson(requestFor(TBScreeningCache(benId = 1)))
+
+        listOf(withNo, unanswered).forEach { json ->
+            assertFalse(json, json.contains("tbTreatmentCompletionDuration"))
+        }
+    }
+
+    @Test
     fun `re-send keeps the original visit date`() {
         val firstVisit = 1789324200000L
         val request = requestFor(TBScreeningCache(benId = 1, visitDate = firstVisit, visitCode = 10000100001234))

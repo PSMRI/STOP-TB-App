@@ -321,6 +321,15 @@
     <string name="tb_status_asymptomatic_detail">কোনো TB সম্পৰ্কীয় লক্ষণ চিনাক্ত হোৱা নাই</string>
     <string name="tb_status_symptomatic_detail">অন্ততঃ এটা TB সম্পৰ্কীয় লক্ষণ চিনাক্ত হৈছে</string>
     <string name="tb_symptom_status_pending">লক্ষণৰ প্ৰশ্নসমূহৰ উত্তৰ দিয়ক। এই স্থিতি স্বয়ংক্ৰিয়ভাৱে নিৰ্ধাৰিত হয়।</string>
+    <!-- STOP-904: History of TB -->
+    <string name="tb_status_tb_care">TB যত্ন</string>
+    <string name="tb_status_tb_care_detail">TB ৰ ইতিহাস, চিকিৎসা বা সংস্পৰ্শৰ কথা জনোৱা হৈছে। পৰীক্ষণ আৰু ফলো-আপ নিশ্চিত কৰক।</string>
+    <string name="tb_treatment_completion_period">TB চিকিৎসা সম্পূৰ্ণ হোৱাৰ পিছৰ সময়</string>
+    <string name="tb_treatment_completion_unit">মাহ / বছৰ</string>
+    <string-array name="tb_treatment_completion_unit_array">
+        <item>মাহ</item>
+        <item>বছৰ</item>
+    </string-array>
     <string name="tb_rise_of_fever">সন্ধিয়া সময়ত জ্বৰ বৃদ্ধি পায়</string>
     <string name="tb_loss_of_appetite">ভোক কমি যোৱা</string>
     <string name="tb_age_more_than_60">বয়স ৬০ বছৰৰ অধিক</string>

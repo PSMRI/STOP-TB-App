@@ -1901,6 +1901,18 @@ abstract class InAppDb : RoomDatabase() {
             }
         }
 
+        /** v83 (STOP-904): time since TB treatment completion, asked when History of TB = Yes. */
+        val MIGRATION_82_83 = object : Migration(82, 83) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                if (!columnExists(database, "TB_SCREENING", "tbTreatmentCompletionDuration")) {
+                    database.execSQL("ALTER TABLE `TB_SCREENING` ADD COLUMN `tbTreatmentCompletionDuration` INTEGER")
+                }
+                if (!columnExists(database, "TB_SCREENING", "tbTreatmentCompletionDurationUnit")) {
+                    database.execSQL("ALTER TABLE `TB_SCREENING` ADD COLUMN `tbTreatmentCompletionDurationUnit` TEXT")
+                }
+            }
+        }
+
         private const val TB_BEN_SUMMARY_CREATE_V80 ="CREATE TABLE IF NOT EXISTS `TB_BEN_SUMMARY` (`beneficiaryId` INTEGER NOT NULL," +
             " `hasScreening` INTEGER NOT NULL, `pregVitals` INTEGER NOT NULL, `xrayList` INTEGER NOT NULL," +
             " `xrayTier` INTEGER NOT NULL, `xrayKey` INTEGER NOT NULL, `tnOther` INTEGER NOT NULL," +
@@ -2476,7 +2488,7 @@ abstract class InAppDb : RoomDatabase() {
 
 
         // Bump together with a new MIGRATION_x_y added to MIGRATIONS below.
-        const val DB_VERSION = 82
+        const val DB_VERSION = 83
 
         // Oldest schema version that can be migrated in place.
         const val OLDEST_MIGRATABLE_VERSION = 2
@@ -2563,7 +2575,8 @@ abstract class InAppDb : RoomDatabase() {
             MIGRATION_78_79,
             MIGRATION_79_80,
             MIGRATION_80_81,
-            MIGRATION_81_82
+            MIGRATION_81_82,
+            MIGRATION_82_83
         )
 
         fun getInstance(appContext: Context): InAppDb {

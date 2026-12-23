@@ -233,6 +233,44 @@ class TBScreeningDataset(
     )
 
     /**
+     * STOP-904: shown only when History of TB = Yes, and mandatory then, together with
+     * [tbTreatmentCompletionUnit]. Whole number 1–99; up to 3 digits can be typed so a value
+     * over 99 shows the range error live instead of being refused.
+     */
+    private val tbTreatmentCompletionDuration = FormElement(
+        id = TREATMENT_COMPLETION_DURATION_ID,
+        inputType = InputType.NUMBER_PICKER,
+        title = resources.getString(R.string.tb_treatment_completion_period),
+        required = true,
+        etMaxLength = 3,
+        min = TbHistory.MIN_DURATION.toLong(),
+        max = TbHistory.MAX_DURATION.toLong(),
+        numberPickerQuestionStyle = true
+    )
+
+    private val tbTreatmentCompletionUnit = FormElement(
+        id = 30,
+        inputType = InputType.RADIO,
+        title = resources.getString(R.string.tb_treatment_completion_unit),
+        entries = resources.getStringArray(R.array.tb_treatment_completion_unit_array)
+            .takeIf { it.size == TbHistory.UNITS.size }
+            ?: TbHistory.UNITS.toTypedArray(),
+        required = true
+    )
+
+    /**
+     * A screening saved before STOP-904 has no treatment completion duration. It opens read-only,
+     * so the empty duration fields are not shown.
+     */
+    private var hideSavedTreatmentCompletion = false
+
+    /**
+     * The Asymptomatic / Symptomatic value that is saved. The banner shows TB Care instead when
+     * [TbHistory.isTbCare]; that never changes this value. See [refreshStatusBanner].
+     */
+    private var asymptomaticValue: String? = null
+
+    /**
      * Auto-computed from the symptom answers. Shown as a status banner, not a Yes/No choice.
      * Stored value stays on the Yes/No scale: Yes = Asymptomatic, No = Symptomatic.
      */
@@ -468,6 +506,10 @@ class TBScreeningDataset(
             eptbSymptoms.value = null
             showSavedOtherDetailsWithoutOther = false
             isPreEptbScreening = false
+            tbTreatmentCompletionDuration.value = null
+            tbTreatmentCompletionUnit.value = null
+            hideSavedTreatmentCompletion = false
+            asymptomaticValue = null
             dateOfVisit.value = getDateFromLong(System.currentTimeMillis())
             val selectedIndexes = mutableSetOf<Int>()
             val pregnancyIndex = riskFactorOptions.indexOfFirst { it.code == "PREGNANCY" }
@@ -502,7 +544,11 @@ class TBScreeningDataset(
             historyOfTB.value        = boolToYesNo(saved.historyOfTb)
             currentlyTakingDrugs.value = boolToYesNo(saved.takingAntiTBDrugs)
             familyHistoryTB.value    = boolToYesNo(saved.familySufferingFromTB)
-            isAsymptomatic.value     = computeAsymptomatic() ?: normalizeAsymptomatic(saved.asymptomatic)
+            tbTreatmentCompletionDuration.value = saved.tbTreatmentCompletionDuration?.toString()
+            tbTreatmentCompletionUnit.value = tbTreatmentCompletionUnit.entries
+                ?.getOrNull(TbHistory.unitIndex(saved.tbTreatmentCompletionDurationUnit))
+            hideSavedTreatmentCompletion = saved.tbTreatmentCompletionDuration == null
+            asymptomaticValue        = computeAsymptomatic() ?: normalizeAsymptomatic(saved.asymptomatic)
 
             val savedIds = saved.keyPopulationRiskFactorIds.orEmpty()
             val savedCodes = saved.keyPopulationRiskFactors.orEmpty()
@@ -523,6 +569,7 @@ class TBScreeningDataset(
         }
 
         updateOtherSymptomsDetailsState()
+        refreshStatusBanner()
         setUpPage(buildFormList())
         formReady = true
     }
@@ -585,7 +632,13 @@ class TBScreeningDataset(
                     eptbSymptoms, if (otherSymptomsDetails.isEnabled) 0 else 1, 0, listOf(otherSymptomsDetails)
                 )
             }
-            historyOfTB.id          -> historyOfTB.value          = yesNoFromIndex(index)
+            historyOfTB.id          -> {
+                historyOfTB.value = yesNoFromIndex(index)
+                // Shows the treatment completion questions on Yes; hides and clears them on No.
+                triggerDependants(
+                    historyOfTB, index, 0, listOf(tbTreatmentCompletionDuration, tbTreatmentCompletionUnit)
+                )
+            }
             currentlyTakingDrugs.id -> currentlyTakingDrugs.value = yesNoFromIndex(index)
             familyHistoryTB.id      -> familyHistoryTB.value      = yesNoFromIndex(index)
             keyPopulationRiskFactors.id -> {
@@ -600,10 +653,19 @@ class TBScreeningDataset(
         // If a symptom question was answered, recompute asymptomatic and signal a
         // list refresh so the fragment can force-rebind the auto-computed field.
         return if (formId in symptomQuestionIds) {
-            isAsymptomatic.value = computeAsymptomatic()
-            Log.d("ASYM_TEST", "Computed = ${isAsymptomatic.value}")
+            asymptomaticValue = computeAsymptomatic()
+            Log.d("ASYM_TEST", "Computed = $asymptomaticValue")
+            refreshStatusBanner()
             listFlow.value.indexOf(isAsymptomatic).takeIf { it >= 0 } ?: -1
         } else -1
+    }
+
+    /** STOP-904: TB Care (orange) when any of the three History of TB answers is Yes. */
+    private fun refreshStatusBanner() {
+        isAsymptomatic.value = if (TbHistory.isTbCare(
+                yesNoOrNull(historyOfTB), yesNoOrNull(currentlyTakingDrugs), yesNoOrNull(familyHistoryTB)
+            )
+        ) TbHistory.TB_CARE_STATUS else asymptomaticValue
     }
 
     private fun updateOtherSymptomsDetailsState() {
@@ -755,7 +817,14 @@ class TBScreeningDataset(
             form.historyOfTb           = isYes(historyOfTB)
             form.takingAntiTBDrugs     = isYes(currentlyTakingDrugs)
             form.familySufferingFromTB = isYes(familyHistoryTB)
-            form.asymptomatic = when (isAsymptomatic.value) {
+            form.tbTreatmentCompletionDuration =
+                TbHistory.durationToSave(form.historyOfTb, tbTreatmentCompletionDuration.value)
+            form.tbTreatmentCompletionDurationUnit = TbHistory.unitToSave(
+                form.historyOfTb,
+                tbTreatmentCompletionUnit.entries?.indexOf(tbTreatmentCompletionUnit.value) ?: -1
+            )
+            // The banner may show TB Care; the saved value stays Asymptomatic / Symptomatic.
+            form.asymptomatic = when (asymptomaticValue) {
                 yesValue -> "YES"
                 noValue -> "NO"
                 else -> null
@@ -908,7 +977,13 @@ class TBScreeningDataset(
         }
         addAll(listOf(
             otherDetailsHeading,
-            historyOfTB,
+            historyOfTB
+        ))
+        if (isYes(historyOfTB) && !hideSavedTreatmentCompletion) {
+            add(tbTreatmentCompletionDuration)
+            add(tbTreatmentCompletionUnit)
+        }
+        addAll(listOf(
             currentlyTakingDrugs,
             familyHistoryTB,
             riskFactorsHeading,
@@ -928,10 +1003,21 @@ class TBScreeningDataset(
 
     private fun isYes(formElement: FormElement): Boolean = formElement.value == yesValue
 
+    private fun yesNoOrNull(formElement: FormElement): Boolean? = when (formElement.value) {
+        yesValue -> true
+        noValue -> false
+        else -> null
+    }
+
     /** Saved records store YES/NO; the form compares against the localized Yes/No labels. */
     private fun normalizeAsymptomatic(stored: String?): String? = when (stored?.trim()?.uppercase()) {
         "YES", yesValue.uppercase() -> yesValue
         "NO", noValue.uppercase() -> noValue
         else -> null
+    }
+
+    companion object {
+        /** Typed into: the form must not redraw the whole list while it changes, or focus is lost. */
+        const val TREATMENT_COMPLETION_DURATION_ID = 29
     }
 }
