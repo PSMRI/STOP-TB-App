@@ -67,6 +67,23 @@ interface BenSearchQueries {
     @Query(BenListSql.PENDING_NAAT_PAGE)
     suspend fun pendingNaatPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
+    /** Pending List: Symptomatic. */
+    @Query(BenListSql.PENDING_SYMPTOMATIC_PAGE)
+    suspend fun pendingSymptomaticPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
+    /** Pending X-ray / NAAT, newest referral first. */
+    @Query(BenListSql.PENDING_XRAY_PAGE_NEWEST)
+    suspend fun pendingXrayPageNewest(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
+    @Query(BenListSql.PENDING_NAAT_PAGE_NEWEST)
+    suspend fun pendingNaatPageNewest(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
+    @Query(BenListSql.PENDING_XRAY_MATCHES_PAGE_NEWEST)
+    suspend fun pendingXrayMatchesPageNewest(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
+    @Query(BenListSql.PENDING_NAAT_MATCHES_PAGE_NEWEST)
+    suspend fun pendingNaatMatchesPageNewest(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
     @Query(BenListSql.PENDING_XRAY_MATCHES_PAGE)
     suspend fun pendingXrayMatchesPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 

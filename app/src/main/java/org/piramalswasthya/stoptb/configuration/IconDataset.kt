@@ -481,6 +481,7 @@ class IconDataset @Inject constructor(
     private fun pendingListCount(list: PendingList) = when (list) {
         PendingList.NAAT -> recordsRepo.pendingNaatCount
         PendingList.CHEST_XRAY -> recordsRepo.pendingXrayCount
+        PendingList.SYMPTOMATIC -> recordsRepo.pendingSymptomaticCount
         else -> null
     }
 

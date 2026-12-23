@@ -11,11 +11,8 @@
     <string name="pending_list_dr_tb_subtitle">DR-TB confirmed, next step pending</string>
     <string name="pending_list_priority_visits">Priority Visits</string>
     <string name="pending_list_priority_visits_subtitle">Household contacts, age 60+, indoor air pollution</string>
-    <string name="pending_list_view_only">View only for your role</string>
-    <string name="pending_list_referral_reason">Referral reason</string>
+    <string name="pending_list_referral_reason">Referral reason:</string>
     <string name="pending_list_invalid_repeat">Invalid: Repeat Test</string>
-    <string name="pending_list_referred_on">PENDING · Referred %1$s</string>
-    <string name="pending_list_referred_unknown">PENDING · Referral date not recorded</string>
     <plurals name="pending_list_days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
@@ -25,5 +22,14 @@
     <string name="pending_list_reason_pregnant">Pregnant</string>
     <string name="pending_list_reason_xray_presumptive">X-ray presumptive</string>
     <string name="pending_list_reason_symptomatic">Symptomatic</string>
-    <string name="pending_list_sort_label">Date referred · oldest first</string>
+    <string name="pending_list_pending">Pending</string>
+    <string name="pending_list_reason_screening_not_done">TB screening not done</string>
+    <string name="pending_list_sort_name">Name A–Z</string>
+    <string name="pending_list_sort_by_date">Sort by date referred</string>
+    <string name="pending_list_sort_oldest">Oldest first</string>
+    <string name="pending_list_sort_newest">Newest first</string>
+    <string name="pending_list_status">PENDING</string>
+    <string name="pending_list_referred_date">Referred %1$s</string>
+    <string name="pending_list_referred_none">Date not recorded</string>
+    <string name="pending_list_anthropometry">Anthropometry done</string>
 </resources>

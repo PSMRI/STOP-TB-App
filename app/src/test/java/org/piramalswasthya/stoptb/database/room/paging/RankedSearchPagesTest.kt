@@ -46,6 +46,23 @@ class RankedSearchPagesTest {
         assertEquals(listOf(11 to 0, 5 to 10), list.calls)
     }
 
+    /** Pending X-ray / NAAT search: constant rank, no exact-first, so rows keep the chosen date order. */
+    @Test
+    fun dateOrderedSearchKeepsTheQueryOrderOnBothPaths() = runBlocking {
+        // Narrow: every match from the search index, already newest first; Ravindra stays ahead of Ravi.
+        val narrow = RankedSearchPages(
+            cap = 10, rankOf = { _: String -> 0 }, smallMatchSet = { listOf("Ravindra", "Ravi", "Ravikant") },
+            loadRange = { _, _ -> error("narrow search must not page the list") },
+        )
+        assertEquals(listOf("Ravindra", "Ravi", "Ravikant"), narrow.load(limit = 30, offset = 0))
+
+        // Broad (too many matches for the index read): pages come straight from the list in its order.
+        val list = FakeList((1..50).toList().reversed())
+        val broad = RankedSearchPages(cap = 10, rankOf = { _: Int -> 0 }, smallMatchSet = { null }, loadRange = list::page)
+        assertEquals(listOf(50, 49, 48), broad.load(limit = 3, offset = 0))
+        assertEquals(listOf(47, 46, 45), broad.load(limit = 3, offset = 3))
+    }
+
     @Test
     fun smallMatchSetReplacesTheListQuery() = runBlocking {
         val list = FakeList((1..50).toList())

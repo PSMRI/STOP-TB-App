@@ -122,7 +122,7 @@ class RecordsRepo @Inject constructor(
      */
     private suspend fun benListPage(
         source: Int, villageIds: List<Int>, filterType: Int, query: String, vulnerabilityCode: String, limit: Int, offset: Int,
-        excludeIds: List<Long> = emptyList(),
+        excludeIds: List<Long> = emptyList(), newestFirst: Boolean = false,
     ): List<BenBasicCache> {
         val fts = BenSearchSql.toFtsQuery(query)
         val q = if (fts.isEmpty()) "" else query
@@ -139,8 +139,13 @@ class RecordsRepo @Inject constructor(
             10 -> benDao.clinicalAssessmentPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
             11 -> benDao.vulnerablePopulationPage(villageIds, filterType, q, fts, vulnerabilityCode, limit, offset, excludeIds)
             12 -> benDao.attBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
-            PendingList.NAAT.source -> benDao.pendingNaatPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
-            PendingList.CHEST_XRAY.source -> benDao.pendingXrayPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            PendingList.NAAT.source ->
+                if (newestFirst) benDao.pendingNaatPageNewest(villageIds, filterType, q, fts, limit, offset, excludeIds)
+                else benDao.pendingNaatPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            PendingList.CHEST_XRAY.source ->
+                if (newestFirst) benDao.pendingXrayPageNewest(villageIds, filterType, q, fts, limit, offset, excludeIds)
+                else benDao.pendingXrayPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            PendingList.SYMPTOMATIC.source -> benDao.pendingSymptomaticPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
             else -> benDao.allBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
         }
     }
@@ -152,7 +157,8 @@ class RecordsRepo @Inject constructor(
      * the query has no words.
      */
     private suspend fun benListExactMatches(
-        source: Int, villageIds: List<Int>, filterType: Int, query: String, vulnerabilityCode: String
+        source: Int, villageIds: List<Int>, filterType: Int, query: String, vulnerabilityCode: String,
+        newestFirst: Boolean = false,
     ): List<BenBasicCache>? {
         val exact = exactSearchFts(query) ?: return null
         val limit = EXACT_MATCH_CAP
@@ -169,8 +175,13 @@ class RecordsRepo @Inject constructor(
             10 -> benDao.clinicalAssessmentMatchesPage(villageIds, filterType, query, exact, limit, 0)
             11 -> benDao.vulnerablePopulationPage(villageIds, filterType, query, exact, vulnerabilityCode, limit, 0)
             12 -> benDao.attBenPage(villageIds, filterType, query, exact, limit, 0)
-            PendingList.NAAT.source -> benDao.pendingNaatMatchesPage(villageIds, filterType, query, exact, limit, 0)
-            PendingList.CHEST_XRAY.source -> benDao.pendingXrayMatchesPage(villageIds, filterType, query, exact, limit, 0)
+            PendingList.NAAT.source ->
+                if (newestFirst) benDao.pendingNaatMatchesPageNewest(villageIds, filterType, query, exact, limit, 0)
+                else benDao.pendingNaatMatchesPage(villageIds, filterType, query, exact, limit, 0)
+            PendingList.CHEST_XRAY.source ->
+                if (newestFirst) benDao.pendingXrayMatchesPageNewest(villageIds, filterType, query, exact, limit, 0)
+                else benDao.pendingXrayMatchesPage(villageIds, filterType, query, exact, limit, 0)
+            PendingList.SYMPTOMATIC.source -> benDao.pendingSymptomaticPage(villageIds, filterType, query, exact, limit, 0)
             else -> benDao.allBenPage(villageIds, filterType, query, exact, limit, 0)
         }
     }
@@ -188,7 +199,9 @@ class RecordsRepo @Inject constructor(
         filterType: Int,
         source: Int,
         expandToBlock: Boolean = false,
-        vulnerabilityCode: String = ""
+        vulnerabilityCode: String = "",
+        // Pending X-ray / NAAT only: newest referral first instead of oldest.
+        newestFirst: Boolean = false,
     ): PagingSource<Int, BenBasicCache> {
         val villageIds = if (expandToBlock) allVillageIds else listOf(selectedVillage)
         // Lists without a TB rule don't name a TB table, so TB writes during sync don't reload them.
@@ -198,18 +211,38 @@ class RecordsRepo @Inject constructor(
             arrayOf(BEN_VIEW, BenSearchSql.TABLE, "BENEFICIARY", "BEN_VITALS", "TB_SUSPECTED", "TB_DIAGNOSTICS", "TB_SCREENING", "TB_BEN_SUMMARY")
         }
         val narrowMatches: (suspend () -> List<BenBasicCache>?)? =
-            if (source in 5..8 || source in PENDING_TEST_SOURCES) ({ referralSearchMatches(source, villageIds, filterType, query) }) else null
+            if (source in 5..8 || source in PENDING_TEST_SOURCES) ({ referralSearchMatches(source, villageIds, filterType, query, newestFirst) }) else null
+        // Pending X-ray / NAAT: own-name matches, then those matched by a relative's name; each in the chosen
+        // date order (the matches come in date order and the sort is stable).
+        if (source in PENDING_TEST_SOURCES) {
+            return rankedSearchSource(
+                query, *tables,
+                rankOf = { row: BenBasicCache -> if (BenSearchSql.matchesOwnName(query, row.benName, row.benSurname)) 0 else 1 },
+                smallMatchSet = narrowMatches,
+                idOf = { row -> row.benId },
+                exactFirst = RankedSearchPages.ExactFirst(
+                    matches = { pendingOwnNameMatches(source, villageIds, filterType, query, newestFirst) },
+                    rest = { shown, limit, offset ->
+                        benListPage(source, villageIds, filterType, query, vulnerabilityCode, limit, offset, shown, newestFirst)
+                    },
+                ),
+            ) { limit, offset ->
+                benListPage(source, villageIds, filterType, query, vulnerabilityCode, limit, offset, newestFirst = newestFirst)
+            }
+        }
         return rankedSearchSource(
             query, *tables,
             rankOf = { row: BenBasicCache -> benRank(query, row) },
             smallMatchSet = narrowMatches,
             idOf = { row -> row.benId },
             exactFirst = RankedSearchPages.ExactFirst(
-                matches = { benListExactMatches(source, villageIds, filterType, query, vulnerabilityCode) },
-                rest = { shown, limit, offset -> benListPage(source, villageIds, filterType, query, vulnerabilityCode, limit, offset, shown) },
+                matches = { benListExactMatches(source, villageIds, filterType, query, vulnerabilityCode, newestFirst) },
+                rest = { shown, limit, offset ->
+                    benListPage(source, villageIds, filterType, query, vulnerabilityCode, limit, offset, shown, newestFirst)
+                },
             ),
         ) { limit, offset ->
-            benListPage(source, villageIds, filterType, query, vulnerabilityCode, limit, offset)
+            benListPage(source, villageIds, filterType, query, vulnerabilityCode, limit, offset, newestFirst = newestFirst)
         }
     }
 
@@ -220,7 +253,7 @@ class RecordsRepo @Inject constructor(
      * [REFERRAL_SEARCH_MATCH_CAP] matches: the list then pages in its own order as before.
      */
     private suspend fun referralSearchMatches(
-        source: Int, villageIds: List<Int>, filterType: Int, query: String
+        source: Int, villageIds: List<Int>, filterType: Int, query: String, newestFirst: Boolean = false,
     ): List<BenBasicCache>? {
         val fts = BenSearchSql.toFtsQuery(query)
         if (fts.isEmpty() || benDao.countSearchMatches(fts, REFERRAL_SEARCH_MATCH_CAP + 1) > REFERRAL_SEARCH_MATCH_CAP) return null
@@ -229,18 +262,45 @@ class RecordsRepo @Inject constructor(
             5 -> benDao.hwcReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
             6 -> benDao.xrayReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
             7 -> benDao.trueNatReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
-            PendingList.NAAT.source -> benDao.pendingNaatMatchesPage(villageIds, filterType, query, fts, limit, 0)
-            PendingList.CHEST_XRAY.source -> benDao.pendingXrayMatchesPage(villageIds, filterType, query, fts, limit, 0)
+            PendingList.NAAT.source ->
+                if (newestFirst) benDao.pendingNaatMatchesPageNewest(villageIds, filterType, query, fts, limit, 0)
+                else benDao.pendingNaatMatchesPage(villageIds, filterType, query, fts, limit, 0)
+            PendingList.CHEST_XRAY.source ->
+                if (newestFirst) benDao.pendingXrayMatchesPageNewest(villageIds, filterType, query, fts, limit, 0)
+                else benDao.pendingXrayMatchesPage(villageIds, filterType, query, fts, limit, 0)
             else -> benDao.liquidCultureReferralMatchesPage(villageIds, filterType, query, fts, limit, 0)
         }
     }
 
+    /**
+     * A broad search on Pending X-ray / NAAT: the first [EXACT_MATCH_CAP] rows of the list whose own
+     * name matches, in the chosen date order, shown before the rest. Read through the list's date index
+     * (stops at the cap; 1M: under 0.5 s), not capped on the whole search index, where a common name
+     * has far more matches than any one list. Null for a number.
+     */
+    private suspend fun pendingOwnNameMatches(
+        source: Int, villageIds: List<Int>, filterType: Int, query: String, newestFirst: Boolean,
+    ): List<BenBasicCache>? {
+        val fts = BenSearchSql.toOwnNameFtsQuery(query).ifEmpty { return null }
+        val limit = EXACT_MATCH_CAP
+        return if (source == PendingList.NAAT.source) {
+            if (newestFirst) benDao.pendingNaatPageNewest(villageIds, filterType, query, fts, limit, 0)
+            else benDao.pendingNaatPage(villageIds, filterType, query, fts, limit, 0)
+        } else {
+            if (newestFirst) benDao.pendingXrayPageNewest(villageIds, filterType, query, fts, limit, 0)
+            else benDao.pendingXrayPage(villageIds, filterType, query, fts, limit, 0)
+        }
+    }
+
     /** The whole list for [source] (CSV export), read through the same query and order as the screen. */
-    suspend fun searchBenOnce(query: String, filterType: Int, source: Int, expandToBlock: Boolean = false, vulnerabilityCode: String = ""): List<BenBasicDomain> {
+    suspend fun searchBenOnce(
+        query: String, filterType: Int, source: Int, expandToBlock: Boolean = false, vulnerabilityCode: String = "",
+        newestFirst: Boolean = false,
+    ): List<BenBasicDomain> {
         val villageIds = if (expandToBlock) allVillageIds else listOf(selectedVillage)
         val rows = mutableListOf<BenBasicCache>()
         while (true) {
-            val page = benListPage(source, villageIds, filterType, query, vulnerabilityCode, CSV_PAGE, rows.size)
+            val page = benListPage(source, villageIds, filterType, query, vulnerabilityCode, CSV_PAGE, rows.size, newestFirst = newestFirst)
             rows += page
             if (page.size < CSV_PAGE) break
         }
@@ -334,6 +394,7 @@ class RecordsRepo @Inject constructor(
     val digitalChestXrayReferralCount get() = referralCard { it.xray }
     val pendingNaatCount get() = pendingCard { it.naat }
     val pendingXrayCount get() = pendingCard { it.xray }
+    val pendingSymptomaticCount get() = pendingCard { it.symptomatic }
     val trueNatReferralCount get() = referralCard { it.trueNat }
     val liquidCultureReferralCount get() = referralCard { it.liquidCulture }
     val hwcReferralCount get() = referralCard { it.hwc }

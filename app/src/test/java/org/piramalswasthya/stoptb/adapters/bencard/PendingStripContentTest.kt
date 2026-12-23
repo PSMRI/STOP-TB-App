@@ -76,7 +76,16 @@ class PendingStripContentTest {
     }
 
     @Test
-    fun otherListsHaveNoStrip() {
+    fun symptomaticIsUndatedWithScreeningNotDone() {
+        val content = PendingStripContent.SYMPTOMATIC
+        assertTrue(content.undated)
+        assertNull(content.daysPending)
+        assertEquals(listOf(R.string.pending_list_reason_screening_not_done), content.reasons)
+        assertFalse(content.invalid)
+    }
+
+    @Test
+    fun rowBasedStripIsNotForSymptomaticOrLaterLists() {
         assertNull(PendingStripContent.of(PendingList.SYMPTOMATIC, row(), now))
         assertNull(PendingStripContent.of(PendingList.DR_TB, row(), now))
         assertNull(PendingStripContent.of(PendingList.PRIORITY_VISITS, row(), now))

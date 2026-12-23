@@ -20,9 +20,9 @@ enum class PendingList(val source: Int) {
 object PendingListConfig {
 
     /** Cards that are finished and shown. The Home card appears once this is not empty. */
-    val RELEASED: Set<PendingList> = setOf(PendingList.NAAT, PendingList.CHEST_XRAY)
+    val RELEASED: Set<PendingList> = setOf(PendingList.NAAT, PendingList.CHEST_XRAY, PendingList.SYMPTOMATIC)
 
-    /** A multi-role user sees the Home card on the first of these tabs they have. */
+    /** A multirole user sees the Home card on the first of these tabs they have. */
     private val HOME_TAB_ORDER = listOf(
         AppRole.REGISTRAR, AppRole.NURSE, AppRole.COUNSELING, AppRole.LAB_TECHNICIAN
     )

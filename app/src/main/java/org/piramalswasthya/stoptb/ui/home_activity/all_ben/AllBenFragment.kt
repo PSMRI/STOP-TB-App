@@ -7,6 +7,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
+import android.graphics.Rect
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.Toast
@@ -87,6 +88,8 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
      * Non-null => show BottomSheet whenever AllBenFragment resumes.
      */
     private var pendingExamineBenId: Long? = null
+    // The form opened last from the Examine sheet (ExamineBottomSheetFragment.FORM_*).
+    private var lastExamineForm: Int? = null
     // Latest showExamineBottomSheet call; an older call whose ID lookup finishes late is dropped.
     private var examineRequestId = 0
 
@@ -222,10 +225,19 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         }
         val showResultButton = args.source == 6 || args.source == 7 || args.source == 8 ||
             (canActOnPendingList && cardSource != args.source)
-        binding.tvViewOnly.visibility =
-            if (pendingList != null && !canActOnPendingList) View.VISIBLE else View.GONE
-        binding.tvSortLabel.visibility =
-            if (pendingList == PendingList.NAAT || pendingList == PendingList.CHEST_XRAY) View.VISIBLE else View.GONE
+        when (pendingList) {
+            PendingList.NAAT, PendingList.CHEST_XRAY -> {
+                binding.tvSortLabel.visibility = View.GONE
+                setupSortToggle()
+                compactFirstCardGap()
+            }
+            PendingList.SYMPTOMATIC -> {
+                binding.tvSortLabel.setText(R.string.pending_list_sort_name)
+                binding.tvSortLabel.visibility = View.VISIBLE
+                compactFirstCardGap()
+            }
+            else -> binding.tvSortLabel.visibility = View.GONE
+        }
         Timber.d("RoleManager: showAbhaButton=${privilege.showAbhaButton}, showCallButton=${privilege.showCallButton}")
         val showAbhaButton = privilege.showAbhaButton && !isReadOnlyReferralList && !args.showContactTracingForms
         val showCallButton = privilege.showCallButton && !isReadOnlyReferralList
@@ -727,6 +739,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
     /** Navigate to the correct form based on [formIndex]. */
     override fun onNavigateToExamineForm(benId: Long, formIndex: Int, viewOnly: Boolean) {
         pendingExamineBenId = benId
+        lastExamineForm = formIndex
         when (formIndex) {
             ExamineBottomSheetFragment.FORM_ANTHROPOMETRY -> {
                 findNavController().navigate(
@@ -778,6 +791,7 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
     /** User manually swiped/dismissed BottomSheet — clear examine flow state. */
     override fun onExamineDismissed() {
         pendingExamineBenId = null
+        lastExamineForm = null
     }
 
     // -------------------------------------------------------------------------
@@ -801,7 +815,26 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
         // without submitting a form, so they need to continue or cancel).
         val benId = pendingExamineBenId
         if (benId != null) {
-            showExamineBottomSheet(benId)
+            // A saved TB screening takes the beneficiary off the Symptomatic list, so the flow ends there.
+            if (PendingList.fromSource(args.source) == PendingList.SYMPTOMATIC &&
+                lastExamineForm == ExamineBottomSheetFragment.FORM_TB_SCREENING
+            ) {
+                val requestId = examineRequestId
+                viewLifecycleOwner.lifecycleScope.launch {
+                    // Camp Mode may have replaced a temporary ID while the form was open; the form saved under the current one.
+                    // Checked twice: the ID can be replaced between the lookup and the read.
+                    val saved = viewModel.hasTbScreening(benRepo.resolveCurrentBenId(benId)) ||
+                        viewModel.hasTbScreening(benRepo.resolveCurrentBenId(benId))
+                    if (saved) {
+                        if (pendingExamineBenId == benId) pendingExamineBenId = null
+                    } else if (requestId == examineRequestId && pendingExamineBenId == benId) {
+                        // Only if no other Examine was opened meanwhile.
+                        showExamineBottomSheet(benId)
+                    }
+                }
+            } else {
+                showExamineBottomSheet(benId)
+            }
         }
     }
 
@@ -942,7 +975,8 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     }
                 }
 
-                if (PendingList.fromSource(args.source) != null) {
+                // Only NAAT / X-ray strips read row data and count days; Symptomatic's strip is fixed text.
+                if (PendingList.fromSource(args.source).let { list -> list == PendingList.NAAT || list == PendingList.CHEST_XRAY }) {
                     launch {
                         viewModel.pendingRows.collectLatest { rows -> benAdapter.submitPendingRows(rows) }
                     }
@@ -1065,6 +1099,40 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
+        }
+    }
+
+    /**
+     * Pending lists: the first card sits [R.dimen.pending_list_card_gap] below the sort chips / note.
+     * Without this the list's top margin plus the card's own margin leave 28dp on tablets.
+     * The card layout is shared with every list, so only the first card's offset changes here.
+     */
+    private fun compactFirstCardGap() {
+        val list = binding.rvAny
+        (list.layoutParams as ViewGroup.MarginLayoutParams).let { params ->
+            params.topMargin = 0
+            list.layoutParams = params
+        }
+        val firstCardOffset = resources.getDimensionPixelSize(R.dimen.pending_list_card_gap) -
+            resources.getDimensionPixelSize(R.dimen.margin_normal)
+        list.addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                if (parent.getChildAdapterPosition(view) == 0) outRect.top = firstCardOffset
+            }
+        })
+    }
+
+    /** Pending X-ray / NAAT: Oldest first / Newest first chips; the ViewModel remembers the choice. */
+    private fun setupSortToggle() {
+        binding.llSortToggle.visibility = View.VISIBLE
+        binding.chipSortOldest.setOnClickListener { viewModel.setNewestFirst(false) }
+        binding.chipSortNewest.setOnClickListener { viewModel.setNewestFirst(true) }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.newestFirst.collect { newestFirst ->
+                val view = _binding ?: return@collect
+                view.chipSortOldest.isSelected = !newestFirst
+                view.chipSortNewest.isSelected = newestFirst
+            }
         }
     }
 

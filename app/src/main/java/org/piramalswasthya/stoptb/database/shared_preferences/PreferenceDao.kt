@@ -29,6 +29,7 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
         const val CHANGES_FEED_SCOPE = "changes_feed_scope"
         const val MASTERS_REFRESHED_AT = "masters_refreshed_at"
         const val CHANGES_FEED_ACTIVE = "changes_feed_active"
+        const val PENDING_NEWEST_FIRST = "pending_newest_first_"
         const val VILLAGE_DEFAULTS_KEY = "village_defaults_by_village_id"
         const val VILLAGE_MASTER_DEFAULTS_KEY = "village_master_defaults_by_village_id"
         const val FEED_SKIPPED_ORDERS = "feed_skipped_orders"
@@ -313,6 +314,13 @@ class PreferenceDao @Inject constructor(@ApplicationContext private val context:
     // True after a pull completed through the changes feed, false when the server has no feed.
     // Screens and workers that used to call the per-dataset endpoints read local data instead
     // while it is true.
+    /** Pending List X-ray / NAAT sort, remembered per list (source id): newest referral first. */
+    fun isPendingNewestFirst(source: Int): Boolean = pref.getBoolean(PENDING_NEWEST_FIRST + source, false)
+
+    fun setPendingNewestFirst(source: Int, newestFirst: Boolean) {
+        pref.edit().putBoolean(PENDING_NEWEST_FIRST + source, newestFirst).apply()
+    }
+
     fun isChangesFeedActive(): Boolean = pref.getBoolean(CHANGES_FEED_ACTIVE, false)
 
     fun setChangesFeedActive(active: Boolean) {

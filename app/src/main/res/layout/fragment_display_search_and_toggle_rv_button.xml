@@ -171,32 +171,7 @@
 
     </LinearLayout>
 
-    <!-- Shown on Pending lists the user's roles can only view. -->
-    <TextView
-        android:id="@+id/tv_view_only"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/margin_normal"
-        android:layout_marginTop="12dp"
-        android:layout_marginEnd="@dimen/margin_normal"
-        android:background="@drawable/bg_dashboard_chip"
-        android:drawablePadding="@dimen/padding_small"
-        android:fontFamily="@font/roboto_medium"
-        android:gravity="center_vertical"
-        android:paddingHorizontal="@dimen/padding_normal"
-        android:paddingVertical="@dimen/padding_small"
-        android:text="@string/pending_list_view_only"
-        android:textColor="?attr/colorPrimary"
-        android:textSize="13sp"
-        android:visibility="gone"
-        app:drawableStartCompat="@drawable/ic_lock_view_only"
-        app:drawableTint="?attr/colorPrimary"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/ll_quick_refresh"
-        tools:visibility="visible" />
-
-    <!-- Sort order of the Pending lists that sort by date. -->
+    <!-- Sort order note of the Pending lists without a sort choice (Symptomatic: Name A-Z). -->
     <TextView
         android:id="@+id/tv_sort_label"
         android:layout_width="0dp"
@@ -205,13 +180,68 @@
         android:layout_marginTop="@dimen/margin_small"
         android:layout_marginEnd="@dimen/margin_normal"
         android:gravity="end"
-        android:text="@string/pending_list_sort_label"
         android:textColor="?attr/colorPrimary"
         android:textSize="12sp"
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tv_view_only" />
+        app:layout_constraintTop_toBottomOf="@+id/ll_quick_refresh" />
+
+    <!-- Pending X-ray / NAAT: sort by date referred, oldest or newest first. -->
+    <LinearLayout
+        android:id="@+id/ll_sort_toggle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/margin_normal"
+        android:layout_marginTop="@dimen/margin_small"
+        android:layout_marginEnd="@dimen/margin_normal"
+        android:orientation="vertical"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/tv_sort_label"
+        tools:visibility="visible">
+
+        <TextView
+            android:id="@+id/tv_sort_toggle_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/pending_list_sort_by_date"
+            android:textColor="?attr/colorPrimary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/padding_small"
+            android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/chip_sort_oldest"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_sort_chip"
+            android:fontFamily="@font/roboto_medium"
+            android:gravity="center"
+            android:text="@string/pending_list_sort_oldest"
+            android:textColor="@color/sort_chip_text"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/chip_sort_newest"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_sort_chip"
+            android:fontFamily="@font/roboto_medium"
+            android:gravity="center"
+            android:text="@string/pending_list_sort_newest"
+            android:textColor="@color/sort_chip_text"
+            android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_any"
@@ -220,7 +250,7 @@
         android:layout_marginTop="@dimen/margin_small"
         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
         app:layout_constraintBottom_toTopOf="@id/btn_next_page"
-        app:layout_constraintTop_toBottomOf="@+id/tv_sort_label"
+        app:layout_constraintTop_toBottomOf="@+id/ll_sort_toggle"
         tools:itemCount="2"
         tools:listitem="@layout/rv_item_household" />
 
@@ -232,7 +262,7 @@
         app:layout_constraintBottom_toTopOf="@id/btn_next_page"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/ll_quick_refresh"
+        app:layout_constraintTop_toBottomOf="@+id/ll_sort_toggle"
         tools:visibility="visible" />
 
     <FrameLayout
@@ -240,7 +270,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         app:layout_constraintBottom_toTopOf="@id/btn_next_page"
-        app:layout_constraintTop_toBottomOf="@+id/ll_quick_refresh">
+        app:layout_constraintTop_toBottomOf="@+id/ll_sort_toggle">
 
         <LinearLayout
             android:layout_width="wrap_content"

@@ -25,4 +25,6 @@
     <dimen name="password_toggle_size">30dp</dimen>
     <dimen name="nsv_counselling_padding_bottom">50dp</dimen>
     <dimen name="nsv_counselling_no_padding_bottom">0dp</dimen>
+    <!-- Pending lists: sort chips / note to the first card. -->
+    <dimen name="pending_list_card_gap">10dp</dimen>
 </resources>
