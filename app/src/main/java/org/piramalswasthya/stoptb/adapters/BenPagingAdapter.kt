@@ -1,7 +1,7 @@
 package org.piramalswasthya.stoptb.adapters
 
 import org.piramalswasthya.stoptb.configuration.PendingList
-import org.piramalswasthya.stoptb.model.PendingRowInfo
+import org.piramalswasthya.stoptb.model.PendingRow
 import android.view.ViewGroup
 import androidx.fragment.app.FragmentActivity
 import androidx.paging.PagingDataAdapter
@@ -187,14 +187,14 @@ class BenPagingAdapter(
         )
     }
 
-    private var pendingRowMap: Map<Long, PendingRowInfo> = emptyMap()
+    private var pendingRowMap: Map<Long, PendingRow> = emptyMap()
 
     /** Redraws the Pending strips of loaded rows so "days pending" follows the clock. */
     fun refreshPendingStrips() {
         if (pendingList != null && itemCount > 0) notifyItemRangeChanged(0, itemCount, PAYLOAD_PENDING_STRIP)
     }
 
-    fun submitPendingRows(map: Map<Long, PendingRowInfo>) {
+    fun submitPendingRows(map: Map<Long, PendingRow>) {
         val old = pendingRowMap
         pendingRowMap = map
         notifyLoadedRowsWhere { benId -> old[benId] != map[benId] }

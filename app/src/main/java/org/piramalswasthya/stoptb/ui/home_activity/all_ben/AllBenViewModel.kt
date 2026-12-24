@@ -43,7 +43,8 @@ import org.piramalswasthya.stoptb.repositories.HouseholdRepo
 import org.piramalswasthya.stoptb.repositories.RecordsRepo
 import org.piramalswasthya.stoptb.repositories.RowBadgeRepo
 import org.piramalswasthya.stoptb.ui.LoadedRowBadges
-import org.piramalswasthya.stoptb.model.PendingRowInfo
+import org.piramalswasthya.stoptb.configuration.PendingList
+import org.piramalswasthya.stoptb.model.PendingRow
 import org.piramalswasthya.stoptb.repositories.TBRepo
 import org.piramalswasthya.stoptb.repositories.VitalRepo
 import org.piramalswasthya.stoptb.repositories.contactTracing.IContactTracingRepository
@@ -121,7 +122,10 @@ class AllBenViewModel @Inject constructor(
     private val kindOrg = MutableStateFlow(0)
     private val expandToBlock = MutableStateFlow(false)
 
-    /** Vulnerable Population list (source 11) filter: "" = All, "TRIBAL", or a risk-factor code. */
+    /**
+     * Vulnerable Population list (source 11) filter: "" = All, "TRIBAL", or a risk-factor code.
+     * On Priority Visits it is the category: "" = All or a PriorityVisitSql.CATEGORY_* value.
+     */
     private val _vulnerabilityCode = MutableStateFlow("")
     val vulnerabilityCode: StateFlow<String> = _vulnerabilityCode.asStateFlow()
 
@@ -173,9 +177,16 @@ class AllBenViewModel @Inject constructor(
     val householdHeadNames: Flow<Map<Long, String>> = forLoadedRows(recordsRepo::householdHeadNamesFor)
 
     /** Pending List strip for the loaded rows; collected on the Pending lists only. */
-    val pendingRows: Flow<Map<Long, PendingRowInfo>> = forLoadedRows(rowBadgeRepo::pendingRowsFor)
+    val pendingRows: Flow<Map<Long, PendingRow>> =
+            if (sourceFromArgs == PendingList.PRIORITY_VISITS.source) forLoadedRows(rowBadgeRepo::priorityVisitRowsFor)
+            else forLoadedRows(rowBadgeRepo::pendingRowsFor)
 
     fun onRowsLoaded(benIds: Set<Long>) = rowBadges.onRowsLoaded(benIds)
+
+    private val listDay = ListDay()
+
+    /** True once per new day: Priority Visits' age rules follow the date, so the list must be read again. */
+    fun isListFromEarlierDay(): Boolean = listDay.hasPassed()
 
     val vitalBenIds: Flow<List<Long>> = rowBadges.vitalBenIds
     val unsyncedVitalBenIds: Flow<List<Long>> = rowBadges.unsyncedVitalBenIds

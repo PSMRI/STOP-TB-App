@@ -483,7 +483,7 @@ class IconDataset @Inject constructor(
         PendingList.CHEST_XRAY -> recordsRepo.pendingXrayCount
         PendingList.SYMPTOMATIC -> recordsRepo.pendingSymptomaticCount
         PendingList.DR_TB -> recordsRepo.pendingDrTbCount
-        else -> null
+        PendingList.PRIORITY_VISITS -> recordsRepo.pendingPriorityVisitsCount
     }
 
     companion object {

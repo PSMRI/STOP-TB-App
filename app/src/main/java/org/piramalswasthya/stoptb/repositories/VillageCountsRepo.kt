@@ -57,7 +57,7 @@ class VillageCountsRepo @Inject constructor(
             { ReferralCardCounts(it[0], it[1], it[2], it[3], it[4]) })
 
     fun pendingCards(villageId: Int): Flow<PendingCardCounts> =
-        cachedCounts("pending:$villageId", TB_TABLES, { benDao.villagePendingCardCounts(villageId) },
+        cachedCounts("pending:$villageId", PENDING_TABLES, { benDao.villagePendingCardCounts(villageId) },
             { listOf(it.naat, it.xray, it.symptomatic, it.drTb, it.priorityVisits) },
             { PendingCardCounts(it[0], it[1], it[2], it[3], it[4]) })
 
@@ -86,6 +86,8 @@ class VillageCountsRepo @Inject constructor(
         const val MAX_FIELDS = 8
         val BEN_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_SCREENING")
         val TB_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_BEN_SUMMARY", "TB_SUSPECTED", "TB_DIAGNOSTICS", "TB_SCREENING")
+        /** Priority Visits also reads the TPT decision on Contact Follow-Up. */
+        val PENDING_TABLES = TB_TABLES + arrayOf("t_form_response", "t_question_response", "t_section_question", "t_question_option")
         val REFERRAL_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_BEN_SUMMARY")
     }
 }

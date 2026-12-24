@@ -5,19 +5,12 @@ import androidx.room.Insert
 import androidx.room.Upsert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.Transaction
-import androidx.room.Update
-import org.piramalswasthya.stoptb.model.GeneralOpdPrescription
 import kotlinx.coroutines.flow.Flow
-import org.piramalswasthya.stoptb.database.room.SyncState
-import org.piramalswasthya.stoptb.model.GeneralOpdCache
-import org.piramalswasthya.stoptb.model.TBConfirmedTreatmentCache
-import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.TbDiagnosticsCardFields
 import org.piramalswasthya.stoptb.model.TBScreeningCache
-import org.piramalswasthya.stoptb.model.TBSuspectedCache
 import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
 import org.piramalswasthya.stoptb.model.PendingRowInfo
+import org.piramalswasthya.stoptb.model.PriorityVisitRow
 
 /**
  * Whole-table badge/decoration queries used by the beneficiary list screens (ids, sync states, card fields).
@@ -154,4 +147,8 @@ interface TbBadgeQueries {
     /** Pending List strip for the loaded rows. */
     @Query(PendingRowSql.ROWS_IN)
     fun getPendingRowsIn(benIds: Collection<Long>): Flow<List<PendingRowInfo>>
+
+    /** Priority Visits strip for the loaded rows. */
+    @Query(PriorityVisitSql.ROWS_IN)
+    fun getPriorityVisitRowsIn(benIds: Collection<Long>): Flow<List<PriorityVisitRow>>
 }

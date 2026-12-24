@@ -32,4 +32,9 @@
     <string name="pending_list_referred_date">रेफर किया %1$s</string>
     <string name="pending_list_referred_none">तिथि दर्ज नहीं</string>
     <string name="pending_list_anthropometry">एंथ्रोपोमेट्री हो चुकी</string>
+    <string name="pending_list_xray_not_done">एक्स-रे नहीं हुआ: %1$s</string>
+    <string name="priority_visit_category">श्रेणी</string>
+    <string name="priority_visit_hhc">पुष्ट टीबी मरीज़ का घरेलू संपर्क</string>
+    <string name="priority_visit_age_60">आयु ≥60</string>
+    <string name="priority_visit_indoor_air">घर के अंदर वायु प्रदूषण</string>
 </resources>
