@@ -1,7 +1,11 @@
 package org.piramalswasthya.stoptb.ui.home_activity.vital_screen
 
+import android.graphics.Color
 import android.os.Bundle
 import android.text.InputFilter
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import androidx.core.widget.doAfterTextChanged
 import android.view.LayoutInflater
 import android.view.View
@@ -9,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.TextView
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputLayout
 import androidx.appcompat.app.AlertDialog
@@ -49,6 +54,23 @@ class VitalScreenFragment : Fragment() {
         val label: String
     )
 
+    private data class ExaminationField(
+        val container: View,
+        val group: RadioGroup,
+        val labelView: TextView,
+        val labelRes: Int
+    )
+
+    private val examinationFields: List<ExaminationField>
+        get() = listOf(
+            ExaminationField(binding.llPallor, binding.rgPallor, binding.tvPallorLabel, R.string.pallor),
+            ExaminationField(binding.llIcterus, binding.rgIcterus, binding.tvIcterusLabel, R.string.icterus),
+            ExaminationField(binding.llCyanosis, binding.rgCyanosis, binding.tvCyanosisLabel, R.string.cyanosis),
+            ExaminationField(binding.llClubbing, binding.rgClubbing, binding.tvClubbingLabel, R.string.clubbing),
+            ExaminationField(binding.llLymphadenopathy, binding.rgLymphadenopathy, binding.tvLymphadenopathyLabel, R.string.lymphadenopathy),
+            ExaminationField(binding.llOedema, binding.rgOedema, binding.tvOedemaLabel, R.string.oedema),
+        )
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -61,6 +83,7 @@ class VitalScreenFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         setupInputLimits()
+        markFieldsMandatory()
       //  setupDropdowns()
         setupValidationClearers()
         observeUi()
@@ -82,7 +105,33 @@ class VitalScreenFragment : Fragment() {
         binding.etRbs.doAfterTextChanged         { binding.tilRbs.error = null }
     }
 
+    private fun markFieldsMandatory() {
+        binding.tilPulseRate.hint = mandatoryLabel(R.string.pulse_rate_bpm)
+        binding.tilRbs.hint = mandatoryLabel(R.string.random_blood_sugar)
+        binding.tvBpSystolicLabel.text = mandatoryLabel(R.string.vital_systolic)
+        binding.tvBpDiastolicLabel.text = mandatoryLabel(R.string.vital_diastolic)
+        examinationFields.forEach { it.labelView.text = mandatoryLabel(it.labelRes) }
+    }
+
+    /** Label followed by a red asterisk, in the same red as FormInputAdapter's required fields. */
+    private fun mandatoryLabel(labelRes: Int): CharSequence =
+        SpannableString("${getString(labelRes)} *").apply {
+            setSpan(
+                ForegroundColorSpan(Color.parseColor("#B00020")),
+                length - 1,
+                length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+
+    private fun requiredError(labelRes: Int): String =
+        getString(R.string.vital_field_required, getString(labelRes))
+
     private fun setupValidationClearers() {
+
+        examinationFields.forEach { field ->
+            field.group.setOnCheckedChangeListener { _, _ -> field.container.setBackgroundResource(0) }
+        }
 
         binding.etPulseRate.doAfterTextChanged {
             val value = parsePulse(it.toString())
@@ -337,7 +386,10 @@ class VitalScreenFragment : Fragment() {
         var isValid = true
 
         val pulse = binding.etPulseRate.text?.toString()?.trim().orEmpty()
-        if (pulse.isNotEmpty()) {
+        if (pulse.isEmpty()) {
+            binding.tilPulseRate.error = requiredError(R.string.pulse_rate_bpm)
+            isValid = false
+        } else {
             val value = parsePulse(pulse)
             if (value == null || value !in 40..220) {
                 binding.tilPulseRate.error = "Enter pulse rate between 40 and 220"
@@ -361,12 +413,12 @@ class VitalScreenFragment : Fragment() {
             min = 10,
             max = 180
         )
-        if (systolicText.isNotEmpty() && diastolicText.isEmpty()) {
-            binding.tilBpDiastolic.error = "Enter diastolic BP also"
+        if (systolicText.isEmpty()) {
+            binding.tilBpSystolic.error = requiredError(R.string.vital_systolic)
             isValid = false
         }
-        if (diastolicText.isNotEmpty() && systolicText.isEmpty()) {
-            binding.tilBpSystolic.error = "Enter systolic BP also"
+        if (diastolicText.isEmpty()) {
+            binding.tilBpDiastolic.error = requiredError(R.string.vital_diastolic)
             isValid = false
         }
         if (systolic != null && diastolic != null && systolic <= diastolic) {
@@ -379,7 +431,10 @@ class VitalScreenFragment : Fragment() {
         }
 
         val rbsText = binding.etRbs.text?.toString()?.trim().orEmpty()
-        if (rbsText.isNotEmpty() && validateDecimal(
+        if (rbsText.isEmpty()) {
+            binding.tilRbs.error = requiredError(R.string.random_blood_sugar)
+            isValid = false
+        } else if (validateDecimal(
                 value = rbsText,
                 inputLayout = binding.tilRbs,
                 label = "Random Blood Sugar",
@@ -387,6 +442,11 @@ class VitalScreenFragment : Fragment() {
                 max = 600.0
             ) == null
         ) {
+            isValid = false
+        }
+
+        examinationFields.filter { it.isUnanswered() }.forEach { field ->
+            field.container.setBackgroundResource(R.drawable.state_errored)
             isValid = false
         }
 
@@ -406,18 +466,18 @@ class VitalScreenFragment : Fragment() {
         return isValid
     }
 
+    private fun ExaminationField.isUnanswered(): Boolean = getPresentAbsentSelection(group) == null
+
     private fun scrollToFirstFieldWithError() {
-        val fieldsInVisualOrder = listOf(
+        val firstInputWithError = listOf(
             binding.tilPulseRate,
             binding.tilBpSystolic,
             binding.tilBpDiastolic,
             binding.tilRbs,
-            binding.tilRiskFactors,
-            binding.tilHivStatus,
-        )
-        fieldsInVisualOrder
-            .firstOrNull { !it.error.isNullOrBlank() }
-            ?.scrollToFormValidationField()
+        ).firstOrNull { !it.error.isNullOrBlank() }
+        val target: View? = firstInputWithError
+            ?: examinationFields.firstOrNull { it.isUnanswered() }?.container
+        target?.scrollToFormValidationField()
     }
 
     private fun parsePulse(value: String): Int? {
@@ -462,6 +522,7 @@ class VitalScreenFragment : Fragment() {
         binding.tilRbs.error = null
         binding.tilRiskFactors.error = null
         binding.tilHivStatus.error = null
+        examinationFields.forEach { it.container.setBackgroundResource(0) }
     }
 
     private fun setupRiskFactorSelection() {

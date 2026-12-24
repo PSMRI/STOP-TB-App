@@ -968,6 +968,7 @@
     <string name="no_risk_factor_selected">No risk factor selected</string>
     <string name="risk_factor_required">Select Key Population / Risk Factors</string>
     <string name="hiv_status_required">Select HIV Status</string>
+    <string name="vital_field_required">%1$s is required</string>
     <string name="present">Present</string>
     <string name="absent">Absent</string>
     <string name="positive">Positive</string>

@@ -780,6 +780,7 @@
     <string name="hiv_status">एचआईवी स्थिति *</string>
     <string name="risk_factor_required">मुख्य जनसंख्या / जोखिम कारक चुनें</string>
     <string name="hiv_status_required">एचआईवी स्थिति चुनें</string>
+    <string name="vital_field_required">%1$s आवश्यक है</string>
     <string name="present">मौजूद</string>
     <string name="absent">अनुपस्थित</string>
     <string name="positive">पॉजिटिव</string>
