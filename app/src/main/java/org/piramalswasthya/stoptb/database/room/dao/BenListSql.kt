@@ -183,6 +183,28 @@ object BenListSql {
 
     const val PENDING_SYMPTOMATIC_PAGE = FROM_VILLAGES + SYMPTOMATIC_WHERE + FILTERS + NAME_ORDER + PAGE
 
+    /**
+     * Pending List DR-TB: beneficiaries whose latest NAAT Rif result is Rif Resistance Detected.
+     * The latest diagnostics row decides when it holds a Rif result; otherwise its DR-TB flag or
+     * the latest TB_SUSPECTED DR-TB flag (older saves) counts. Few rows, so the list reads them by
+     * ID (1M: under 15 ms a page, the card count adds about 10 ms).
+     * Known limit: a row listed by a flag alone has no Rif result, so View Result shows none.
+     * A new MTB order clears the Rif result and flags, so the person leaves until a new result.
+     */
+    const val DR_TB_BEN_IDS = "(SELECT d.benId FROM TB_DIAGNOSTICS d" +
+        " WHERE d.id = (SELECT MAX(d3.id) FROM TB_DIAGNOSTICS d3 WHERE d3.benId = d.benId)" +
+        " AND (CASE WHEN TRIM(IFNULL(d.trueNatRifResult, '')) != ''" +
+        " THEN UPPER(TRIM(d.trueNatRifResult)) IN ('DR TB', 'DR_TB', 'RIF RESISTANCE DETECTED')" +
+        " ELSE IFNULL(d.isDrTbConfirmed, 0) = 1 END)" +
+        " UNION SELECT ts.benId FROM TB_SUSPECTED ts WHERE IFNULL(ts.isDRTBConfirmed, 0) = 1" +
+        " AND ts.id = (SELECT MAX(t3.id) FROM TB_SUSPECTED t3 WHERE t3.benId = ts.benId)" +
+        " AND NOT EXISTS (SELECT 1 FROM TB_DIAGNOSTICS d4 WHERE d4.benId = ts.benId" +
+        " AND d4.id = (SELECT MAX(d5.id) FROM TB_DIAGNOSTICS d5 WHERE d5.benId = ts.benId)" +
+        " AND TRIM(IFNULL(d4.trueNatRifResult, '')) != ''))"
+
+    const val PENDING_DR_TB_PAGE = FROM_VILLAGES + " AND isDeath = 0 AND benId IN " + DR_TB_BEN_IDS +
+        FILTERS + NAME_ORDER + PAGE
+
     /** How many beneficiaries the search index matches, counting no further than :cap. */
     const val SEARCH_MATCH_COUNT =
         "SELECT COUNT(*) FROM (SELECT rowid FROM BEN_SEARCH_FTS WHERE BEN_SEARCH_FTS MATCH :ftsQuery LIMIT :cap)"

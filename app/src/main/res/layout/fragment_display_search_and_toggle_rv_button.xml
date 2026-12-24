@@ -187,7 +187,8 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/ll_quick_refresh" />
 
-    <!-- Pending X-ray / NAAT: sort by date referred, oldest or newest first. -->
+    <!-- Pending X-ray / NAAT: sort by date referred, oldest or newest first. Label at the start,
+         pills at the end; the bottom padding keeps the first card clear of the pills. -->
     <LinearLayout
         android:id="@+id/ll_sort_toggle"
         android:layout_width="0dp"
@@ -195,7 +196,10 @@
         android:layout_marginStart="@dimen/margin_normal"
         android:layout_marginTop="@dimen/margin_small"
         android:layout_marginEnd="@dimen/margin_normal"
-        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingBottom="10dp"
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -204,43 +208,41 @@
 
         <TextView
             android:id="@+id/tv_sort_toggle_label"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:fontFamily="@font/roboto_medium"
             android:text="@string/pending_list_sort_by_date"
             android:textColor="?attr/colorPrimary"
-            android:textSize="12sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/padding_small"
-            android:orientation="horizontal">
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/chip_sort_oldest"
-            android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_weight="1"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
             android:background="@drawable/bg_sort_chip"
             android:fontFamily="@font/roboto_medium"
             android:gravity="center"
+            android:maxLines="1"
+            android:paddingHorizontal="16dp"
             android:text="@string/pending_list_sort_oldest"
             android:textColor="@color/sort_chip_text"
             android:textSize="13sp" />
 
         <TextView
             android:id="@+id/chip_sort_newest"
-            android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_weight="1"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
             android:layout_marginStart="8dp"
             android:background="@drawable/bg_sort_chip"
             android:fontFamily="@font/roboto_medium"
             android:gravity="center"
+            android:maxLines="1"
+            android:paddingHorizontal="16dp"
             android:text="@string/pending_list_sort_newest"
             android:textColor="@color/sort_chip_text"
             android:textSize="13sp" />
-        </LinearLayout>
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView

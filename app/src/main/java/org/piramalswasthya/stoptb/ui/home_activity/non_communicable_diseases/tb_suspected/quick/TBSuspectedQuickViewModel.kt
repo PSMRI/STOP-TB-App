@@ -139,6 +139,8 @@ class TBSuspectedQuickViewModel @Inject constructor(
                         recommendedForLiquidCultureTest = legacySuspected.recommendedForLiquidCultureTest,
                         isLiquidCultureConducted = legacySuspected.isLiquidCultureConducted,
                         liquidCultureResult = legacySuspected.liquidCultureResult,
+                        trueNatRifResult = legacySuspected.mdrRifResult,
+                        isDrTbConfirmed = legacySuspected.isDRTBConfirmed,
                         isTBConfirmed = legacySuspected.isTBConfirmed
                     )
                 } ?: run {

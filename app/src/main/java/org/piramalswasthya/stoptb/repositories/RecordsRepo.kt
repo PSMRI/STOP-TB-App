@@ -146,6 +146,7 @@ class RecordsRepo @Inject constructor(
                 if (newestFirst) benDao.pendingXrayPageNewest(villageIds, filterType, q, fts, limit, offset, excludeIds)
                 else benDao.pendingXrayPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
             PendingList.SYMPTOMATIC.source -> benDao.pendingSymptomaticPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            PendingList.DR_TB.source -> benDao.pendingDrTbPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
             else -> benDao.allBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
         }
     }
@@ -182,6 +183,7 @@ class RecordsRepo @Inject constructor(
                 if (newestFirst) benDao.pendingXrayMatchesPageNewest(villageIds, filterType, query, exact, limit, 0)
                 else benDao.pendingXrayMatchesPage(villageIds, filterType, query, exact, limit, 0)
             PendingList.SYMPTOMATIC.source -> benDao.pendingSymptomaticPage(villageIds, filterType, query, exact, limit, 0)
+            PendingList.DR_TB.source -> benDao.pendingDrTbPage(villageIds, filterType, query, exact, limit, 0)
             else -> benDao.allBenPage(villageIds, filterType, query, exact, limit, 0)
         }
     }
@@ -395,6 +397,7 @@ class RecordsRepo @Inject constructor(
     val pendingNaatCount get() = pendingCard { it.naat }
     val pendingXrayCount get() = pendingCard { it.xray }
     val pendingSymptomaticCount get() = pendingCard { it.symptomatic }
+    val pendingDrTbCount get() = pendingCard { it.drTb }
     val trueNatReferralCount get() = referralCard { it.trueNat }
     val liquidCultureReferralCount get() = referralCard { it.liquidCulture }
     val hwcReferralCount get() = referralCard { it.hwc }

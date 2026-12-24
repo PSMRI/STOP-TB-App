@@ -2,6 +2,7 @@ package org.piramalswasthya.stoptb.adapters.bencard
 
 import androidx.annotation.StringRes
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.configuration.PendingList
 import org.piramalswasthya.stoptb.helpers.DiagnosticResultLabels
 import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 import org.piramalswasthya.stoptb.model.MtbResult
@@ -191,6 +192,9 @@ object OrderButtonResolver {
             } else {
                 button(R.string.order_card_enter_result, android.R.color.holo_red_dark, OrderAction.ENTER_LC, DiagnosticOrderType.LIQUID_CULTURE)
             }
+        } else if (input.source == PendingList.DR_TB.source) {
+            // Pending DR-TB: the TrueNat result, read-only.
+            button(R.string.order_card_view_result, android.R.color.holo_green_dark, OrderAction.VIEW_RIF, DiagnosticOrderType.MDR_RIF)
         } else {
             button(R.string.order_card_result, android.R.color.holo_green_dark, OrderAction.VIEW, null)
         }
@@ -241,7 +245,8 @@ object OrderButtonResolver {
     /** Role, NONE and in-flight retry adjustments shared by every list. */
     private fun finishPrimary(base: OrderButtonSpec, input: OrderCardInput): OrderButtonSpec {
         // Entering a liquid culture result is an action, so it needs canActOnReferral too.
-        val isViewAction = base.action == OrderAction.VIEW || base.action == OrderAction.VIEW_LC
+        val isViewAction = base.action == OrderAction.VIEW || base.action == OrderAction.VIEW_LC ||
+            base.action == OrderAction.VIEW_RIF
         val enabled = base.action != OrderAction.NONE && (input.canActOnReferral || isViewAction)
         val retrying = input.retryInFlight &&
                 (base.action == OrderAction.RETRY_PUSH || base.action == OrderAction.REORDER)

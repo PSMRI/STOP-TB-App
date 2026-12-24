@@ -20,8 +20,8 @@ class PendingListConfigTest {
         PendingList.entries.filter { list -> PendingListConfig.canAct(list, privilegeOf(*roles)) }.toSet()
 
     @Test
-    fun `registrar can act only on symptomatic`() {
-        assertThat(editableLists(AppRole.REGISTRAR)).containsExactly(PendingList.SYMPTOMATIC)
+    fun `registrar can act on symptomatic and view DR-TB results`() {
+        assertThat(editableLists(AppRole.REGISTRAR)).containsExactly(PendingList.SYMPTOMATIC, PendingList.DR_TB)
     }
 
     @Test
@@ -43,6 +43,13 @@ class PendingListConfigTest {
         assertThat(editableLists(AppRole.REGISTRAR, AppRole.LAB_TECHNICIAN)).containsExactly(
             PendingList.NAAT, PendingList.CHEST_XRAY, PendingList.DR_TB, PendingList.SYMPTOMATIC
         )
+    }
+
+    @Test
+    fun `every role can open the DR-TB result`() {
+        for (role in listOf(AppRole.REGISTRAR, AppRole.NURSE, AppRole.COUNSELING, AppRole.LAB_TECHNICIAN)) {
+            assertThat(PendingListConfig.canAct(PendingList.DR_TB, privilegeOf(role))).isTrue()
+        }
     }
 
     @Test
