@@ -67,6 +67,10 @@ class VolunteerHomeFragment : Fragment() {
     private var manualRefreshTimeoutJob: Job? = null
     /** Moves the bar while refreshing, then holds it full before hiding it. */
     private var refreshBarJob: Job? = null
+
+    /** Also covers the hub check before the workers start and the short hold after a success. */
+    private val isRefreshBarActive: Boolean
+        get() = refreshBarJob?.isActive == true
     private var refreshToast: Toast? = null
     private var homePageChangeCallback: ViewPager2.OnPageChangeCallback? = null
 
@@ -81,7 +85,7 @@ class VolunteerHomeFragment : Fragment() {
                     if (_binding == null) return@runOnUiThread
                     if (!pref.isCampHubConnected() && manualHomeRefreshRequested) {
                         finishManualRefresh(getString(R.string.quick_refresh_camp_disconnected))
-                    } else if (pref.isCampHubConnected() && !manualHomeRefreshRequested) {
+                    } else if (pref.isCampHubConnected() && !manualHomeRefreshRequested && !isRefreshBarActive) {
                         updateQuickRefreshStatus()
                         setQuickRefreshButtonEnabled(true)
                     }
@@ -104,7 +108,7 @@ class VolunteerHomeFragment : Fragment() {
     }
 
     fun requestQuickRefresh() {
-        if (_binding == null || manualHomeRefreshRequested) return
+        if (_binding == null || manualHomeRefreshRequested || isRefreshBarActive) return
         if (!pref.isCampModeEnabled() || !pref.isCampHubConnected()) {
             val unreachableStatus = getString(
                 R.string.quick_refresh_ip_not_reachable,
@@ -398,6 +402,8 @@ class VolunteerHomeFragment : Fragment() {
         pref.addOnPreferenceChangeListener(campHubPrefListener)
         if (manualHomeRefreshRequested) {
             binding.tvQuickRefreshStatus.text = getString(R.string.quick_refresh_refreshing)
+            setQuickRefreshButtonEnabled(false)
+        } else if (isRefreshBarActive) {
             setQuickRefreshButtonEnabled(false)
         } else if (pref.isCampHubConnected()) {
             updateQuickRefreshStatus()
