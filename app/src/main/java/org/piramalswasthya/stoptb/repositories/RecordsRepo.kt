@@ -118,7 +118,8 @@ class RecordsRepo @Inject constructor(
     /**
      * One page of the beneficiary list for [source] (BenSearchQueries has a query per list).
      * vulnerabilityCode only applies to source 11 (Vulnerable Population): "" = All, "TRIBAL",
-     * or a risk-factor code. A search that has no words to look for lists everyone.
+     * or a risk-factor code; and to Priority Visits, where it is the category: "" = All or a
+     * PriorityVisitSql.CATEGORY_* value. A search that has no words to look for lists everyone.
      */
     private suspend fun benListPage(
         source: Int, villageIds: List<Int>, filterType: Int, query: String, vulnerabilityCode: String, limit: Int, offset: Int,
@@ -146,6 +147,8 @@ class RecordsRepo @Inject constructor(
                 if (newestFirst) benDao.pendingXrayPageNewest(villageIds, filterType, q, fts, limit, offset, excludeIds)
                 else benDao.pendingXrayPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
             PendingList.SYMPTOMATIC.source -> benDao.pendingSymptomaticPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
+            PendingList.PRIORITY_VISITS.source ->
+                benDao.priorityVisitsPage(villageIds, filterType, q, fts, vulnerabilityCode, limit, offset, excludeIds)
             else -> benDao.allBenPage(villageIds, filterType, q, fts, limit, offset, excludeIds)
         }
     }
@@ -182,6 +185,8 @@ class RecordsRepo @Inject constructor(
                 if (newestFirst) benDao.pendingXrayMatchesPageNewest(villageIds, filterType, query, exact, limit, 0)
                 else benDao.pendingXrayMatchesPage(villageIds, filterType, query, exact, limit, 0)
             PendingList.SYMPTOMATIC.source -> benDao.pendingSymptomaticPage(villageIds, filterType, query, exact, limit, 0)
+            PendingList.PRIORITY_VISITS.source ->
+                benDao.priorityVisitsPage(villageIds, filterType, query, exact, vulnerabilityCode, limit, 0)
             else -> benDao.allBenPage(villageIds, filterType, query, exact, limit, 0)
         }
     }
@@ -208,7 +213,10 @@ class RecordsRepo @Inject constructor(
         val tables = if (source in sourcesWithoutTbPredicates) {
             arrayOf(BEN_VIEW, BenSearchSql.TABLE)
         } else {
-            arrayOf(BEN_VIEW, BenSearchSql.TABLE, "BENEFICIARY", "BEN_VITALS", "TB_SUSPECTED", "TB_DIAGNOSTICS", "TB_SCREENING", "TB_BEN_SUMMARY")
+            val tbTables = arrayOf(BEN_VIEW, BenSearchSql.TABLE, "BENEFICIARY", "BEN_VITALS", "TB_SUSPECTED", "TB_DIAGNOSTICS", "TB_SCREENING", "TB_BEN_SUMMARY")
+            // Priority Visits also depends on the household's fuel and the Contact Follow-Up decision.
+            if (source == PendingList.PRIORITY_VISITS.source) tbTables + arrayOf("HOUSEHOLD", "t_form_response", "t_question_response")
+            else tbTables
         }
         val narrowMatches: (suspend () -> List<BenBasicCache>?)? =
             if (source in 5..8 || source in PENDING_TEST_SOURCES) ({ referralSearchMatches(source, villageIds, filterType, query, newestFirst) }) else null
@@ -395,6 +403,7 @@ class RecordsRepo @Inject constructor(
     val pendingNaatCount get() = pendingCard { it.naat }
     val pendingXrayCount get() = pendingCard { it.xray }
     val pendingSymptomaticCount get() = pendingCard { it.symptomatic }
+    val pendingPriorityVisitsCount get() = pendingCard { it.priorityVisits }
     val trueNatReferralCount get() = referralCard { it.trueNat }
     val liquidCultureReferralCount get() = referralCard { it.liquidCulture }
     val hwcReferralCount get() = referralCard { it.hwc }

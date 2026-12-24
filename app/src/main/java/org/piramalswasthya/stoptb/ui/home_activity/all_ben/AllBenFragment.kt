@@ -49,6 +49,7 @@ import org.piramalswasthya.stoptb.adapters.bencard.OrderButtonResolver
 import org.piramalswasthya.stoptb.configuration.IconDataset
 import org.piramalswasthya.stoptb.configuration.PendingList
 import org.piramalswasthya.stoptb.configuration.PendingListConfig
+import org.piramalswasthya.stoptb.database.room.dao.PriorityVisitSql
 import org.piramalswasthya.stoptb.databinding.AlertFilterBinding
 import org.piramalswasthya.stoptb.databinding.AlertNewBenBinding
 import android.widget.ArrayAdapter
@@ -235,6 +236,10 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 binding.tvSortLabel.setText(R.string.pending_list_sort_name)
                 binding.tvSortLabel.visibility = View.VISIBLE
                 compactFirstCardGap()
+            }
+            PendingList.PRIORITY_VISITS -> {
+                binding.tvSortLabel.visibility = View.GONE
+                setupPriorityCategoryFilter()
             }
             else -> binding.tvSortLabel.visibility = View.GONE
         }
@@ -989,6 +994,10 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     }
                 }
 
+                if (PendingList.fromSource(args.source) == PendingList.PRIORITY_VISITS) launch {
+                    viewModel.pendingRows.collectLatest { rows -> benAdapter.submitPendingRows(rows) }
+                }
+
                 // Only the Clinical Assessment list (source 10) shows TB_SUSPECTED on the card;
                 // the other lists skip the whole-table read.
                 if (args.source == 10) launch {
@@ -1099,6 +1108,23 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                 }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
+        }
+    }
+
+    /** Priority Visits (STOP-921): category dropdown with a filter icon, default All. */
+    private fun setupPriorityCategoryFilter() {
+        val options = listOf(
+            "" to getString(R.string.all),
+            PriorityVisitSql.CATEGORY_HHC to getString(R.string.priority_visit_hhc),
+            PriorityVisitSql.CATEGORY_AGE_60 to getString(R.string.priority_visit_age_60),
+            PriorityVisitSql.CATEGORY_INDOOR_AIR to getString(R.string.priority_visit_indoor_air),
+        )
+        val selected = options.firstOrNull { it.first == viewModel.vulnerabilityCode.value } ?: options.first()
+        binding.tilPriorityCategory.visibility = View.VISIBLE
+        binding.actPriorityCategory.apply {
+            setSimpleItems(options.map { it.second }.toTypedArray())
+            setText(selected.second, false)
+            setOnItemClickListener { _, _, position, _ -> viewModel.filterVulnerability(options[position].first) }
         }
     }
 

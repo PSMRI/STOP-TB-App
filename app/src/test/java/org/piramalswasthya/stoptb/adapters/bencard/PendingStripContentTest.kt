@@ -8,6 +8,7 @@ import org.junit.Test
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.configuration.PendingList
 import org.piramalswasthya.stoptb.model.PendingRowInfo
+import org.piramalswasthya.stoptb.model.PriorityVisitRow
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -91,7 +92,30 @@ class PendingStripContentTest {
         assertNull(PendingStripContent.of(PendingList.PRIORITY_VISITS, row(), now))
     }
 
-    private val india = TimeZone.getTimeZone("Asia/Kolkata")
+    @Test
+    fun priorityVisitShowsEveryOpenTagAndNoPendingStatus() {
+        val content = PendingStripContent.ofPriorityVisit(
+            PriorityVisitRow(1L, hhc = true, age60 = true, indoorAir = true, xrayReason = "Fear/anxiety|Misconceptions", testInvalid = true)
+        )!!
+        assertEquals(
+            listOf(R.string.priority_visit_hhc, R.string.priority_visit_age_60, R.string.priority_visit_indoor_air),
+            content.reasons
+        )
+        assertTrue("no pending status row on Priority Visits", content.tagsOnly)
+        assertFalse(content.undated)
+        assertNull(content.daysPending)
+        assertEquals("Fear/anxiety, Misconceptions", content.xrayNotDoneReason)
+        assertTrue(content.invalid)
+    }
+
+    @Test
+    fun priorityVisitShowsOnlyTheTagStillOpen() {
+        val row = PriorityVisitRow(1L, hhc = false, age60 = true, indoorAir = false, xrayReason = null, testInvalid = false)
+        assertEquals(listOf(R.string.priority_visit_age_60), PendingStripContent.ofPriorityVisit(row)!!.reasons)
+        assertNull(PendingStripContent.ofPriorityVisit(row.copy(age60 = false)))
+    }
+
+    private val india =TimeZone.getTimeZone("Asia/Kolkata")
 
     private fun at(zone: TimeZone, year: Int, month: Int, dayOfMonth: Int, hour: Int, minute: Int = 0): Long =
         Calendar.getInstance(zone).apply { clear(); set(year, month, dayOfMonth, hour, minute) }.timeInMillis

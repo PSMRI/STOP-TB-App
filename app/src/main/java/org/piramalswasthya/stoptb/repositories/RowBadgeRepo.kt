@@ -12,6 +12,7 @@ import org.piramalswasthya.stoptb.database.room.dao.TBDao
 import org.piramalswasthya.stoptb.database.room.dao.VitalDao
 import org.piramalswasthya.stoptb.model.BenIdSyncState
 import org.piramalswasthya.stoptb.model.PendingRowInfo
+import org.piramalswasthya.stoptb.model.PriorityVisitRow
 import org.piramalswasthya.stoptb.model.TbDiagnosticsCardFields
 import org.piramalswasthya.stoptb.model.TbScreeningSymptoms
 import org.piramalswasthya.stoptb.utils.throttleLatest
@@ -101,6 +102,16 @@ class RowBadgeRepo @Inject constructor(
         if (benIds.isEmpty()) return flowOf(emptyMap())
         val ids = if (benIds.size > MAX_IDS) benIds.take(MAX_IDS) else benIds
         return tbDao.getPendingRowsIn(ids)
+            .map { rows -> rows.associateBy { row -> row.benId } }
+            .throttleLatest(BADGE_UPDATE_PERIOD_MS)
+            .flowOn(Dispatchers.Default)
+    }
+
+    /** Priority Visits strip data, keyed by benId, for the loaded rows. */
+    fun priorityVisitRowsFor(benIds: Collection<Long>): Flow<Map<Long, PriorityVisitRow>> {
+        if (benIds.isEmpty()) return flowOf(emptyMap())
+        val ids = if (benIds.size > MAX_IDS) benIds.take(MAX_IDS) else benIds
+        return tbDao.getPriorityVisitRowsIn(ids)
             .map { rows -> rows.associateBy { row -> row.benId } }
             .throttleLatest(BADGE_UPDATE_PERIOD_MS)
             .flowOn(Dispatchers.Default)

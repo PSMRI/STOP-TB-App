@@ -52,6 +52,13 @@ class PendingListConfigTest {
     }
 
     @Test
+    fun `priority visits is released after the other cards`() {
+        assertThat(PendingListConfig.releasedLists()).containsExactly(
+            PendingList.NAAT, PendingList.CHEST_XRAY, PendingList.SYMPTOMATIC, PendingList.PRIORITY_VISITS
+        ).inOrder()
+    }
+
+    @Test
     fun `home card tab follows registrar, nurse, counsellor, lab technician order`() {
         fun tab(vararg roles: AppRole) = PendingListConfig.homeTabRole(roles.toList())
         assertThat(tab(AppRole.NURSE, AppRole.REGISTRAR)).isEqualTo(AppRole.REGISTRAR)

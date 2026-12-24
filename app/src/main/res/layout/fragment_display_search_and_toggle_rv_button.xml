@@ -127,6 +127,34 @@
 
     </LinearLayout>
 
+    <!-- Pending List: Priority Visits only. Category dropdown with a filter icon. -->
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/til_priority_category"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense.ExposedDropdownMenu"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/margin_normal"
+        android:layout_marginTop="10dp"
+        android:layout_marginEnd="@dimen/margin_normal"
+        android:hint="@string/priority_visit_category"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/filterText"
+        app:startIconDrawable="@drawable/ic_filter"
+        app:startIconTint="?attr/colorPrimary">
+
+        <!-- State is not saved: a restored text would filter the options down to the selected one. -->
+        <com.google.android.material.textfield.MaterialAutoCompleteTextView
+            android:id="@+id/act_priority_category"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="none"
+            android:saveEnabled="false"
+            android:textSize="14sp"
+            app:dropDownBackgroundTint="@android:color/white" />
+    </com.google.android.material.textfield.TextInputLayout>
+
     <LinearLayout
         android:id="@+id/ll_quick_refresh"
         android:layout_width="wrap_content"
@@ -143,7 +171,7 @@
         android:paddingBottom="@dimen/padding_small"
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/filterText"
+        app:layout_constraintTop_toBottomOf="@+id/til_priority_category"
         tools:visibility="visible">
 
         <TextView

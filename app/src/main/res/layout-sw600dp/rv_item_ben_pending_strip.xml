@@ -22,44 +22,53 @@
         android:paddingEnd="6dp"
         android:paddingBottom="5dp">
 
-        <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/ic_clock"
-            app:tint="@color/pending_strip_amber" />
-
-        <TextView
-            android:id="@+id/tv_pending_status"
+        <!-- Status and date; hidden on Priority Visits. -->
+        <LinearLayout
+            android:id="@+id/ll_pending_row1"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:fontFamily="@font/roboto_medium"
-            android:letterSpacing="0.04"
-            android:maxLines="1"
-            android:text="@string/pending_list_status"
-            android:textColor="@color/pending_strip_amber"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="5dp"
-            android:importantForAccessibility="no"
-            android:text="·"
-            android:textColor="#B3FFFFFF"
-            android:textSize="12sp"
-            tools:ignore="HardcodedText" />
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_clock"
+                app:tint="@color/pending_strip_amber" />
 
-        <TextView
-            android:id="@+id/tv_pending_referred"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="@android:color/white"
-            android:textSize="12sp"
-            tools:text="Referred 18-12-2026" />
+            <TextView
+                android:id="@+id/tv_pending_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFamily="@font/roboto_medium"
+                android:letterSpacing="0.04"
+                android:maxLines="1"
+                android:text="@string/pending_list_status"
+                android:textColor="@color/pending_strip_amber"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="5dp"
+                android:importantForAccessibility="no"
+                android:text="·"
+                android:textColor="#B3FFFFFF"
+                android:textSize="12sp"
+                tools:ignore="HardcodedText" />
+
+            <TextView
+                android:id="@+id/tv_pending_referred"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                tools:text="Referred 18-12-2026" />
+        </LinearLayout>
 
         <!-- Takes the free width: the reason shrinks (ellipsis) before the Invalid tag, and the
              date and days pill outside keep their natural width. With no reason the tag sits at the end. -->
@@ -79,6 +88,7 @@
                 android:orientation="horizontal">
 
                 <View
+                    android:id="@+id/view_pending_divider"
                     android:layout_width="1dp"
                     android:layout_height="16dp"
                     android:layout_marginHorizontal="10dp"

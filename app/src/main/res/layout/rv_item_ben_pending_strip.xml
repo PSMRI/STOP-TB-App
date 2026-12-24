@@ -22,6 +22,7 @@
         android:paddingBottom="5dp">
 
         <LinearLayout
+            android:id="@+id/ll_pending_row1"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
@@ -100,16 +101,17 @@
             android:orientation="vertical">
 
             <View
+                android:id="@+id/view_pending_divider"
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
                 android:layout_marginTop="5dp"
                 android:layout_marginEnd="4dp"
+                android:layout_marginBottom="5dp"
                 android:background="#4DFFFFFF" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
                 android:gravity="end|center_vertical"
                 android:orientation="horizontal">
 

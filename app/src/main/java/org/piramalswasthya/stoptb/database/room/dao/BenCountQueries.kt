@@ -381,7 +381,7 @@ interface BenCountQueries {
 
     /**
      * The Pending List cards in one pass, same rows as the lists (BenListSql.PENDING_*_PAGE;
-     * Symptomatic = BenListSql.SYMPTOMATIC_WHERE).
+     * Symptomatic = BenListSql.SYMPTOMATIC_WHERE; Priority Visits = PriorityVisitSql).
      * Lists not built yet count 0.
      */
     @Query("""
@@ -392,7 +392,7 @@ interface BenCountQueries {
                        AND EXISTS (SELECT 1 FROM BENEFICIARY ax WHERE ax.beneficiaryId = b.benId
                            AND (height IS NOT NULL OR weight IS NOT NULL OR bmi IS NOT NULL OR temperature IS NOT NULL)
                            AND NOT $ANTHROPOMETRY_BMI_OUT_OF_RANGE) THEN 1 END) AS symptomatic,
-            0 AS drTb, 0 AS priorityVisits
+            0 AS drTb, ${PriorityVisitSql.COUNT} AS priorityVisits
         FROM BEN_BASIC_CACHE b LEFT JOIN TB_BEN_SUMMARY s ON s.beneficiaryId = b.benId
         WHERE b.villageId = :villageId AND b.isDeactivate = 0 AND b.isDeath = 0
     """)

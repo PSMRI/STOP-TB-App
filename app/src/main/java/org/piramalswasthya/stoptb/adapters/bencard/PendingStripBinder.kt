@@ -9,7 +9,9 @@ import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.configuration.PendingList
 import org.piramalswasthya.stoptb.databinding.RvItemBenBinding
 import org.piramalswasthya.stoptb.databinding.RvItemBenPendingStripBinding
+import org.piramalswasthya.stoptb.model.PendingRow
 import org.piramalswasthya.stoptb.model.PendingRowInfo
+import org.piramalswasthya.stoptb.model.PriorityVisitRow
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -22,11 +24,13 @@ class PendingStripBinder(private val binding: RvItemBenBinding) {
 
     private var strip: RvItemBenPendingStripBinding? = null
 
-    fun bind(list: PendingList?, row: PendingRowInfo?) {
+    fun bind(list: PendingList?, row: PendingRow?) {
         val content = when {
             list == PendingList.SYMPTOMATIC -> PendingStripContent.SYMPTOMATIC
-            list == null || row == null -> null
-            else -> PendingStripContent.of(list, row, System.currentTimeMillis())
+            list == null -> null
+            row is PriorityVisitRow -> PendingStripContent.ofPriorityVisit(row)
+            row is PendingRowInfo -> PendingStripContent.of(list, row, System.currentTimeMillis())
+            else -> null
         }
         if (content == null) {
             strip?.root?.visibility = View.GONE
@@ -35,6 +39,9 @@ class PendingStripBinder(private val binding: RvItemBenBinding) {
         val view = strip ?: inflate().also { strip = it }
         val context = view.root.context
         view.root.visibility = View.VISIBLE
+        val statusVisibility = if (content.tagsOnly) View.GONE else View.VISIBLE
+        view.llPendingRow1.visibility = statusVisibility
+        view.viewPendingDivider.visibility = statusVisibility
         view.tvPendingReferred.text = when {
             content.undated -> context.getString(R.string.pending_list_anthropometry)
             content.referredOn > 0 -> context.getString(R.string.pending_list_referred_date, DATE_FORMAT.get()!!.format(Date(content.referredOn)))
@@ -53,7 +60,10 @@ class PendingStripBinder(private val binding: RvItemBenBinding) {
         if (hasReasons) {
             // Label and reasons in one view, so on a narrow card the pair shortens with an ellipsis.
             val label = context.getString(R.string.pending_list_referral_reason)
-            val reasons = content.reasons.joinToString(" · ") { reason -> context.getString(reason) }
+            val notDone = content.xrayNotDoneReason?.let { reason -> context.getString(R.string.pending_list_xray_not_done, reason) }
+            val reasons = (content.reasons.map { reason -> context.getString(reason) } + listOfNotNull(notDone)).joinToString(" · ")
+            // Up to three tags and the X-ray reason: room for them on Priority Visits only.
+            if (list == PendingList.PRIORITY_VISITS) view.tvPendingReasons.maxLines = PRIORITY_REASON_LINES
             view.tvPendingReasons.text = SpannableStringBuilder().apply {
                 append(label, ForegroundColorSpan(REASON_LABEL_COLOR), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 append("  ")
@@ -71,6 +81,7 @@ class PendingStripBinder(private val binding: RvItemBenBinding) {
     }
 
     private companion object {
+        const val PRIORITY_REASON_LINES = 3
         const val REASON_LABEL_COLOR = 0xFFD3E6E3.toInt()
         val DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
             override fun initialValue() = SimpleDateFormat("dd-MM-yyyy", Locale.ENGLISH)
@@ -86,6 +97,10 @@ data class PendingStripContent(
     val invalid: Boolean,
     /** No referral date: the strip says "Pending" instead of a day count (Symptomatic). */
     val undated: Boolean = false,
+    /** Priority Visits: no pending status, date or day count, only the tags. */
+    val tagsOnly: Boolean = false,
+    /** Priority Visits: why the X-ray was not done. */
+    val xrayNotDoneReason: String? = null,
 ) {
     companion object {
         /** Symptomatic needs no row data: anthropometry done, TB screening not done. */
@@ -96,6 +111,24 @@ data class PendingStripContent(
             invalid = false,
             undated = true,
         )
+
+        /** The open tags; null once none is open (the row is about to leave the list). */
+        fun ofPriorityVisit(row: PriorityVisitRow): PendingStripContent? {
+            val tags = buildList {
+                if (row.hhc) add(R.string.priority_visit_hhc)
+                if (row.age60) add(R.string.priority_visit_age_60)
+                if (row.indoorAir) add(R.string.priority_visit_indoor_air)
+            }
+            if (tags.isEmpty()) return null
+            return PendingStripContent(
+                referredOn = 0,
+                daysPending = null,
+                reasons = tags,
+                invalid = row.testInvalid,
+                tagsOnly = true,
+                xrayNotDoneReason = row.xrayReason?.split("|")?.joinToString(", ") { part -> part.trim() },
+            )
+        }
 
         fun of(list: PendingList, row: PendingRowInfo, now: Long): PendingStripContent? = when (list) {
             PendingList.CHEST_XRAY -> PendingStripContent(
