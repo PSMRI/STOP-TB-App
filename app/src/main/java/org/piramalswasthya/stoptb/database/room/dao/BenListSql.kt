@@ -188,6 +188,8 @@ object BenListSql {
      * The latest diagnostics row decides when it holds a Rif result; otherwise its DR-TB flag or
      * the latest TB_SUSPECTED DR-TB flag (older saves) counts. Few rows, so the list reads them by
      * ID (1M: under 15 ms a page, the card count adds about 10 ms).
+     * Known limit: a row listed by a flag alone has no Rif result, so View Result shows none.
+     * A new MTB order clears the Rif result and flags, so the person leaves until a new result.
      */
     const val DR_TB_BEN_IDS = "(SELECT d.benId FROM TB_DIAGNOSTICS d" +
         " WHERE d.id = (SELECT MAX(d3.id) FROM TB_DIAGNOSTICS d3 WHERE d3.benId = d.benId)" +
