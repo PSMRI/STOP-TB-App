@@ -737,9 +737,6 @@ class VolunteerActivity : BaseLocalizedActivity(), AutoFlowBackNavigationHost {
 
     fun setQuickRefreshProgressVisible(visible: Boolean) {
         binding.pbQuickRefreshTop.visibility = if (visible) View.VISIBLE else View.GONE
-        if (!visible) {
-            binding.pbQuickRefreshTop.progress = 0
-        }
     }
 
     fun setQuickRefreshActionVisible(visible: Boolean) {
@@ -759,8 +756,10 @@ class VolunteerActivity : BaseLocalizedActivity(), AutoFlowBackNavigationHost {
             ?.filterIsInstance<org.piramalswasthya.stoptb.ui.volunteer.fragment.VolunteerHomeFragment>()
             ?.firstOrNull()
 
-    fun updateQuickRefreshProgress(progress: Int) {
-        binding.pbQuickRefreshTop.progress = progress.coerceIn(0, 100)
+    /** [fraction] of the refresh done, 0 to 1. */
+    fun updateQuickRefreshProgress(fraction: Float, animate: Boolean) {
+        val bar = _binding?.pbQuickRefreshTop ?: return
+        bar.setProgressCompat((fraction.coerceIn(0f, 1f) * bar.max).toInt(), animate)
     }
 
     private fun openCampHubConnect() {
