@@ -7,8 +7,8 @@
     <string name="pending_list_chest_xray_subtitle">एक्स-रे के लिए रेफर, परिणाम दर्ज नहीं</string>
     <string name="pending_list_symptomatic">लक्षण वाले</string>
     <string name="pending_list_symptomatic_subtitle">एंथ्रोपोमेट्री हो गई, लक्षण स्क्रीनिंग बाकी</string>
-    <string name="pending_list_dr_tb">DR-TB</string>
-    <string name="pending_list_dr_tb_subtitle">DR-TB की पुष्टि, अगला चरण बाकी</string>
+    <string name="pending_list_dr_tb">DR-TB उपचार शुरुआत</string>
+    <string name="pending_list_dr_tb_subtitle">रिफैम्पिसिन प्रतिरोध</string>
     <string name="pending_list_priority_visits">प्राथमिकता विज़िट</string>
     <string name="pending_list_priority_visits_subtitle">घरेलू संपर्क, 60+ आयु, घर के अंदर वायु प्रदूषण</string>
     <string name="pending_list_referral_reason">रेफरल का कारण:</string>

@@ -117,4 +117,14 @@ class PendingStripContentTest {
         val evening = at(india, 2026, Calendar.DECEMBER, 16, 23, 30)
         assertEquals(30 * 60_000L, PendingStripContent.msUntilNextDay(evening, india))
     }
+
+    @Test
+    fun drTbShowsOnlyTheReason() {
+        val content = PendingStripContent.DR_TB
+        assertTrue(content.reasonOnly)
+        assertEquals(listOf(R.string.result_display_rif_detected), content.reasons)
+        assertNull(content.daysPending)
+        assertFalse(content.invalid)
+        assertNull("DR-TB needs no row data", PendingStripContent.of(PendingList.DR_TB, row(), now))
+    }
 }

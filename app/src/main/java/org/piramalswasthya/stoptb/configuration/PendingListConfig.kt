@@ -20,7 +20,7 @@ enum class PendingList(val source: Int) {
 object PendingListConfig {
 
     /** Cards that are finished and shown. The Home card appears once this is not empty. */
-    val RELEASED: Set<PendingList> = setOf(PendingList.NAAT, PendingList.CHEST_XRAY, PendingList.SYMPTOMATIC)
+    val RELEASED: Set<PendingList> = setOf(PendingList.NAAT, PendingList.CHEST_XRAY, PendingList.SYMPTOMATIC, PendingList.DR_TB)
 
     /** A multirole user sees the Home card on the first of these tabs they have. */
     private val HOME_TAB_ORDER = listOf(
@@ -38,7 +38,9 @@ object PendingListConfig {
      * Pass the union of all the user's roles, not the active tab's role.
      */
     fun canAct(list: PendingList, privilege: ModulePrivilege): Boolean = when (list) {
-        PendingList.NAAT, PendingList.CHEST_XRAY, PendingList.DR_TB -> privilege.canActOnReferral
+        PendingList.NAAT, PendingList.CHEST_XRAY -> privilege.canActOnReferral
+        // The only step is viewing the Rif result.
+        PendingList.DR_TB -> true
         PendingList.SYMPTOMATIC -> privilege.tbScreeningPermission == Permission.FULL
         // Edit rights for other roles not decided yet: view-only for everyone until then.
         PendingList.PRIORITY_VISITS -> false
