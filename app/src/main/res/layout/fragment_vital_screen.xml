@@ -101,6 +101,7 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:id="@+id/tvBpSystolicLabel"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
@@ -132,6 +133,7 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:id="@+id/tvBpDiastolicLabel"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
@@ -171,179 +173,233 @@
                     android:inputType="numberDecimal" />
             </com.google.android.material.textfield.TextInputLayout>
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:text="@string/pallor"
-                android:textColor="@android:color/black"
-                android:textSize="16sp" />
-
-            <RadioGroup
-                android:id="@+id/rgPallor"
+            <LinearLayout
+                android:id="@+id/llPallor"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:padding="8dp">
 
-                <RadioButton
-                    android:id="@+id/rbPallorPresent"
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tvPallorLabel"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/present" />
+                    android:text="@string/pallor"
+                    android:textColor="@android:color/black"
+                    android:textSize="16sp" />
 
-                <RadioButton
-                    android:id="@+id/rbPallorAbsent"
-                    android:layout_width="0dp"
+                <RadioGroup
+                    android:id="@+id/rgPallor"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/absent" />
-            </RadioGroup>
+                    android:orientation="horizontal">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="@string/icterus"
-                android:textColor="@android:color/black"
-                android:textSize="16sp" />
+                    <RadioButton
+                        android:id="@+id/rbPallorPresent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/present" />
 
-            <RadioGroup
-                android:id="@+id/rgIcterus"
+                    <RadioButton
+                        android:id="@+id/rbPallorAbsent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/absent" />
+                </RadioGroup>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/llIcterus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:layout_marginTop="4dp"
+                android:orientation="vertical"
+                android:padding="8dp">
 
-                <RadioButton
-                    android:id="@+id/rbIcterusPresent"
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tvIcterusLabel"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/present" />
+                    android:text="@string/icterus"
+                    android:textColor="@android:color/black"
+                    android:textSize="16sp" />
 
-                <RadioButton
-                    android:id="@+id/rbIcterusAbsent"
-                    android:layout_width="0dp"
+                <RadioGroup
+                    android:id="@+id/rgIcterus"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/absent" />
-            </RadioGroup>
+                    android:orientation="horizontal">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="@string/cyanosis"
-                android:textColor="@android:color/black"
-                android:textSize="16sp" />
+                    <RadioButton
+                        android:id="@+id/rbIcterusPresent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/present" />
 
-            <RadioGroup
-                android:id="@+id/rgCyanosis"
+                    <RadioButton
+                        android:id="@+id/rbIcterusAbsent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/absent" />
+                </RadioGroup>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/llCyanosis"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:layout_marginTop="4dp"
+                android:orientation="vertical"
+                android:padding="8dp">
 
-                <RadioButton
-                    android:id="@+id/rbCyanosisPresent"
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tvCyanosisLabel"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/present" />
+                    android:text="@string/cyanosis"
+                    android:textColor="@android:color/black"
+                    android:textSize="16sp" />
 
-                <RadioButton
-                    android:id="@+id/rbCyanosisAbsent"
-                    android:layout_width="0dp"
+                <RadioGroup
+                    android:id="@+id/rgCyanosis"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/absent" />
-            </RadioGroup>
+                    android:orientation="horizontal">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="@string/clubbing"
-                android:textColor="@android:color/black"
-                android:textSize="16sp" />
+                    <RadioButton
+                        android:id="@+id/rbCyanosisPresent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/present" />
 
-            <RadioGroup
-                android:id="@+id/rgClubbing"
+                    <RadioButton
+                        android:id="@+id/rbCyanosisAbsent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/absent" />
+                </RadioGroup>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/llClubbing"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:layout_marginTop="4dp"
+                android:orientation="vertical"
+                android:padding="8dp">
 
-                <RadioButton
-                    android:id="@+id/rbClubbingPresent"
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tvClubbingLabel"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/present" />
+                    android:text="@string/clubbing"
+                    android:textColor="@android:color/black"
+                    android:textSize="16sp" />
 
-                <RadioButton
-                    android:id="@+id/rbClubbingAbsent"
-                    android:layout_width="0dp"
+                <RadioGroup
+                    android:id="@+id/rgClubbing"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/absent" />
-            </RadioGroup>
+                    android:orientation="horizontal">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="@string/lymphadenopathy"
-                android:textColor="@android:color/black"
-                android:textSize="16sp" />
+                    <RadioButton
+                        android:id="@+id/rbClubbingPresent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/present" />
 
-            <RadioGroup
-                android:id="@+id/rgLymphadenopathy"
+                    <RadioButton
+                        android:id="@+id/rbClubbingAbsent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/absent" />
+                </RadioGroup>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/llLymphadenopathy"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:layout_marginTop="4dp"
+                android:orientation="vertical"
+                android:padding="8dp">
 
-                <RadioButton
-                    android:id="@+id/rbLymphadenopathyPresent"
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tvLymphadenopathyLabel"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/present" />
+                    android:text="@string/lymphadenopathy"
+                    android:textColor="@android:color/black"
+                    android:textSize="16sp" />
 
-                <RadioButton
-                    android:id="@+id/rbLymphadenopathyAbsent"
-                    android:layout_width="0dp"
+                <RadioGroup
+                    android:id="@+id/rgLymphadenopathy"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/absent" />
-            </RadioGroup>
+                    android:orientation="horizontal">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="@string/oedema"
-                android:textColor="@android:color/black"
-                android:textSize="16sp" />
+                    <RadioButton
+                        android:id="@+id/rbLymphadenopathyPresent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/present" />
 
-            <RadioGroup
-                android:id="@+id/rgOedema"
+                    <RadioButton
+                        android:id="@+id/rbLymphadenopathyAbsent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/absent" />
+                </RadioGroup>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/llOedema"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:layout_marginTop="4dp"
+                android:orientation="vertical"
+                android:padding="8dp">
 
-                <RadioButton
-                    android:id="@+id/rbOedemaPresent"
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tvOedemaLabel"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/present" />
+                    android:text="@string/oedema"
+                    android:textColor="@android:color/black"
+                    android:textSize="16sp" />
 
-                <RadioButton
-                    android:id="@+id/rbOedemaAbsent"
-                    android:layout_width="0dp"
+                <RadioGroup
+                    android:id="@+id/rgOedema"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/absent" />
-            </RadioGroup>
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/rbOedemaPresent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/present" />
+
+                    <RadioButton
+                        android:id="@+id/rbOedemaAbsent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/absent" />
+                </RadioGroup>
+            </LinearLayout>
 
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/tilRiskFactors"
