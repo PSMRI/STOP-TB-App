@@ -101,7 +101,7 @@ class PendingStripContentTest {
             listOf(R.string.priority_visit_hhc, R.string.priority_visit_age_60, R.string.priority_visit_indoor_air),
             content.reasons
         )
-        assertTrue("no pending status row on Priority Visits", content.tagsOnly)
+        assertTrue("no pending status row on Priority Visits", content.reasonOnly)
         assertFalse(content.undated)
         assertNull(content.daysPending)
         assertEquals("Fear/anxiety, Misconceptions", content.xrayNotDoneReason)
@@ -140,5 +140,15 @@ class PendingStripContentTest {
     fun nextRefreshIsAtLocalMidnight() {
         val evening = at(india, 2026, Calendar.DECEMBER, 16, 23, 30)
         assertEquals(30 * 60_000L, PendingStripContent.msUntilNextDay(evening, india))
+    }
+
+    @Test
+    fun drTbShowsOnlyTheReason() {
+        val content = PendingStripContent.DR_TB
+        assertTrue(content.reasonOnly)
+        assertEquals(listOf(R.string.result_display_rif_detected), content.reasons)
+        assertNull(content.daysPending)
+        assertFalse(content.invalid)
+        assertNull("DR-TB needs no row data", PendingStripContent.of(PendingList.DR_TB, row(), now))
     }
 }

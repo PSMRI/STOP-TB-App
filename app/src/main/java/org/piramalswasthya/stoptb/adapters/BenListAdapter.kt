@@ -269,7 +269,6 @@ class BenListAdapter(
             pendingRow: PendingRow? = null
         ) {
             orderBinder.cancelHubRefresh()
-            pendingStripBinder.bind(pendingList, pendingRow)
             binding.btnAbha.visibility = View.VISIBLE
             if (!showSyncIcon) item.syncState = null
             binding.ben = item
@@ -280,6 +279,9 @@ class BenListAdapter(
             binding.showRegistrationDate = showRegistrationDate
             binding.hasAbha = !item.abhaId.isNullOrEmpty()
             binding.role = role
+            // After the variables: inflating the strip's stub runs this card's bindings, and with no
+            // ben yet they would hide the sync icon.
+            pendingStripBinder.bind(pendingList, pendingRow)
 
             val canCallBeneficiary = showCall && item.hasCallableMobileNo &&
                     !item.isDeath && !item.isDeactivate

@@ -71,6 +71,10 @@ interface BenSearchQueries {
     @Query(BenListSql.PENDING_SYMPTOMATIC_PAGE)
     suspend fun pendingSymptomaticPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
 
+    /** Pending List: DR-TB. */
+    @Query(BenListSql.PENDING_DR_TB_PAGE)
+    suspend fun pendingDrTbPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>
+
     /** Pending List: Priority Visits; priorityCategory is '' or a PriorityVisitSql.CATEGORY_* value. */
     @Query(PriorityVisitSql.PAGE)
     suspend fun priorityVisitsPage(villageIds: List<Int>, filterType: Int, query: String, ftsQuery: String, priorityCategory: String, limit: Int, offset: Int, excludeIds: List<Long> = emptyList()): List<BenBasicCache>

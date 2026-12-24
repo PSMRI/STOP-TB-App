@@ -20,8 +20,8 @@ class PendingListConfigTest {
         PendingList.entries.filter { list -> PendingListConfig.canAct(list, privilegeOf(*roles)) }.toSet()
 
     @Test
-    fun `registrar can act only on symptomatic`() {
-        assertThat(editableLists(AppRole.REGISTRAR)).containsExactly(PendingList.SYMPTOMATIC)
+    fun `registrar can act on symptomatic and view DR-TB results`() {
+        assertThat(editableLists(AppRole.REGISTRAR)).containsExactly(PendingList.SYMPTOMATIC, PendingList.DR_TB)
     }
 
     @Test
@@ -46,6 +46,13 @@ class PendingListConfigTest {
     }
 
     @Test
+    fun `every role can open the DR-TB result`() {
+        for (role in listOf(AppRole.REGISTRAR, AppRole.NURSE, AppRole.COUNSELING, AppRole.LAB_TECHNICIAN)) {
+            assertThat(PendingListConfig.canAct(PendingList.DR_TB, privilegeOf(role))).isTrue()
+        }
+    }
+
+    @Test
     fun `priority visits stays view-only for every role`() {
         val everyRole = arrayOf(AppRole.REGISTRAR, AppRole.NURSE, AppRole.COUNSELING, AppRole.LAB_TECHNICIAN)
         assertThat(PendingListConfig.canAct(PendingList.PRIORITY_VISITS, privilegeOf(*everyRole))).isFalse()
@@ -54,7 +61,7 @@ class PendingListConfigTest {
     @Test
     fun `priority visits is released after the other cards`() {
         assertThat(PendingListConfig.releasedLists()).containsExactly(
-            PendingList.NAAT, PendingList.CHEST_XRAY, PendingList.SYMPTOMATIC, PendingList.PRIORITY_VISITS
+            PendingList.NAAT, PendingList.CHEST_XRAY, PendingList.SYMPTOMATIC, PendingList.DR_TB, PendingList.PRIORITY_VISITS
         ).inOrder()
     }
 

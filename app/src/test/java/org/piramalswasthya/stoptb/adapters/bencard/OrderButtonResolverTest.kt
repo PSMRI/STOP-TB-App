@@ -3,6 +3,7 @@ package org.piramalswasthya.stoptb.adapters.bencard
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.piramalswasthya.stoptb.R
+import org.piramalswasthya.stoptb.configuration.PendingList
 import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 import org.piramalswasthya.stoptb.model.OrderAction
 import org.piramalswasthya.stoptb.model.TbDiagnosticsCardFields
@@ -392,6 +393,18 @@ class OrderButtonResolverTest {
         assertThat(view.primary.action).isEqualTo(OrderAction.VIEW_LC)
         assertThat(view.primary.enabled).isTrue()
         assertThat(view.orderIdText).isNull()
+    }
+
+    @Test
+    fun `pending DR-TB shows View Result for every role, even before the row loads`() {
+        for (loaded in listOf(true, false)) {
+            val state = resolve(PendingList.DR_TB.source, null, loaded = loaded, canAct = false)
+            assertThat(state.primary.action).isEqualTo(OrderAction.VIEW_RIF)
+            assertThat(state.primary.orderType).isEqualTo(DiagnosticOrderType.MDR_RIF)
+            assertThat(state.primary.labelRes).isEqualTo(R.string.order_card_view_result)
+            assertThat(state.primary.enabled).isTrue()
+            assertThat(state.managesSecondary).isFalse()
+        }
     }
 
     @Test

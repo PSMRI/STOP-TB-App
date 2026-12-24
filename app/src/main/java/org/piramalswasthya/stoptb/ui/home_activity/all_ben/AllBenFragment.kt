@@ -225,14 +225,14 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
             else -> args.source
         }
         val showResultButton = args.source == 6 || args.source == 7 || args.source == 8 ||
-            (canActOnPendingList && cardSource != args.source)
+            (canActOnPendingList && cardSource != args.source) || pendingList == PendingList.DR_TB
         when (pendingList) {
             PendingList.NAAT, PendingList.CHEST_XRAY -> {
                 binding.tvSortLabel.visibility = View.GONE
                 setupSortToggle()
                 compactFirstCardGap()
             }
-            PendingList.SYMPTOMATIC -> {
+            PendingList.SYMPTOMATIC, PendingList.DR_TB -> {
                 binding.tvSortLabel.setText(R.string.pending_list_sort_name)
                 binding.tvSortLabel.visibility = View.VISIBLE
                 compactFirstCardGap()
