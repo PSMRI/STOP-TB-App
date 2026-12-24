@@ -217,8 +217,9 @@ class RecordsRepo @Inject constructor(
         } else {
             val tbTables = arrayOf(BEN_VIEW, BenSearchSql.TABLE, "BENEFICIARY", "BEN_VITALS", "TB_SUSPECTED", "TB_DIAGNOSTICS", "TB_SCREENING", "TB_BEN_SUMMARY")
             // Priority Visits also depends on the household's fuel and the Contact Follow-Up decision.
-            if (source == PendingList.PRIORITY_VISITS.source) tbTables + arrayOf("HOUSEHOLD", "t_form_response", "t_question_response")
-            else tbTables
+            if (source == PendingList.PRIORITY_VISITS.source) {
+                tbTables + arrayOf("HOUSEHOLD", "t_form_response", "t_question_response", "t_section_question", "t_question_option")
+            } else tbTables
         }
         val narrowMatches: (suspend () -> List<BenBasicCache>?)? =
             if (source in 5..8 || source in PENDING_TEST_SOURCES) ({ referralSearchMatches(source, villageIds, filterType, query, newestFirst) }) else null

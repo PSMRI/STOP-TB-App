@@ -57,6 +57,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import org.piramalswasthya.stoptb.databinding.FragmentDisplaySearchAndToggleRvButtonBinding
 import org.piramalswasthya.stoptb.model.AppRole
 import org.piramalswasthya.stoptb.ui.abha_id_activity.AbhaIdActivity
@@ -994,8 +995,15 @@ class AllBenFragment : Fragment(), ExamineBottomSheetFragment.ExamineCallback {
                     }
                 }
 
+                // The age rules (60+, under 5) follow the date, which no table write announces: read the
+                // list and its tags again at each midnight, and on return to the screen on a later day.
                 if (PendingList.fromSource(args.source) == PendingList.PRIORITY_VISITS) launch {
-                    viewModel.pendingRows.collectLatest { rows -> benAdapter.submitPendingRows(rows) }
+                    while (true) {
+                        if (viewModel.isListFromEarlierDay()) benAdapter.refresh()
+                        withTimeoutOrNull(PendingStripContent.msUntilNextDay(System.currentTimeMillis())) {
+                            viewModel.pendingRows.collectLatest { rows -> benAdapter.submitPendingRows(rows) }
+                        }
+                    }
                 }
 
                 // Only the Clinical Assessment list (source 10) shows TB_SUSPECTED on the card;

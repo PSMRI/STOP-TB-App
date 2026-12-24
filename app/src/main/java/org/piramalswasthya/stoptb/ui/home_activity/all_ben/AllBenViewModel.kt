@@ -183,6 +183,11 @@ class AllBenViewModel @Inject constructor(
 
     fun onRowsLoaded(benIds: Set<Long>) = rowBadges.onRowsLoaded(benIds)
 
+    private val listDay = ListDay()
+
+    /** True once per new day: Priority Visits' age rules follow the date, so the list must be read again. */
+    fun isListFromEarlierDay(): Boolean = listDay.hasPassed()
+
     val vitalBenIds: Flow<List<Long>> = rowBadges.vitalBenIds
     val unsyncedVitalBenIds: Flow<List<Long>> = rowBadges.unsyncedVitalBenIds
     val syncingVitalBenIds: Flow<List<Long>> = rowBadges.syncingVitalBenIds

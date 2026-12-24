@@ -87,7 +87,7 @@ class VillageCountsRepo @Inject constructor(
         val BEN_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_SCREENING")
         val TB_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_BEN_SUMMARY", "TB_SUSPECTED", "TB_DIAGNOSTICS", "TB_SCREENING")
         /** Priority Visits also reads the TPT decision on Contact Follow-Up. */
-        val PENDING_TABLES = TB_TABLES + arrayOf("t_form_response", "t_question_response")
+        val PENDING_TABLES = TB_TABLES + arrayOf("t_form_response", "t_question_response", "t_section_question", "t_question_option")
         val REFERRAL_TABLES = arrayOf("BENEFICIARY", "HOUSEHOLD", "TB_BEN_SUMMARY")
     }
 }
