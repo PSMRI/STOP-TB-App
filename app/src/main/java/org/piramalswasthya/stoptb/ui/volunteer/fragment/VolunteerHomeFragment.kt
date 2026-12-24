@@ -27,8 +27,9 @@ import timber.log.Timber
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import kotlin.math.exp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -39,6 +40,13 @@ import kotlinx.coroutines.withContext
 class VolunteerHomeFragment : Fragment() {
     companion object {
         private const val manualRefreshReleaseTimeoutMs = 60_000L
+        /** A repeat refresh can end in under a second, too short for the bar to be noticed. */
+        private const val refreshBarMinVisibleMs = 2_000L
+        /** Long enough to see the bar fill to the end after a success. */
+        private const val refreshBarFillMs = 700L
+        private const val refreshBarEstimateMs = 15_000f
+        private const val refreshBarEstimateMax = 0.95f
+        private const val timeoutCheckWaitSeconds = 3L
     }
 
     @Inject
@@ -57,7 +65,13 @@ class VolunteerHomeFragment : Fragment() {
     /** Bumped when a refresh starts or ends, so a late result from an ended refresh is dropped. */
     private var manualRefreshGeneration = 0
     private var manualRefreshTimeoutJob: Job? = null
-    private var manualRefreshProgressJob: Job? = null
+    /** Moves the bar while refreshing, then holds it full before hiding it. */
+    private var refreshBarJob: Job? = null
+
+    /** Also covers the hub check before the workers start and the short hold after a success. */
+    private val isRefreshBarActive: Boolean
+        get() = refreshBarJob?.isActive == true
+    private var refreshToast: Toast? = null
     private var homePageChangeCallback: ViewPager2.OnPageChangeCallback? = null
 
     /**
@@ -71,7 +85,7 @@ class VolunteerHomeFragment : Fragment() {
                     if (_binding == null) return@runOnUiThread
                     if (!pref.isCampHubConnected() && manualHomeRefreshRequested) {
                         finishManualRefresh(getString(R.string.quick_refresh_camp_disconnected))
-                    } else if (pref.isCampHubConnected() && !manualHomeRefreshRequested) {
+                    } else if (pref.isCampHubConnected() && !manualHomeRefreshRequested && !isRefreshBarActive) {
                         updateQuickRefreshStatus()
                         setQuickRefreshButtonEnabled(true)
                     }
@@ -94,22 +108,25 @@ class VolunteerHomeFragment : Fragment() {
     }
 
     fun requestQuickRefresh() {
-        if (_binding == null || manualHomeRefreshRequested) return
+        if (_binding == null || manualHomeRefreshRequested || isRefreshBarActive) return
         if (!pref.isCampModeEnabled() || !pref.isCampHubConnected()) {
             val unreachableStatus = getString(
                 R.string.quick_refresh_ip_not_reachable,
                 pref.getCampHubUrl()
             )
-            if (binding.tvQuickRefreshStatus.text.toString() != unreachableStatus) {
-                showRefreshStatus(getString(R.string.quick_refresh_camp_disconnected))
-            }
+            // Always answer the tap, repeating the more specific reason if it was the last one given.
+            val lastStatus = binding.tvQuickRefreshStatus.text.toString()
+            showRefreshStatus(
+                if (lastStatus == unreachableStatus) unreachableStatus
+                else getString(R.string.quick_refresh_camp_disconnected)
+            )
             setQuickRefreshButtonEnabled(true)
             return
         }
         setQuickRefreshButtonEnabled(false)
         showRefreshStatus(getString(R.string.quick_refresh_refreshing))
         manualRefreshStartedAtMs = SystemClock.elapsedRealtime()
-        startManualRefreshProgress()
+        startRefreshBar()
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             val isReachable = pingCampHub()
             launch(Dispatchers.Main) {
@@ -123,8 +140,6 @@ class VolunteerHomeFragment : Fragment() {
                         )
                     )
                     setQuickRefreshButtonEnabled(true)
-                    manualRefreshProgressJob?.cancel()
-                    manualRefreshProgressJob = null
                     return@launch
                 }
                 manualHomeRefreshRequested = true
@@ -243,7 +258,7 @@ class VolunteerHomeFragment : Fragment() {
             }
 
             isFinished -> {
-                finishManualRefresh()
+                finishManualRefresh(keepBarForMinimum = true)
                 pref.lastQuickRefreshTimestamp = System.currentTimeMillis()
                 updateQuickRefreshStatus()
             }
@@ -254,7 +269,9 @@ class VolunteerHomeFragment : Fragment() {
         if (_binding == null) return
         binding.tvQuickRefreshStatus.text = status
         if (status.isNotBlank()) {
-            Toast.makeText(requireContext(), status, Toast.LENGTH_SHORT).show()
+            // Replace the previous message, so repeated taps don't queue up toasts.
+            refreshToast?.cancel()
+            refreshToast = Toast.makeText(requireContext(), status, Toast.LENGTH_SHORT).also { it.show() }
         }
     }
 
@@ -271,6 +288,7 @@ class VolunteerHomeFragment : Fragment() {
     }
 
     private fun setQuickRefreshButtonEnabled(enabled: Boolean) {
+        if (enabled) refreshBarJob?.cancel()
         if (_binding != null) {
             binding.btnQuickRefresh.isEnabled = enabled
             binding.btnQuickRefresh.isClickable = enabled
@@ -280,43 +298,73 @@ class VolunteerHomeFragment : Fragment() {
         (activity as? VolunteerActivity)?.setQuickRefreshProgressVisible(!enabled)
     }
 
-    private fun finishManualRefresh(statusText: String? = null) {
+    /** [keepBarForMinimum] is for success only: a failure message must not sit under a moving bar. */
+    private fun finishManualRefresh(statusText: String? = null, keepBarForMinimum: Boolean = false) {
+        val barTimeLeftMs = if (keepBarForMinimum) {
+            (manualRefreshStartedAtMs + refreshBarMinVisibleMs - SystemClock.elapsedRealtime())
+                .coerceAtLeast(refreshBarFillMs)
+        } else 0L
         manualRefreshTimeoutJob?.cancel()
         manualRefreshTimeoutJob = null
-        manualRefreshProgressJob?.cancel()
-        manualRefreshProgressJob = null
+        refreshBarJob?.cancel()
         manualHomeRefreshRequested = false
         manualRefreshGeneration++
         manualRefreshStartedAtMs = 0L
         manualRefreshWorkIds.clear()
         WorkerUtils.finishManualCampRefresh()
-        setQuickRefreshButtonEnabled(true)
+        if (barTimeLeftMs > 0L) {
+            (activity as? VolunteerActivity)?.updateQuickRefreshProgress(1f, animate = true)
+            refreshBarJob = viewLifecycleOwner.lifecycleScope.launch {
+                delay(barTimeLeftMs)
+                setQuickRefreshButtonEnabled(true)
+            }
+        } else {
+            setQuickRefreshButtonEnabled(true)
+        }
         statusText?.let { showRefreshStatus(it) }
     }
 
     private fun startManualRefreshTimeout() {
         manualRefreshTimeoutJob?.cancel()
         val generation = manualRefreshGeneration
+        val appContext = requireContext().applicationContext
         manualRefreshTimeoutJob = viewLifecycleOwner.lifecycleScope.launch {
             delay(manualRefreshReleaseTimeoutMs)
             if (generation != manualRefreshGeneration || !manualHomeRefreshRequested || _binding == null) return@launch
+            // The observer is paused while the app is in the background, so a refresh that already
+            // succeeded would be reported as failed. Bounded wait: this must always release the button.
+            val currentInfos = try {
+                withContext(Dispatchers.IO) {
+                    WorkManager.getInstance(appContext).getWorkInfos(refreshWorkQuery())
+                        .get(timeoutCheckWaitSeconds, TimeUnit.SECONDS)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+            if (generation != manualRefreshGeneration || _binding == null) return@launch
+            onManualRefreshWorkInfos(currentInfos)
+            if (generation != manualRefreshGeneration) return@launch
             finishManualRefresh(getString(R.string.quick_refresh_failed))
         }
-        startManualRefreshProgress()
+        startRefreshBar()
     }
 
-    private fun startManualRefreshProgress() {
-        manualRefreshProgressJob?.cancel()
-        (activity as? VolunteerActivity)?.updateQuickRefreshProgress(0)
+    /**
+     * How long a refresh takes isn't known up front, so the bar slows down as it nears the end and
+     * only a success fills it.
+     */
+    private fun startRefreshBar() {
+        refreshBarJob?.cancel()
         val startedAt = manualRefreshStartedAtMs
-        manualRefreshProgressJob = viewLifecycleOwner.lifecycleScope.launch {
-            while (manualHomeRefreshRequested && _binding != null) {
+        refreshBarJob = viewLifecycleOwner.lifecycleScope.launch {
+            var animate = false
+            while (true) {
                 val elapsed = SystemClock.elapsedRealtime() - startedAt
-                val percent = ((elapsed.toFloat() / manualRefreshReleaseTimeoutMs) * 100f)
-                    .coerceIn(0f, 100f)
-                    .roundToInt()
-                (activity as? VolunteerActivity)?.updateQuickRefreshProgress(percent)
-                if (percent >= 100) break
+                val estimate = refreshBarEstimateMax * (1f - exp(-elapsed / refreshBarEstimateMs))
+                (activity as? VolunteerActivity)?.updateQuickRefreshProgress(estimate, animate)
+                animate = true
                 delay(100)
             }
         }
@@ -355,7 +403,8 @@ class VolunteerHomeFragment : Fragment() {
         if (manualHomeRefreshRequested) {
             binding.tvQuickRefreshStatus.text = getString(R.string.quick_refresh_refreshing)
             setQuickRefreshButtonEnabled(false)
-            startManualRefreshProgress()
+        } else if (isRefreshBarActive) {
+            setQuickRefreshButtonEnabled(false)
         } else if (pref.isCampHubConnected()) {
             updateQuickRefreshStatus()
             setQuickRefreshButtonEnabled(true)
@@ -402,8 +451,8 @@ class VolunteerHomeFragment : Fragment() {
         if (manualHomeRefreshRequested) finishManualRefresh()
         manualRefreshTimeoutJob?.cancel()
         manualRefreshTimeoutJob = null
-        manualRefreshProgressJob?.cancel()
-        manualRefreshProgressJob = null
+        refreshBarJob?.cancel()
+        refreshBarJob = null
         super.onDestroyView()
         _binding = null
     }
