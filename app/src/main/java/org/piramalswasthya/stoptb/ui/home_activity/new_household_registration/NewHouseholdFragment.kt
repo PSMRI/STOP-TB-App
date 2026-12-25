@@ -552,8 +552,10 @@ class NewHouseholdFragment : Fragment() {
             rv.adapter?.notifyItemChanged(position)
             rv.scrollToFormValidationError(position)
             // The scroll ends by focusing the number box, and TalkBack reading that box would cut this off.
-            val message = viewModel.formList.value.getOrNull(position)?.errorText ?: return false
-            rv.postDelayed({ rv.announceForAccessibility(message) }, ERROR_ANNOUNCEMENT_DELAY_MS)
+            // Read the error only then: the user may have corrected it or ticked Door locked meanwhile.
+            rv.postDelayed({
+                viewModel.formList.value.getOrNull(position)?.errorText?.let(rv::announceForAccessibility)
+            }, ERROR_ANNOUNCEMENT_DELAY_MS)
         }
         return false
     }
