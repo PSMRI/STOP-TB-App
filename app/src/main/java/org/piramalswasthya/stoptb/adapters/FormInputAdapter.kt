@@ -1553,6 +1553,7 @@ class FormInputAdapter(
 
         private var textWatcher: TextWatcher? = null
         private var internalUpdate = false
+        private val defaultLabelColors = binding.tvLabel.textColors
 
         companion object {
             fun from(parent: ViewGroup): ViewHolder {
@@ -1636,26 +1637,29 @@ class FormInputAdapter(
                         return
                     }
 
-                    item.errorText = null
-                    hideError()
-
                     currentValue = validated
+                    item.value = currentValue.toString()
+                    if (!item.isBelowSubmitMinimum()) item.errorText = null
+                    refreshError(item)
                     updateValue(currentValue, item, formValueListener)
                 }
             }
 
             updateDisplay(currentValue)
+            // Rows are recycled, so the label must not keep another row's error colour.
+            binding.tvLabel.setTextColor(defaultLabelColors)
             // The box now shows a valid number, so any error left from an earlier edit is stale.
+            // The exception is a number that is still too low to submit.
             if (item.errorText != null && item.value?.toIntOrNull() != null) {
-                item.errorText = null
-                hideError()
+                if (!item.isBelowSubmitMinimum()) item.errorText = null
+                refreshError(item)
             }
 
             binding.etNumberInput.addTextChangedListener(textWatcher)
             binding.etNumberInput.setOnFocusChangeListener { _, hasFocus ->
                 if (!hasFocus && binding.etNumberInput.text?.toString()?.toIntOrNull() == null) {
                     updateDisplay(item.value?.toIntOrNull() ?: minValue)
-                    hideError()
+                    refreshError(item)
                 }
             }
 
@@ -1664,7 +1668,8 @@ class FormInputAdapter(
             binding.btnDecrement.setOnClickListener {
                 currentValue = (item.value?.toIntOrNull() ?: minValue) - 1
                 currentValue = validateValue(currentValue, minValue, maxValue, allowNegative)
-                hideError()
+                item.value = currentValue.toString()
+                refreshError(item)
                 updateValue(currentValue, item, formValueListener)
                 updateDisplay(currentValue)
             }
@@ -1672,7 +1677,8 @@ class FormInputAdapter(
             binding.btnIncrement.setOnClickListener {
                 currentValue = (item.value?.toIntOrNull() ?: minValue) + 1
                 currentValue = validateValue(currentValue, minValue, maxValue, allowNegative)
-                hideError()
+                item.value = currentValue.toString()
+                refreshError(item)
                 updateValue(currentValue, item, formValueListener)
                 updateDisplay(currentValue)
             }
@@ -1705,7 +1711,21 @@ class FormInputAdapter(
             formValueListener?.onValueChanged(item,newValue)
         }
 
+        // Keeps the Submit error on screen while the number is still too low, hides any other.
+        private fun refreshError(item: FormElement) {
+            val message = item.errorText
+            if (message == null || !item.isBelowSubmitMinimum()) {
+                hideError()
+                return
+            }
+            showError(message)
+            binding.tvLabel.setTextColor(
+                ContextCompat.getColor(binding.root.context, R.color.md_theme_light_error)
+            )
+        }
+
         private fun showError(message: String) {
+            binding.tvLabel.setTextColor(defaultLabelColors)
             binding.tvError.apply {
                 text = message
                 visibility = View.VISIBLE
@@ -1713,6 +1733,7 @@ class FormInputAdapter(
         }
 
         private fun hideError() {
+            binding.tvLabel.setTextColor(defaultLabelColors)
             binding.tvError.visibility = View.GONE
         }
     }

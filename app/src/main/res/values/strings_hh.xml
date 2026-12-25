@@ -159,6 +159,7 @@
     <string name="add_head_of_family_message">Would you like to add <b>%1s</b> as a HoF Beneficiary ?</string>
 
     <string name="nhhr_total_members_hh">Total no. of family members</string>
+    <string name="nhhr_total_members_range_error">Total number of household members must be between %1$d and %2$d.</string>
     <string name="hh_member_limit_reached">All %1$d family members are already registered</string>
     <string name="nhhr_registered_camp_site">Registration done at camp site</string>
 

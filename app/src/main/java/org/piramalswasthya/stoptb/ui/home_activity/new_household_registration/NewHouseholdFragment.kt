@@ -168,6 +168,8 @@ class NewHouseholdFragment : Fragment() {
 
         binding.cbDoorLocked.setOnCheckedChangeListener { _, checked ->
             viewModel.onDoorLockedToggled(checked)
+            // 0 members is allowed for a locked door, so an error from an earlier Submit no longer applies.
+            if (checked) clearTotalMembersError()
             updateSubmitButtonState()
         }
 
@@ -442,6 +444,8 @@ class NewHouseholdFragment : Fragment() {
     private fun submitForm() {
         activity?.currentFocus?.clearFocus()
         val adapter = binding.form.rvInputForm.adapter as? FormInputAdapter
+        // An error from an earlier Submit would otherwise block a door-locked save.
+        clearTotalMembersError()
         val emptyError = getString(R.string.form_input_empty_error)
         val formatError = adapter?.firstFormatErrorIndex(emptyError) ?: -1
         val mandatoryComplete = viewModel.isTotalMembersValid()
@@ -521,23 +525,38 @@ class NewHouseholdFragment : Fragment() {
         alertDialog
     }
 
-    private fun validateCurrentPage(): Boolean {
-        val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+    private fun hideKeyboard() {
+        val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(binding.root.windowToken, 0)
+    }
+
+    private fun validateCurrentPage(): Boolean {
+        hideKeyboard()
         val result = (binding.form.rvInputForm.adapter as? FormInputAdapter)
             ?.validateInput(resources, binding.form.rvInputForm)
         Timber.d("Validation : $result")
         return result == -1
     }
 
+    private fun clearTotalMembersError() {
+        val position = viewModel.clearTotalMembersError()
+        if (position >= 0) binding.form.rvInputForm.adapter?.notifyItemChanged(position)
+    }
+
     private fun validateTotalMembers(): Boolean {
         if (viewModel.isTotalMembersValid()) return true
-        Toast.makeText(
-            context,
-            getString(R.string.allowed_range, viewModel.getMinRequiredMembers(), viewModel.getMaxMembers()),
-            Toast.LENGTH_LONG
-        ).show()
-        binding.nestedScroll.post { binding.nestedScroll.smoothScrollTo(0, 0) }
+        hideKeyboard()
+        val position = viewModel.setTotalMembersError()
+        if (position >= 0) {
+            val rv = binding.form.rvInputForm
+            rv.adapter?.notifyItemChanged(position)
+            rv.scrollToFormValidationError(position)
+            // The scroll ends by focusing the number box, and TalkBack reading that box would cut this off.
+            // Read the error only then: the user may have corrected it or ticked Door locked meanwhile.
+            rv.postDelayed({
+                viewModel.formList.value.getOrNull(position)?.errorText?.let(rv::announceForAccessibility)
+            }, ERROR_ANNOUNCEMENT_DELAY_MS)
+        }
         return false
     }
 
@@ -681,5 +700,10 @@ class NewHouseholdFragment : Fragment() {
         locationCapture.cancel()
         super.onDestroyView()
         _binding = null
+    }
+
+    private companion object {
+        // Longer than the scroll helper needs to focus the row, including its 150 ms retry.
+        const val ERROR_ANNOUNCEMENT_DELAY_MS = 500L
     }
 }

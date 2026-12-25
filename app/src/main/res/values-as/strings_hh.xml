@@ -164,6 +164,7 @@
     <string name="add_head_of_family_message">Would you like to add <b>%1s</b> as a Head-of-Family Beneficiary?</string>
 
     <string name="nhhr_total_members_hh">পৰিয়ালৰ সদস্যৰ মুঠ সংখ্যা</string>
+    <string name="nhhr_total_members_range_error">পৰিয়ালৰ সদস্যৰ মুঠ সংখ্যা %1$dৰ পৰা %2$dৰ ভিতৰত হ’ব লাগিব।</string>
     <string name="hh_member_limit_reached">পৰিয়ালৰ সকলো %1$d জন সদস্য ইতিমধ্যে পঞ্জীয়ন কৰা হৈছে</string>
     <string name="nhhr_registered_camp_site">কেম্প ছাইটত পঞ্জীয়ন কৰা হৈছে</string>
 

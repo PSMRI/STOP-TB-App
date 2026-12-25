@@ -444,9 +444,9 @@ class NewHouseholdViewModel @Inject constructor(
 
     fun getTotalMembers(): Int = dataset.getTotalMembers()
 
-    fun getMinRequiredMembers(): Int = dataset.getMinRequiredMembers()
+    fun setTotalMembersError(): Int = dataset.setTotalMembersError()
 
-    fun getMaxMembers(): Int = dataset.getMaxMembers()
+    fun clearTotalMembersError(): Int = dataset.clearTotalMembersError()
 
     fun updateValueByIdAndReturnListIndex(id: Int, value: String): Int {
         dataset.setValueById(id, value)
