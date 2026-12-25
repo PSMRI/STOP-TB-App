@@ -81,7 +81,8 @@ class HouseholdFormDataset(context: Context, language: Languages) : Dataset(cont
         etInputType = InputType.TYPE_CLASS_NUMBER, // whole numbers only, no decimal flag
         etMaxLength = 2,
         max = 99,
-        min = 0
+        min = 0,
+        minToSubmit = 1
     )
 
     private var minRequiredMembers: Long = 1
@@ -284,6 +285,7 @@ class HouseholdFormDataset(context: Context, language: Languages) : Dataset(cont
             // Total can never be edited below the members already registered — see isMemberLimitReached.
             minRequiredMembers = maxOf(1, registeredMemberCount.toLong())
             totalMembersInHousehold.min = minRequiredMembers
+            totalMembersInHousehold.minToSubmit = minRequiredMembers
             totalMembersInHousehold.value =
                 maxOf(saved.totalHhMembers ?: 0, minRequiredMembers.toInt()).toString()
             registeredAtCampSite.value = registeredAtCampSite.getStringFromPosition(saved.isRegisteredAtCampSiteId)
@@ -706,8 +708,13 @@ class HouseholdFormDataset(context: Context, language: Languages) : Dataset(cont
     override suspend fun handleListOnValueChanged(formId: Int, index: Int): Int {
         return when (formId) {
             totalMembersInHousehold.id -> {
+                // These checks allow 0, so they would drop the Submit error while it still applies.
+                val submitError = totalMembersInHousehold.errorText
+                    ?.takeIf { totalMembersInHousehold.isBelowSubmitMinimum() }
                 validateEmptyOnEditText(totalMembersInHousehold)
                 validateIntMinMax(totalMembersInHousehold)
+                submitError?.let { totalMembersInHousehold.errorText = it }
+                -1
             }
             firstNameHeadOfFamily.id -> {
                 validateEmptyOnEditText(firstNameHeadOfFamily)
@@ -1015,6 +1022,21 @@ class HouseholdFormDataset(context: Context, language: Languages) : Dataset(cont
     fun getMinRequiredMembers(): Int = minRequiredMembers.toInt()
 
     fun getMaxMembers(): Int = totalMembersInHousehold.max?.toInt() ?: 99
+
+    /** Returns the row to redraw. */
+    fun setTotalMembersError(): Int {
+        totalMembersInHousehold.errorText = resources.getString(
+            R.string.nhhr_total_members_range_error, getMinRequiredMembers(), getMaxMembers()
+        )
+        return getIndexById(totalMembersInHousehold.id)
+    }
+
+    /** Returns the row to redraw, or -1 if there was no error. */
+    fun clearTotalMembersError(): Int {
+        if (totalMembersInHousehold.errorText == null) return -1
+        totalMembersInHousehold.errorText = null
+        return getIndexById(totalMembersInHousehold.id)
+    }
 
     fun isRegisteredAtCampSite(): Boolean = registeredAtCampSite.getPosition() == 0 // entries = [Yes, No]
 

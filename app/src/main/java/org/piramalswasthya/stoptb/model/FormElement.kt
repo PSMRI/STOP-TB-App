@@ -25,6 +25,8 @@ data class FormElement(
     var errorText: String? = null,
     var max: Long? = null,
     var min: Long? = null,
+    // min limits what can be entered; this is the lowest number that can be submitted.
+    var minToSubmit: Long? = null,
     var minDecimal: Double? = null,
     var maxDecimal: Double? = null,
     val orientation: Int? = null,
@@ -51,4 +53,11 @@ data class FormElement(
     val isAlphabetsOnly: Boolean = false,
     val showCharacterCounter: Boolean = false,
 
-)
+) {
+    /** False for an empty or non-numeric value: the required check reports those. */
+    fun isBelowSubmitMinimum(): Boolean {
+        val limit = minToSubmit ?: return false
+        val number = value?.toLongOrNull() ?: return false
+        return number < limit
+    }
+}
