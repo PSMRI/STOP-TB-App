@@ -76,11 +76,11 @@ class CxrRetestTest {
     fun orderCardSource_staysOnCreateNewOrderUntilTheNewOrderIsUnderWay() {
         val xray = DiagnosticOrderType.XRAY_CHEST
         // No order yet, or the earlier one finished: the CXR card offers Create New Order.
-        assertEquals(12, CxrRetest.orderCardSource(xray, null, null))
-        assertEquals(12, CxrRetest.orderCardSource(xray, "COMPLETED", null))
-        assertEquals(12, CxrRetest.orderCardSource(xray, "CLOSED", null))
+        assertEquals(13, CxrRetest.orderCardSource(xray, null, null))
+        assertEquals(13, CxrRetest.orderCardSource(xray, "COMPLETED", null))
+        assertEquals(13, CxrRetest.orderCardSource(xray, "CLOSED", null))
         // Unknown order type: nothing to reuse.
-        assertEquals(12, CxrRetest.orderCardSource(null, "PENDING", "PENDING"))
+        assertEquals(13, CxrRetest.orderCardSource(null, "PENDING", "PENDING"))
     }
 
     @Test
@@ -92,8 +92,8 @@ class CxrRetestTest {
             assertEquals(status, 7, CxrRetest.orderCardSource(naat, null, status))
         }
         // Each card reads its own order type's status only.
-        assertEquals(12, CxrRetest.orderCardSource(xray, null, "PENDING"))
-        assertEquals(12, CxrRetest.orderCardSource(naat, "PENDING", "COMPLETED"))
+        assertEquals(13, CxrRetest.orderCardSource(xray, null, "PENDING"))
+        assertEquals(13, CxrRetest.orderCardSource(naat, "PENDING", "COMPLETED"))
     }
 
     @Test

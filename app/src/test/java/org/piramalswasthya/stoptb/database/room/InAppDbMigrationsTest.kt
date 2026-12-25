@@ -56,8 +56,11 @@ class InAppDbMigrationsTest {
      */
     private fun dbWithBeneficiaryColumns(vararg columns: String): SupportSQLiteDatabase {
         val db = mock(SupportSQLiteDatabase::class.java)
-        `when`(db.query("PRAGMA table_info(BENEFICIARY)")).thenReturn(tableInfoCursor(*columns))
-        `when`(db.query("PRAGMA table_info(TB_SCREENING)")).thenReturn(tableInfoCursor("id", "visitCode"))
+        // Built first: Mockito can't stub a cursor inside another stubbing's thenReturn.
+        val beneficiary = tableInfoCursor(*columns)
+        val screening = tableInfoCursor("id", "visitCode")
+        `when`(db.query("PRAGMA table_info(BENEFICIARY)")).thenReturn(beneficiary)
+        `when`(db.query("PRAGMA table_info(TB_SCREENING)")).thenReturn(screening)
         return db
     }
 
