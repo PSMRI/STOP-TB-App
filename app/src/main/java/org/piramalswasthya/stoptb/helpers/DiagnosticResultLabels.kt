@@ -1,6 +1,7 @@
 package org.piramalswasthya.stoptb.helpers
 
 import android.content.Context
+import androidx.annotation.StringRes
 import org.piramalswasthya.stoptb.R
 import org.piramalswasthya.stoptb.model.ChestXrayResult
 import org.piramalswasthya.stoptb.model.MtbResult
@@ -33,12 +34,22 @@ object DiagnosticResultLabels {
         }
     }
 
-    fun xray(stored: String?): String? =
-        if (stored.isNullOrBlank()) null else ChestXrayResult.fromResultText(stored)?.displayValue ?: stored
+    fun xray(context: Context, stored: String?): String? =
+        if (stored.isNullOrBlank()) null else xrayRes(stored)?.let { context.getString(it) } ?: stored
+
+    /** The label for a stored X-ray result, for callers without a Context; null when not recognised. */
+    @StringRes
+    fun xrayRes(stored: String?): Int? = when (ChestXrayResult.fromResultText(stored)) {
+        ChestXrayResult.NORMAL -> R.string.chest_xray_normal
+        ChestXrayResult.ABNORMAL_NOT_PRESUMPTIVE -> R.string.chest_xray_abnormal
+        ChestXrayResult.TB_PRESUMPTIVE -> R.string.chest_xray_tb_presumptive
+        ChestXrayResult.AI_INVALID -> R.string.chest_xray_ai_invalid
+        null -> null
+    }
 
     /** The result of [orderType] (XRAY_CHEST / SPUTUM_TRUENAT / MDR_RIF) in the app's wording. */
     fun forOrderType(context: Context, orderType: String, stored: String?): String? = when (orderType) {
-        "XRAY_CHEST" -> xray(stored)
+        "XRAY_CHEST" -> xray(context, stored)
         "MDR_RIF" -> rif(context, stored)
         else -> mtb(context, stored)
     }

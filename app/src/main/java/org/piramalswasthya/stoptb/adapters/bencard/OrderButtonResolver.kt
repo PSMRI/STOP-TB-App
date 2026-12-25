@@ -336,7 +336,10 @@ object OrderButtonResolver {
                 iconRes = R.drawable.ic_health_person,
                 tintRes = android.R.color.holo_blue_dark,
                 spinning = false,
-                text = UiText(R.string.order_status_xray_updated_by_device, listOf(DiagnosticResultLabels.xray(tbDiag?.chestXRayResult))),
+                text = UiText(
+                    R.string.order_status_xray_updated_by_device,
+                    listOf(DiagnosticResultLabels.xrayRes(tbDiag?.chestXRayResult)?.let { UiText(it) } ?: tbDiag?.chestXRayResult)
+                ),
                 textColorRes = android.R.color.holo_blue_dark,
                 caption = PillCaption.NONE,
             )

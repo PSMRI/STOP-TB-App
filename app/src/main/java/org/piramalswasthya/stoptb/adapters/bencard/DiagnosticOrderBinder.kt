@@ -269,7 +269,8 @@ class DiagnosticOrderBinder(
     }
 
     private fun resolve(text: UiText): String =
-        if (text.args.isEmpty()) context.getString(text.res) else context.getString(text.res, *text.args.toTypedArray())
+        if (text.args.isEmpty()) context.getString(text.res)
+        else context.getString(text.res, *text.args.map { if (it is UiText) resolve(it) else it }.toTypedArray())
 
     /** "MTB: MTB Detected · Updated by device" when a vendor result replaced the manual one. */
     private fun withDeviceUpdateNote(text: String, replaced: Boolean): String =
