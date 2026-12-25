@@ -3,10 +3,10 @@
     <string name="title_activity_home" translatable="false">HomeActivity</string>
     <string name="nav_header_desc" translatable="false">Navigation header</string>
     <string name="cd_icon_grid_icon">icon</string>
-    <string name="nav_item_1_text">Name : %s</string>
-    <string name="nav_item_team_text">Team : %s</string>
-    <string name="nav_item_2_text">Role : %s</string>
-    <string name="nav_item_3_text">ID : %s</string>
+    <string name="nav_item_1_text">नाम : %s</string>
+    <string name="nav_item_team_text">टीम : %s</string>
+    <string name="nav_item_2_text">उपयोगकर्ता नाम : %s</string>
+    <string name="nav_item_3_text">उपयोगकर्ता आईडी : %s</string>
     <string name="tv_required_text_asterisk">*</string>
     <string name="notification_sync_channel_name">Sync Data</string>
     <string name="notification_sync_channel_description">Upload beneficiaries to Server</string>

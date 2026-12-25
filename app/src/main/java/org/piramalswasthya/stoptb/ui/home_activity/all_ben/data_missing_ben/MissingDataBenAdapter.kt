@@ -25,6 +25,7 @@ import org.piramalswasthya.stoptb.adapters.BenListAdapter.Companion.formatScreen
 import org.piramalswasthya.stoptb.adapters.bencard.isMissingOrderId
 import org.piramalswasthya.stoptb.configuration.TBScreeningDataset
 import org.piramalswasthya.stoptb.databinding.ItemMissingDataBenBinding
+import org.piramalswasthya.stoptb.helpers.DiagnosticResultLabels
 import org.piramalswasthya.stoptb.helpers.getDateFromLong
 import org.piramalswasthya.stoptb.helpers.getPatientTypeByAge
 import org.piramalswasthya.stoptb.model.BenBasicDomain
@@ -180,7 +181,7 @@ class MissingDataBenAdapter(val onItemClick: (MissingDataBenItem) -> Unit) :
         )
         tvXrayStatus.text = if (xrayResult.isNullOrBlank()) "Unscreened" else "Screened"
         tvXrayStatus.visibility = View.GONE
-        tvXrayResult.text = context.formatScreeningResult(xrayResult)
+        tvXrayResult.text = context.formatScreeningResult(DiagnosticResultLabels.xray(context, xrayResult))
         tvXrayResult.visibility = View.VISIBLE
 
 

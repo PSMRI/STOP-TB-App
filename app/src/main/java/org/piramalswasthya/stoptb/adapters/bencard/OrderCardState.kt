@@ -9,7 +9,7 @@ import org.piramalswasthya.stoptb.model.TbDiagnosticsCardFields
 import org.piramalswasthya.stoptb.model.DiagnosticOrderType
 import org.piramalswasthya.stoptb.model.OrderAction
 
-/** A string resource plus its format args, resolved by the binder. */
+/** A string resource plus its format args, resolved by the binder. An arg may itself be a [UiText]. */
 data class UiText(@StringRes val res: Int, val args: List<Any?> = emptyList())
 
 /** One order button. A null [labelRes] renders as empty text. */

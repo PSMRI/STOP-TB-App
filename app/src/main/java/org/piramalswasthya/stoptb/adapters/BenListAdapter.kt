@@ -501,7 +501,9 @@ class BenListAdapter(
                         tbDiagForStatus?.reasonForDenialChestXray,
                         tbDiagForStatus?.reasonForDenialChestXrayOther
                     ).ifBlank { suspectedForStatus?.reasonForRefusalXray.orEmpty() },
-                    formatResult = { context.formatScreeningResult(it) }
+                    formatResult = {
+                        context.formatScreeningResult(DiagnosticResultLabels.xray(context, it) ?: it)
+                    }
                 )
                 binding.tvXrayResult.visibility = if (showRedesignedCard) View.VISIBLE else View.GONE
 
