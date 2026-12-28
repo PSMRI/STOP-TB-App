@@ -311,15 +311,6 @@ class DiagnosticOrderRepo @Inject constructor(
                         }
                         if (clearServerSample) {
                             try {
-                                // The result fetch above or the feed may have marked the row SYNCED unsent.
-                                benIdLocks.withLock(benId) {
-                                    tbDao.getTbDiagnosticsByBenId(benId)
-                                        ?.takeIf {
-                                            it.syncState == SyncState.SYNCED &&
-                                                it.isSputumCollected == false && it.sputumCollectionDate == null
-                                        }
-                                        ?.let { tbDao.saveTbDiagnostics(it.copy(syncState = SyncState.UNSYNCED)) }
-                                }
                                 tbPushRepo.pushUnSyncedRecordsTBDiagnostics()
                             } catch (e: CancellationException) {
                                 throw e
@@ -516,7 +507,7 @@ class DiagnosticOrderRepo @Inject constructor(
             return@withLock existing ?: TBDiagnosticsCache(benId = benId)
         }
         val merged = OrderResultMerger.mergeOrderResult(existing, benId, orderType, responseData, status)
-        val synced = merged.copy(syncState = SyncState.SYNCED)
+        val synced = mergedDiagnosticsRow(merged)
         // Skip the write when nothing changed: every TB_DIAGNOSTICS write re-runs every live
         // query on the table (list badges, dashboard).
         if (synced != existing) tbDao.saveTbDiagnostics(synced)

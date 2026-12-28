@@ -4,11 +4,13 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.piramalswasthya.stoptb.database.room.SyncState
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.repositories.tb.acceptedDiagnosticsRow
+import org.piramalswasthya.stoptb.repositories.tb.diagnosticsRowAfterUpload
 
 /** isSputumCollected false makes the server clear its collection date, so it is sent only without a date. */
 class TBDiagnosticsSaveRequestTest {
@@ -52,17 +54,18 @@ class TBDiagnosticsSaveRequestTest {
 
     // ── After the server accepted the row ───────────────────────────────────
 
+    private val marked = TBDiagnosticsCache(
+        benId = 1, trueNatOrderId = "new-mtb", trueNatOrderStatus = "PENDING", isReferredForSputum = true,
+        isSputumCollected = false, sputumSubmittedAt = "TB Screening Camp", syncState = SyncState.UNSYNCED
+    )
+
     /** Sent again, the marker would clear a date entered on another tablet. */
     @Test
     fun `an accepted no sample yet marker is not sent again`() {
-        val marked = TBDiagnosticsCache(
-            benId = 1, trueNatOrderId = "new-mtb", trueNatOrderStatus = "PENDING", isReferredForSputum = true,
-            isSputumCollected = false, sputumSubmittedAt = "TB Screening Camp", syncState = SyncState.UNSYNCED
-        )
-
         val accepted = acceptedDiagnosticsRow(marked)
 
         assertEquals(marked.copy(isSputumCollected = null, syncState = SyncState.SYNCED), accepted)
+        assertEquals("unchanged during the upload", accepted, diagnosticsRowAfterUpload(marked, marked))
         // A later upload of the same row, for another test.
         val json = jsonFor(accepted.copy(chestXRayResult = "Normal", syncState = SyncState.UNSYNCED))
         assertTrue(json, json.contains("\"digitalChestXrayResult\":\"Normal\""))
@@ -91,6 +94,31 @@ class TBDiagnosticsSaveRequestTest {
             )
 
             assertEquals(row.copy(syncState = SyncState.SYNCED), acceptedDiagnosticsRow(row))
+        }
+    }
+
+    @Test
+    fun `a row changed during the upload loses the accepted marker and stays queued`() {
+        val changed = marked.copy(chestXRayResult = "Normal")
+
+        val row = diagnosticsRowAfterUpload(pushed = marked, fresh = changed)!!
+
+        assertEquals(changed.copy(isSputumCollected = null, syncState = SyncState.UNSYNCED), row)
+        val json = jsonFor(row)
+        assertTrue(json, json.contains("\"digitalChestXrayResult\":\"Normal\""))
+        assertFalse(json, json.contains("isSputumCollected"))
+    }
+
+    @Test
+    fun `other rows changed during the upload are left alone`() {
+        val noMarker = marked.copy(isSputumCollected = null)
+        listOf(
+            "marker of a newer order" to (marked to marked.copy(trueNatOrderId = "newer-mtb")),
+            "marker set during the upload" to (noMarker to marked),
+            "no marker" to (noMarker to noMarker.copy(chestXRayResult = "Normal")),
+            "date entered" to (marked to marked.copy(isSputumCollected = true, sputumCollectionDate = 1789324200000L))
+        ).forEach { (name, rows) ->
+            assertNull(name, diagnosticsRowAfterUpload(pushed = rows.first, fresh = rows.second))
         }
     }
 }

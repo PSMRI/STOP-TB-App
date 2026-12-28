@@ -51,17 +51,30 @@ import okhttp3.ResponseBody
 import retrofit2.Response
 import timber.log.Timber
 
+/** The "no sample yet" marker of a new order, not yet accepted by the server. */
+internal fun TBDiagnosticsCache.hasNoSampleMarker(): Boolean =
+    isSputumCollected == false && sputumCollectionDate == null && reasonForDenialSputum.isNullOrBlank()
+
+/** [row] as stored after merging server data: an unsent marker keeps it queued for upload. */
+internal fun mergedDiagnosticsRow(row: TBDiagnosticsCache): TBDiagnosticsCache =
+    row.copy(syncState = if (row.hasNoSampleMarker()) SyncState.UNSYNCED else SyncState.SYNCED)
+
 /**
  * [row] as stored once the server accepted it. The "no sample yet" marker goes only once: sent
  * again, it would clear a collection date entered on another tablet.
  */
-internal fun acceptedDiagnosticsRow(row: TBDiagnosticsCache): TBDiagnosticsCache {
-    val noSampleYet = row.isSputumCollected == false && row.sputumCollectionDate == null &&
-        row.reasonForDenialSputum.isNullOrBlank()
-    return row.copy(
-        isSputumCollected = if (noSampleYet) null else row.isSputumCollected,
-        syncState = SyncState.SYNCED
-    )
+internal fun acceptedDiagnosticsRow(row: TBDiagnosticsCache): TBDiagnosticsCache = row.copy(
+    isSputumCollected = if (row.hasNoSampleMarker()) null else row.isSputumCollected,
+    syncState = SyncState.SYNCED
+)
+
+/** The row to save once the server accepted [pushed] and the table now holds [fresh]; null: leave it. */
+internal fun diagnosticsRowAfterUpload(pushed: TBDiagnosticsCache, fresh: TBDiagnosticsCache): TBDiagnosticsCache? = when {
+    fresh.copy(syncState = SyncState.SYNCED) == pushed.copy(syncState = SyncState.SYNCED) -> acceptedDiagnosticsRow(fresh)
+    // Changed during the upload: this order's marker is used up, the other change still has to go.
+    pushed.hasNoSampleMarker() && fresh.hasNoSampleMarker() && pushed.trueNatOrderId == fresh.trueNatOrderId ->
+        fresh.copy(isSputumCollected = null, syncState = SyncState.UNSYNCED)
+    else -> null
 }
 
 /**
@@ -545,11 +558,9 @@ class TbPushRepo @Inject constructor(
             database.withTransaction {
                 diagnosticsList.forEach perRecord@ { pushed ->
                     val fresh = tbDao.getTbDiagnosticsByBenId(pushed.benId) ?: return@perRecord
-                    val unchanged = fresh.copy(syncState = SyncState.SYNCED) == pushed.copy(syncState = SyncState.SYNCED)
-                    if (unchanged) {
-                        tbDao.saveTbDiagnostics(acceptedDiagnosticsRow(fresh))
-                        markedIds.add(fresh.id)
-                    }
+                    val row = diagnosticsRowAfterUpload(pushed, fresh) ?: return@perRecord
+                    tbDao.saveTbDiagnostics(row)
+                    if (row.syncState == SyncState.SYNCED) markedIds.add(row.id)
                 }
             }
         }

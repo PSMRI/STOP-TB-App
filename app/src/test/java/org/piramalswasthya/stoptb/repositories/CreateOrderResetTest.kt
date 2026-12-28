@@ -179,7 +179,7 @@ class CreateOrderResetTest {
         assertEquals(listOf("suspected", "diagnostics"), uploads)
     }
 
-    /** The result fetch saves the row as SYNCED; the cleared details must still be uploaded. */
+    /** A result fetch saves other rows as SYNCED; this one keeps waiting for its upload. */
     @Test
     fun clearedSampleDetailsAreStillUnsyncedAfterAResultFetch() = runBlocking {
         val repo = repoForOrderPush(
@@ -192,12 +192,35 @@ class CreateOrderResetTest {
         repo.createOrder(benId, "SPUTUM_TRUENAT")
 
         assertEquals(1, resultFetches)
-        assertTrue("the fetch saved the row as SYNCED", savedRows.any { it.syncState == SyncState.SYNCED })
+        assertEquals("createOrder's write, then the fetch's", 2, savedRows.size)
+        assertTrue(savedRows.none { it.syncState == SyncState.SYNCED })
         assertEquals(listOf("suspected", "diagnostics"), uploads)
         val uploaded = rowAtDiagnosticsUpload!!
         assertEquals(SyncState.UNSYNCED, uploaded.syncState)
         assertEquals(false, uploaded.isSputumCollected)
         assertSampleDetailsCleared(uploaded)
+    }
+
+    /** The upload failed, so the server still has the old date: a later result must not hide that. */
+    @Test
+    fun aResultAfterAFailedUploadKeepsTheClearedDetailsQueued() = runBlocking {
+        val repo = repoForOrderPush(
+            notCollected(), serverStatus = "PENDING", diagnosticsUploadFails = true,
+            fetchedResult = OrderResultData(
+                externalOrderId = "new-mtb", orderType = "MTB", status = "PENDING",
+                results = listOf(DiagnosticResultEntry(resultType = "MTB", providerStatus = "COMPLETED", resultSummary = "TB Positive"))
+            )
+        )
+        repo.createOrder(benId, "SPUTUM_TRUENAT")
+        assertEquals(0, resultFetches)
+
+        repo.fetchOrderResult(benId, "SPUTUM_TRUENAT")
+
+        val row = savedRows.last()
+        assertEquals("TB Positive", row.naatResult)
+        assertEquals(SyncState.UNSYNCED, row.syncState)
+        assertEquals(false, row.isSputumCollected)
+        assertSampleDetailsCleared(row)
     }
 
     /** Only a different MTB order replacing a stored one clears the details. */

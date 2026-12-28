@@ -16,6 +16,7 @@ import org.piramalswasthya.stoptb.model.OrderResultData
 import org.piramalswasthya.stoptb.model.OrderStatus
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.repositories.tb.OrderResultMerger
+import org.piramalswasthya.stoptb.repositories.tb.mergedDiagnosticsRow
 import org.piramalswasthya.stoptb.repositories.tb.suspectedFromDiagnostics
 
 /**
@@ -79,6 +80,38 @@ class FeedDiagnosticOrderMergeTest {
             val twice = merge(once, type, data).copy(syncState = SyncState.SYNCED)
             assertEquals("$type ${data.status}", once, twice)
         }
+    }
+
+    // ── A new order's "no sample yet" marker that the server hasn't accepted ─────────────────
+
+    @Test
+    fun aFeedOrderKeepsAnUnsentNoSampleMarkerQueued() {
+        // createOrder's row after a failed upload.
+        val marked = TBDiagnosticsCache(
+            benId = benId, trueNatOrderId = "ext-new", trueNatOrderStatus = OrderStatus.PENDING.name,
+            isReferredForSputum = true, isSputumCollected = false, syncState = SyncState.UNSYNCED
+        )
+        listOf(
+            "SPUTUM_TRUENAT" to mtbOrder("PENDING", mtb = "TB Positive", id = "ext-new"),
+            "XRAY_CHEST" to result("COMPLETED", "Normal")
+        ).forEach { (type, order) ->
+            val row = mergedDiagnosticsRow(merge(marked, type, order))
+
+            assertEquals(type, SyncState.UNSYNCED, row.syncState)
+            assertEquals(type, false, row.isSputumCollected)
+            assertNull(type, row.sputumCollectionDate)
+        }
+    }
+
+    @Test
+    fun aMergedRowWithoutTheMarkerIsSynced() {
+        val row = TBDiagnosticsCache(benId = benId, syncState = SyncState.UNSYNCED)
+        listOf(
+            row.copy(isSputumCollected = false, reasonForDenialSputum = "Patient refused"),
+            row.copy(isSputumCollected = false, sputumCollectionDate = 1789324200000L),
+            row.copy(isSputumCollected = true),
+            row
+        ).forEach { assertEquals(it.copy(syncState = SyncState.SYNCED), mergedDiagnosticsRow(it)) }
     }
 
     // ── MTB and RIF on one order ─────────────────────────────────────────────
