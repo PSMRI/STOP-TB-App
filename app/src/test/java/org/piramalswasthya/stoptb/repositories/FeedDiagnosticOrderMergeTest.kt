@@ -362,6 +362,78 @@ class FeedDiagnosticOrderMergeTest {
         assertNull(updated.reasonForRefusalMTB)
     }
 
+    // ── Sputum fields of the tb/suspected/saveAll body, on the rows createOrder leaves behind ──
+
+    private fun openMtbOrder(id: String) = TBDiagnosticsCache(
+        benId = benId, trueNatOrderId = id, trueNatOrderStatus = OrderStatus.PENDING.name,
+        isReferredForSputum = true, isNaatConducted = true, sputumSubmittedAt = "TB Screening Camp"
+    )
+
+    private val closedNotCollected = openMtbOrder("ext-old").copy(
+        trueNatOrderStatus = OrderStatus.CLOSED.name, isNaatConducted = false, sputumSubmittedAt = null,
+        isSputumCollected = false, reasonForDenialSputum = "Patient refused"
+    )
+
+    /** TB_SUSPECTED after "sputum not collected", already uploaded. */
+    private fun suspectedNotCollected() =
+        suspectedFromDiagnostics(null, benId, closedNotCollected)!!.copy(syncState = SyncState.SYNCED).also {
+            assertEquals(false, it.isSputumCollected)
+            assertNull(it.sputumSubmittedAt)
+            assertEquals("Patient refused", it.reasonForRefusalSputum)
+        }
+
+    @Test
+    fun suspectedBodyOfAFirstOrderSaysCollectedWithoutARefusal() {
+        val body = suspectedFromDiagnostics(null, benId, openMtbOrder("ext-1"))!!.toDTO()
+
+        assertEquals(true, body.isSputumCollected)
+        assertEquals("TB Screening Camp", body.sputumSubmittedAt)
+        assertNull(body.reasonForRefusalSputum)
+    }
+
+    @Test
+    fun suspectedBodyOfANewOrderDropsTheOldSputumRefusal() {
+        // createOrder's marker for "no sample yet" must not reach this body.
+        val newOrder = openMtbOrder("ext-new").copy(isSputumCollected = false)
+
+        val updated = suspectedFromDiagnostics(suspectedNotCollected(), benId, newOrder)!!
+
+        assertEquals(SyncState.UNSYNCED, updated.syncState)
+        val body = updated.toDTO()
+        assertEquals(true, body.isSputumCollected)
+        assertEquals("TB Screening Camp", body.sputumSubmittedAt)
+        assertNull(body.reasonForRefusalSputum)
+        // Nothing further to upload for the same row.
+        assertNull(suspectedFromDiagnostics(updated.copy(syncState = SyncState.SYNCED), benId, newOrder))
+    }
+
+    @Test
+    fun suspectedKeepsTheSputumRefusalOnlyWithoutAnOpenOrderOrAResult() {
+        // The diagnostics row no longer carries the reason itself.
+        val closed = closedNotCollected.copy(reasonForDenialSputum = null)
+        fun reasonAfter(diag: TBDiagnosticsCache): String? {
+            val suspected = suspectedNotCollected()
+            return (suspectedFromDiagnostics(suspected, benId, diag) ?: suspected).reasonForRefusalSputum
+        }
+
+        assertEquals("Patient refused", reasonAfter(closed))
+        assertEquals("Patient refused", reasonAfter(closed.copy(trueNatOrderId = null, trueNatOrderStatus = null)))
+        assertNull(reasonAfter(closed.copy(naatResult = "TB Positive")))
+        assertNull(reasonAfter(closed.copy(trueNatOrderStatus = OrderStatus.COMPLETED.name, naatResult = "TB Negative")))
+    }
+
+    @Test
+    fun anXrayOrderLeavesTheSuspectedSputumFieldsAlone() {
+        val suspected = suspectedNotCollected()
+
+        val updated = suspectedFromDiagnostics(suspected, benId, merge(null, "XRAY_CHEST", result("PENDING")))!!
+
+        assertEquals(true, updated.isChestXRayDone)
+        assertEquals(suspected.isSputumCollected, updated.isSputumCollected)
+        assertEquals(suspected.sputumSubmittedAt, updated.sputumSubmittedAt)
+        assertEquals(suspected.reasonForRefusalSputum, updated.reasonForRefusalSputum)
+    }
+
     // After X-ray Not Conducted and Create New X-Ray Order, the old reason must not stay on
     // TB_SUSPECTED while the new X-ray order is pending.
     @Test

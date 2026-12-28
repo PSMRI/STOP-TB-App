@@ -52,6 +52,19 @@ import retrofit2.Response
 import timber.log.Timber
 
 /**
+ * [row] as stored once the server accepted it. The "no sample yet" marker goes only once: sent
+ * again, it would clear a collection date entered on another tablet.
+ */
+internal fun acceptedDiagnosticsRow(row: TBDiagnosticsCache): TBDiagnosticsCache {
+    val noSampleYet = row.isSputumCollected == false && row.sputumCollectionDate == null &&
+        row.reasonForDenialSputum.isNullOrBlank()
+    return row.copy(
+        isSputumCollected = if (noSampleYet) null else row.isSputumCollected,
+        syncState = SyncState.SYNCED
+    )
+}
+
+/**
  * Pushes unsynced TB screening, General OPD, diagnostics, suspected and confirmed records,
  * moved out of TBRepo unchanged. TBRepo delegates its push entry points here.
  */
@@ -297,7 +310,7 @@ class TbPushRepo @Inject constructor(
         } }
     }
 
-    private suspend fun pushUnSyncedRecordsTBDiagnostics(): Int = tbDiagnosticsPushMutex.withLock {
+    internal suspend fun pushUnSyncedRecordsTBDiagnostics(): Int = tbDiagnosticsPushMutex.withLock {
         withContext(Dispatchers.IO) {
             val user =
                 preferenceDao.getLoggedInUser()
@@ -534,7 +547,7 @@ class TbPushRepo @Inject constructor(
                     val fresh = tbDao.getTbDiagnosticsByBenId(pushed.benId) ?: return@perRecord
                     val unchanged = fresh.copy(syncState = SyncState.SYNCED) == pushed.copy(syncState = SyncState.SYNCED)
                     if (unchanged) {
-                        tbDao.saveTbDiagnostics(fresh.copy(syncState = SyncState.SYNCED))
+                        tbDao.saveTbDiagnostics(acceptedDiagnosticsRow(fresh))
                         markedIds.add(fresh.id)
                     }
                 }

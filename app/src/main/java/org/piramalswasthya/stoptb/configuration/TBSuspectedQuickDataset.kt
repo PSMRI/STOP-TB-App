@@ -372,7 +372,10 @@ class TBSuspectedQuickDataset(
             trueNatAwaitsDevice || !it.naatResult.isNullOrBlank() ||
                 it.trueNatOrderStatus.equals(OrderStatus.MANUAL_ENTRY.name, ignoreCase = true)
         }
-        isSputumCollectedField.value = boolToYesNo(savedDenial?.isSputumCollected ?: true)
+        // A saved No without a reason only means the new order has no sample yet.
+        isSputumCollectedField.value = boolToYesNo(
+            savedDenial?.isSputumCollected != false || savedDenial?.reasonForDenialSputum.isNullOrBlank()
+        )
         reasonForDenialSputum.value = englishPipeToIndexPipe(
             savedDenial?.reasonForDenialSputum, R.array.tb_reason_for_denial_sputum
         )
