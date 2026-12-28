@@ -187,15 +187,14 @@ class TBSuspectedQuickDataset(
         hasDependants = true
     )
 
-    // Shown only when "Is sputum collected?" is Yes. Today by default; yesterday is the
-    // earliest allowed day and today is the latest.
+    // Shown only when "Is sputum collected?" is Yes. Today by default; tomorrow is the
+    // latest allowed day and the registration date, set once the beneficiary is known, the earliest.
     private val sputumCollectionDate = FormElement(
         id = 25,
         inputType = InputType.DATE_PICKER,
         title = resources.getString(R.string.tb_sputum_sample_collection_date),
         required = true,
-        min = startOfDay(-1),
-        max = endOfDay(0),
+        max = endOfDay(1),
         hasDependants = true
     )
 
@@ -368,11 +367,16 @@ class TBSuspectedQuickDataset(
         // Defaults Yes unless the user already explicitly saved "No" — unlike trueNatConducted's
         // "was it already done" pattern, this must default Yes even with no order/result yet (e.g.
         // a fresh Not-Conducted-eligible order), while staying editable so No is still selectable.
-        isSputumCollectedField.value = boolToYesNo(saved?.isSputumCollected ?: true)
+        // With an open order or an MTB result, a saved No and its reason belong to an earlier, closed order.
+        val savedDenial = saved?.takeUnless {
+            trueNatAwaitsDevice || !it.naatResult.isNullOrBlank() ||
+                it.trueNatOrderStatus.equals(OrderStatus.MANUAL_ENTRY.name, ignoreCase = true)
+        }
+        isSputumCollectedField.value = boolToYesNo(savedDenial?.isSputumCollected ?: true)
         reasonForDenialSputum.value = englishPipeToIndexPipe(
-            saved?.reasonForDenialSputum, R.array.tb_reason_for_denial_sputum
+            savedDenial?.reasonForDenialSputum, R.array.tb_reason_for_denial_sputum
         )
-        reasonForDenialSputumOther.value = saved?.reasonForDenialSputumOther
+        reasonForDenialSputumOther.value = savedDenial?.reasonForDenialSputumOther
         sputumSampleSubmittedAt.value = getLocalValueInArray(
             R.array.tb_diagnostics_sputum_submitted_at, saved?.sputumSubmittedAt
         )
@@ -659,7 +663,6 @@ class TBSuspectedQuickDataset(
                     }
                     val addItems = mutableListOf<FormElement>(isSputumCollectedField)
                     if (isYes(isSputumCollectedField)) {
-                        sputumSampleSubmittedAt.isEnabled = !referralMode  // explicitly enable when first shown
                         if (sputumSampleSubmittedAt.value.isNullOrBlank()) {
                             sputumSampleSubmittedAt.value = sputumSampleSubmittedAt.entries?.firstOrNull()
                         }
@@ -718,7 +721,6 @@ class TBSuspectedQuickDataset(
                 syncFieldStates()
                 if (index == 0) {
                     // Yes: reveal submitted-at (default to TB Screening Camp if blank) + NAAT chain
-                    sputumSampleSubmittedAt.isEnabled = !referralMode
                     if (sputumSampleSubmittedAt.value.isNullOrBlank()) {
                         sputumSampleSubmittedAt.value = sputumSampleSubmittedAt.entries?.firstOrNull()
                     }
@@ -972,11 +974,12 @@ class TBSuspectedQuickDataset(
                     else null
                 form.sputumSubmittedAt =
                     if (sputumVisible && isSputumCollectedNow)
-                        getEnglishValueInArray(R.array.tb_diagnostics_sputum_submitted_at, sputumSampleSubmittedAt.value)
+                        lockedSubmissionCenter()
+                            ?: getEnglishValueInArray(R.array.tb_diagnostics_sputum_submitted_at, sputumSampleSubmittedAt.value)
                     else null
                 form.sputumCollectionDate =
                     if (sputumVisible && isSputumCollectedNow)
-                        getLongFromDate(sputumCollectionDate.value).takeIf { it > 0L }
+                        lockedCollectionDate() ?: getLongFromDate(sputumCollectionDate.value).takeIf { it > 0L }
                     else null
 
                 form.isNaatConducted =
@@ -1302,11 +1305,19 @@ class TBSuspectedQuickDataset(
         val sputumReferred = isYes(referredForSputumCollection)
         val sputumDenied = isNo(referredForSputumCollection) ||
                 (isYes(referredForSputumCollection) && isNo(isSputumCollectedField))
-        sputumSampleSubmittedAt.isEnabled = !referralMode  // not editable when Submit is hidden (view mode)
+        val lockedCenter = lockedSubmissionCenter()
+        sputumSampleSubmittedAt.inputType = if (lockedCenter != null) InputType.TEXT_VIEW else InputType.DROPDOWN
+        sputumSampleSubmittedAt.isEnabled = !referralMode && lockedCenter == null  // not editable when Submit is hidden (view mode)
+        if (lockedCenter != null) {
+            sputumSampleSubmittedAt.value =
+                getLocalValueInArray(R.array.tb_diagnostics_sputum_submitted_at, lockedCenter) ?: lockedCenter
+        }
         val showCollectionDate = shouldShowIsSputumCollected() && isYes(isSputumCollectedField)
         refreshSputumCollectionDateBounds()
-        sputumCollectionDate.isEnabled = showCollectionDate && !referralMode
-        sputumCollectionDate.required = showCollectionDate && !referralMode
+        val collectionDateLocked = lockedCollectionDate() != null
+        sputumCollectionDate.inputType = if (collectionDateLocked) InputType.TEXT_VIEW else InputType.DATE_PICKER
+        sputumCollectionDate.isEnabled = showCollectionDate && !referralMode && !collectionDateLocked
+        sputumCollectionDate.required = showCollectionDate && !referralMode && !collectionDateLocked
         if (showCollectionDate && !referralMode) {
             ensureSputumCollectionDateDefault()
             applySputumCollectionDateError()
@@ -1709,14 +1720,6 @@ class TBSuspectedQuickDataset(
         formElement.errorText = null
     }
 
-    private fun startOfDay(dayOffset: Int): Long = Calendar.getInstance().apply {
-        add(Calendar.DAY_OF_YEAR, dayOffset)
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-
     private fun endOfDay(dayOffset: Int): Long = Calendar.getInstance().apply {
         add(Calendar.DAY_OF_YEAR, dayOffset)
         set(Calendar.HOUR_OF_DAY, 23)
@@ -1726,18 +1729,33 @@ class TBSuspectedQuickDataset(
     }.timeInMillis
 
     private fun refreshSputumCollectionDateBounds() {
-        sputumCollectionDate.min = startOfDay(-1)
-        sputumCollectionDate.max = endOfDay(0)
+        // Rounded to the start of the day, because a pulled registration date can carry a time.
+        sputumCollectionDate.min =
+            getLongFromDate(getDateFromLong(benCache?.regDate ?: 0L)).takeIf { it > 0L }
+        sputumCollectionDate.max = endOfDay(1)
     }
+
+    /** The saved collection date, read-only once an MTB result exists; null while it can be edited. */
+    private fun lockedCollectionDate(): Long? =
+        diagnosticsCache?.sputumCollectionDate?.takeIf { lockTrueNat && it > 0L }
+
+    /** Locked only with the date: the app fills the center itself when it creates an order. */
+    private fun lockedSubmissionCenter(): String? =
+        diagnosticsCache?.sputumSubmittedAt?.takeIf { it.isNotBlank() && lockedCollectionDate() != null }
 
     private fun ensureSputumCollectionDateDefault() {
         refreshSputumCollectionDateBounds()
         if (sputumCollectionDate.value.isNullOrBlank()) {
-            sputumCollectionDate.value = getDateFromLong(System.currentTimeMillis())
+            sputumCollectionDate.value =
+                getDateFromLong(lockedCollectionDate() ?: System.currentTimeMillis())
         }
     }
 
     private fun applySputumCollectionDateError() {
+        if (lockedCollectionDate() != null) {
+            sputumCollectionDate.errorText = null
+            return
+        }
         val value = sputumCollectionDate.value
         val emptyError = resources.getString(R.string.form_input_empty_error)
         if (value.isNullOrBlank()) {
@@ -1746,8 +1764,10 @@ class TBSuspectedQuickDataset(
             }
             return
         }
+        refreshSputumCollectionDateBounds()
         val selected = getLongFromDate(value)
-        val inRange = selected in startOfDay(-1)..endOfDay(0)
+        val inRange = selected in
+            (sputumCollectionDate.min ?: 0L)..(sputumCollectionDate.max ?: Long.MAX_VALUE)
         sputumCollectionDate.errorText = if (inRange) {
             null
         } else {
