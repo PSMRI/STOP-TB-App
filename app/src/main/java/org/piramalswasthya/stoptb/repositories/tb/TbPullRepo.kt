@@ -340,7 +340,7 @@ class TbPullRepo @Inject constructor(
                             existing, benId, order.localType, order.data, status,
                             serverRowId = order.serverRowId.takeIf { it > 0 }
                         )
-                        val synced = merged.copy(syncState = SyncState.SYNCED)
+                        val synced = mergedDiagnosticsRow(merged)
                         if (synced != existing) tbDao.saveTbDiagnostics(synced)
                         if (becamePending(existing, synced)) newPendingOrder = true
                         val existingSuspected = tbDao.getTbSuspected(benId)

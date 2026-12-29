@@ -20,14 +20,18 @@ import org.piramalswasthya.stoptb.repositories.tb.Reorder
 import org.piramalswasthya.stoptb.database.shared_preferences.PreferenceDao
 import org.piramalswasthya.stoptb.helpers.NetworkResponse
 import org.piramalswasthya.stoptb.model.BenRegCache
+import org.piramalswasthya.stoptb.model.DiagnosticResultEntry
 import org.piramalswasthya.stoptb.model.OrderPushedData
 import org.piramalswasthya.stoptb.model.OrderPushedResponse
+import org.piramalswasthya.stoptb.model.OrderResultData
+import org.piramalswasthya.stoptb.model.OrderResultResponse
 import org.piramalswasthya.stoptb.model.OrderStatus
 import org.piramalswasthya.stoptb.model.TBDiagnosticsCache
 import org.piramalswasthya.stoptb.model.User
 import org.piramalswasthya.stoptb.network.AmritApiService
 import org.piramalswasthya.stoptb.repositories.tb.BenIdLocks
 import org.piramalswasthya.stoptb.repositories.tb.DiagnosticOrderRepo
+import org.piramalswasthya.stoptb.repositories.tb.OrderResultMerger
 import org.piramalswasthya.stoptb.repositories.tb.TbLocalRepo
 import org.piramalswasthya.stoptb.repositories.tb.TbPushRepo
 import org.piramalswasthya.stoptb.repositories.tb.declineToResendFor
@@ -58,6 +62,10 @@ class CreateOrderResetTest {
     private var pushCalls = 0
     private var resultFetches = 0
     private var lastPushRequest: org.piramalswasthya.stoptb.network.DiagnosticOrderPushRequest? = null
+    /** The record uploads createOrder asked for, in order. */
+    private val uploads = mutableListOf<String>()
+    /** The stored row at the moment the diagnostics upload was called. */
+    private var rowAtDiagnosticsUpload: TBDiagnosticsCache? = null
 
     private fun repoForOrderPush(
         stored: TBDiagnosticsCache,
@@ -66,7 +74,10 @@ class CreateOrderResetTest {
         providerOrderId: String? = externalOrderId,
         serverRowId: Long? = null,
         pushFails: Boolean = false,
-        pregnant: Boolean = false
+        pregnant: Boolean = false,
+        fetchedResult: OrderResultData? = null,
+        diagnosticsUploadFails: Boolean = false,
+        storedDuringPush: TBDiagnosticsCache? = null
     ): DiagnosticOrderRepo {
         val user = mock(User::class.java)
         Mockito.`when`(user.serviceMapId).thenReturn(1734)
@@ -87,12 +98,14 @@ class CreateOrderResetTest {
         val api = mockAnswering(AmritApiService::class.java, mapOf(
             "fetchOrderResult" to { _ ->
                 resultFetches++
-                throw java.io.IOException("timeout")
+                if (fetchedResult == null) throw java.io.IOException("timeout")
+                Response.success(OrderResultResponse(data = fetchedResult, statusCode = 200))
             },
             "pushDiagnosticOrder" to { invocation ->
                 pushCalls++
                 lastPushRequest = invocation.arguments[0] as org.piramalswasthya.stoptb.network.DiagnosticOrderPushRequest
                 if (pushFails) throw java.io.IOException("timeout")
+                storedDuringPush?.let { savedRows.add(it) }
                 Response.success(
                     OrderPushedResponse(
                         statusCode = 200,
@@ -109,12 +122,265 @@ class CreateOrderResetTest {
         val vitalDao = mockAnswering(VitalDao::class.java, mapOf("getVitals" to { _ -> vitals }))
         val context = mock(Context::class.java)
         Mockito.`when`(context.getString(Mockito.anyInt())).thenReturn("error")
+        val tbPushRepo = mock(TbPushRepo::class.java) { invocation ->
+            // Matched by prefix: the compiler adds the module name to an internal function's name.
+            val name = invocation.method.name
+            when {
+                name.startsWith("pushUnSyncedRecordsTBSuspected") -> {
+                    uploads.add("suspected")
+                    1
+                }
+                name.startsWith("pushUnSyncedRecordsTBDiagnostics") -> {
+                    uploads.add("diagnostics")
+                    rowAtDiagnosticsUpload = savedRows.last()
+                    if (diagnosticsUploadFails) throw java.io.IOException("timeout")
+                    1
+                }
+                else -> Mockito.RETURNS_DEFAULTS.answer(invocation)
+            }
+        }
         // createOrder lives in DiagnosticOrderRepo (split out of TBRepo).
         return DiagnosticOrderRepo(
             tbDao, benDao, preferenceDao, api, context,
-            mock(TbLocalRepo::class.java), mock(TbPushRepo::class.java),
+            mock(TbLocalRepo::class.java), tbPushRepo,
             BenIdLocks(), vitalDao
         )
+    }
+
+    /** A synced row whose closed MTB order ended in "sputum not collected", with an older sample's details. */
+    private fun notCollected(orderId: String? = "old-mtb") = TBDiagnosticsCache(benId = benId).copy(
+        trueNatOrderId = orderId, trueNatOrderStatus = OrderStatus.CLOSED.name,
+        isReferredForSputum = true, isSputumCollected = false,
+        reasonForDenialSputum = "Others", reasonForDenialSputumOther = "Travelling",
+        sputumSubmittedAt = "DMC", sputumCollectionDate = 1789324200000L,
+        syncState = SyncState.SYNCED
+    )
+
+    private fun assertSampleDetailsCleared(row: TBDiagnosticsCache) {
+        assertNull(row.sputumCollectionDate)
+        assertNull(row.reasonForDenialSputum)
+        assertNull(row.reasonForDenialSputumOther)
+        assertEquals("TB Screening Camp", row.sputumSubmittedAt)
+    }
+
+    /** A new order needs its own sample, and the server is told at once to drop the old one's details. */
+    @Test
+    fun newMtbOrderClearsTheOldSampleDetailsAndUploadsThem() = runBlocking {
+        val repo = repoForOrderPush(notCollected(), serverStatus = "PENDING")
+
+        val response = repo.createOrder(benId, "SPUTUM_TRUENAT", reorder = Reorder(replacingOrderId = "old-mtb"))
+
+        assertTrue(response is NetworkResponse.Success)
+        val row = savedRows.last()
+        assertEquals("new-mtb", row.trueNatOrderId)
+        assertSampleDetailsCleared(row)
+        assertEquals(false, row.isSputumCollected)
+        assertEquals(SyncState.UNSYNCED, row.syncState)
+        assertEquals(listOf("suspected", "diagnostics"), uploads)
+    }
+
+    /** A result fetch saves other rows as SYNCED; this one keeps waiting for its upload. */
+    @Test
+    fun clearedSampleDetailsAreStillUnsyncedAfterAResultFetch() = runBlocking {
+        val repo = repoForOrderPush(
+            notCollected(), serverStatus = "MANUAL_ENTRY",
+            fetchedResult = OrderResultData(
+                externalOrderId = "new-mtb", orderType = "MTB", status = "MANUAL_ENTRY", results = emptyList()
+            )
+        )
+
+        repo.createOrder(benId, "SPUTUM_TRUENAT")
+
+        assertEquals(1, resultFetches)
+        assertEquals("createOrder's write, then the fetch's", 2, savedRows.size)
+        assertTrue(savedRows.none { it.syncState == SyncState.SYNCED })
+        assertEquals(listOf("suspected", "diagnostics"), uploads)
+        val uploaded = rowAtDiagnosticsUpload!!
+        assertEquals(SyncState.UNSYNCED, uploaded.syncState)
+        assertEquals(false, uploaded.isSputumCollected)
+        assertSampleDetailsCleared(uploaded)
+    }
+
+    /** The upload failed, so the server still has the old date: a later result must not hide that. */
+    @Test
+    fun aResultAfterAFailedUploadKeepsTheClearedDetailsQueued() = runBlocking {
+        val repo = repoForOrderPush(
+            notCollected(), serverStatus = "PENDING", diagnosticsUploadFails = true,
+            fetchedResult = OrderResultData(
+                externalOrderId = "new-mtb", orderType = "MTB", status = "PENDING",
+                results = listOf(DiagnosticResultEntry(resultType = "MTB", providerStatus = "COMPLETED", resultSummary = "TB Positive"))
+            )
+        )
+        repo.createOrder(benId, "SPUTUM_TRUENAT")
+        assertEquals(0, resultFetches)
+
+        repo.fetchOrderResult(benId, "SPUTUM_TRUENAT")
+
+        val row = savedRows.last()
+        assertEquals("TB Positive", row.naatResult)
+        assertEquals(SyncState.UNSYNCED, row.syncState)
+        assertEquals(false, row.isSputumCollected)
+        assertSampleDetailsCleared(row)
+    }
+
+    /** Only a different MTB order replacing a stored one clears the details. */
+    @Test
+    fun otherOrdersKeepTheSampleDetails() = runBlocking {
+        class Case(
+            val name: String, val storedOrderId: String?, val testType: String = "SPUTUM_TRUENAT",
+            val serverOrderId: String = "new-mtb", val refusal: String? = null
+        )
+        listOf(
+            Case("first order", storedOrderId = null),
+            Case("same order returned", storedOrderId = "old-mtb", serverOrderId = "old-mtb"),
+            Case("refused referral", storedOrderId = "old-mtb", refusal = "Patient refused"),
+            Case("X-ray order", storedOrderId = "old-mtb", testType = "XRAY_CHEST"),
+            Case("stored N/A id", storedOrderId = "N/A")
+        ).forEach { case ->
+            savedRows.clear()
+            uploads.clear()
+            val stored = notCollected(orderId = case.storedOrderId)
+            val repo = repoForOrderPush(stored, serverStatus = "PENDING", externalOrderId = case.serverOrderId)
+
+            repo.createOrder(benId, case.testType, reasonForRefusal = case.refusal)
+
+            val row = savedRows.last()
+            assertEquals(case.name, stored.sputumCollectionDate, row.sputumCollectionDate)
+            assertEquals(case.name, stored.sputumSubmittedAt, row.sputumSubmittedAt)
+            assertEquals(case.name, stored.isSputumCollected, row.isSputumCollected)
+            assertEquals(case.name, stored.reasonForDenialSputum, row.reasonForDenialSputum)
+            assertEquals(case.name, stored.reasonForDenialSputumOther, row.reasonForDenialSputumOther)
+            assertEquals(case.name, listOf("suspected"), uploads)
+        }
+    }
+
+    /** An order that comes back finished is not waiting for a sample, so there is nothing to mark or upload. */
+    @Test
+    fun finishedNewMtbOrderClearsTheOldSampleDetailsWithoutAnUpload() = runBlocking {
+        val repo = repoForOrderPush(notCollected(), serverStatus = "COMPLETED")
+
+        repo.createOrder(benId, "SPUTUM_TRUENAT")
+
+        val row = savedRows.last()
+        assertEquals("new-mtb", row.trueNatOrderId)
+        assertSampleDetailsCleared(row)
+        assertNull(row.isSputumCollected)
+        assertEquals(listOf("suspected"), uploads)
+    }
+
+    @Test
+    fun aFailedDiagnosticsUploadStillReportsTheOrderAsCreated() = runBlocking {
+        val repo = repoForOrderPush(notCollected(), serverStatus = "PENDING", diagnosticsUploadFails = true)
+
+        val response = repo.createOrder(benId, "SPUTUM_TRUENAT")
+
+        assertEquals(listOf("suspected", "diagnostics"), uploads)
+        assertEquals("new-mtb", (response as NetworkResponse.Success).data)
+    }
+
+    // ── The changes feed stores the order before the push reply arrives ──────────────────────
+
+    /** [stored] after the changes feed applied one order to it. */
+    private fun afterFeed(
+        stored: TBDiagnosticsCache, orderId: String, status: String, mtb: String? = null, testType: String = "SPUTUM_TRUENAT"
+    ) = OrderResultMerger.mergeOrderResult(
+        stored, benId, testType,
+        OrderResultData(
+            externalOrderId = orderId, status = status,
+            results = listOfNotNull(mtb?.let { DiagnosticResultEntry(resultType = "MTB", providerStatus = "COMPLETED", resultSummary = it) })
+        ),
+        status
+    ).copy(syncState = SyncState.SYNCED)
+
+    /** The row createOrder saved, which must follow the feed's own write. */
+    private fun rowSavedAfterTheFeed(): TBDiagnosticsCache {
+        assertEquals("the feed's write, then createOrder's", 2, savedRows.size)
+        return savedRows.last()
+    }
+
+    private fun assertSampleDetailsKept(expected: TBDiagnosticsCache, row: TBDiagnosticsCache) {
+        assertEquals(expected.sputumCollectionDate, row.sputumCollectionDate)
+        assertEquals(expected.isSputumCollected, row.isSputumCollected)
+        assertEquals(expected.reasonForDenialSputum, row.reasonForDenialSputum)
+        assertEquals(expected.reasonForDenialSputumOther, row.reasonForDenialSputumOther)
+        assertEquals(expected.sputumSubmittedAt, row.sputumSubmittedAt)
+    }
+
+    /** MTB Positive waiting for RIF: the order is open and already has a result to keep. */
+    @Test
+    fun newOrderStoredFirstByTheFeedStillClearsTheOldSampleDetails() = runBlocking {
+        val fromFeed = afterFeed(notCollected(), "new-mtb", "PENDING", mtb = "TB Positive")
+        assertSampleDetailsKept(notCollected(), fromFeed)
+        val repo = repoForOrderPush(notCollected(), serverStatus = "PENDING", storedDuringPush = fromFeed)
+
+        repo.createOrder(benId, "SPUTUM_TRUENAT")
+
+        val row = rowSavedAfterTheFeed()
+        assertSampleDetailsCleared(row)
+        assertEquals(false, row.isSputumCollected)
+        assertEquals(SyncState.UNSYNCED, row.syncState)
+        assertEquals(listOf("suspected", "diagnostics"), uploads)
+        assertEquals("new-mtb", row.trueNatOrderId)
+        assertEquals(OrderStatus.PENDING.name, row.trueNatOrderStatus)
+        assertEquals("TB Positive", row.naatResult)
+        assertEquals("new-mtb", row.rifOrderId)
+    }
+
+    /** The late PENDING reply neither reopens the finished order nor marks it as waiting for a sample. */
+    @Test
+    fun finishedOrderStoredFirstByTheFeedKeepsItsResultWithoutAnUpload() = runBlocking {
+        val fromFeed = afterFeed(notCollected(), "new-mtb", "COMPLETED", mtb = "TB Negative")
+        val repo = repoForOrderPush(notCollected(), serverStatus = "PENDING", storedDuringPush = fromFeed)
+
+        repo.createOrder(benId, "SPUTUM_TRUENAT")
+
+        val row = rowSavedAfterTheFeed()
+        assertSampleDetailsCleared(row)
+        assertNull(row.isSputumCollected)
+        assertEquals(OrderStatus.COMPLETED.name, row.trueNatOrderStatus)
+        assertEquals("TB Negative", row.naatResult)
+        assertEquals(listOf("suspected"), uploads)
+    }
+
+    @Test
+    fun sampleDetailsEnteredDuringThePushAreKept() = runBlocking {
+        val entered = afterFeed(notCollected(), "new-mtb", "PENDING").copy(
+            isSputumCollected = true, sputumCollectionDate = 1789410600000L, sputumSubmittedAt = "PHC",
+            reasonForDenialSputum = null, reasonForDenialSputumOther = null, syncState = SyncState.UNSYNCED
+        )
+        val repo = repoForOrderPush(notCollected(), serverStatus = "PENDING", storedDuringPush = entered)
+
+        repo.createOrder(benId, "SPUTUM_TRUENAT")
+
+        assertSampleDetailsKept(entered, rowSavedAfterTheFeed())
+        assertEquals(listOf("suspected"), uploads)
+    }
+
+    /** A real retry: the row held this order before the push too. */
+    @Test
+    fun retryOfTheSameOrderKeepsItsSampleDetailsWhenTheFeedWritesDuringThePush() = runBlocking {
+        val stored = notCollected(orderId = "mtb-1").copy(trueNatOrderStatus = OrderStatus.FAILED.name)
+        val fromFeed = afterFeed(stored, "mtb-1", "PENDING")
+        val repo = repoForOrderPush(stored, serverStatus = "PENDING", externalOrderId = "mtb-1", storedDuringPush = fromFeed)
+
+        repo.createOrder(benId, "SPUTUM_TRUENAT")
+
+        assertSampleDetailsKept(stored, rowSavedAfterTheFeed())
+        assertEquals(listOf("suspected"), uploads)
+    }
+
+    @Test
+    fun newXrayOrderStoredFirstByTheFeedLeavesTheSputumFieldsAlone() = runBlocking {
+        val stored = notCollected().copy(xrayOrderId = "old-xray", xrayOrderStatus = OrderStatus.COMPLETED.name)
+        val fromFeed = afterFeed(stored, "new-xray", "PENDING", testType = "XRAY_CHEST")
+        val repo = repoForOrderPush(stored, serverStatus = "PENDING", externalOrderId = "new-xray", storedDuringPush = fromFeed)
+
+        repo.createOrder(benId, "XRAY_CHEST")
+
+        val row = rowSavedAfterTheFeed()
+        assertEquals("new-xray", row.xrayOrderId)
+        assertSampleDetailsKept(stored, row)
+        assertEquals(listOf("suspected"), uploads)
     }
 
     /** The previous order's "RIF not conducted" must not carry over to the new MTB order. */

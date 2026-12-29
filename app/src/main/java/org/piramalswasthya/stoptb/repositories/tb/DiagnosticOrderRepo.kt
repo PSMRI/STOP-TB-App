@@ -175,6 +175,8 @@ class DiagnosticOrderRepo @Inject constructor(
                     reasonToCloseMTB = reasonForRefusal?.takeIf { apiOrderType == DiagnosticOrderTypes.API_MTB },
                     patient = patientReq
                 )
+                // The changes feed can store the new order before the push reply arrives.
+                val beforePush = if (DiagnosticOrderTypes.isXray(testType)) null else tbDao.getTbDiagnosticsByBenId(benId)
                 val response = tmcNetworkApiService.pushDiagnosticOrder(request)
                 val statusCode = response.code()
                 val responseBody = response.bodyIfHttpOk()
@@ -203,6 +205,7 @@ class DiagnosticOrderRepo @Inject constructor(
                             return NetworkResponse.Success(orderId ?: "")
                         }
                         var fetchResultAfter = false
+                        var clearServerSample = false
                         val cache = benIdLocks.withLock(benId) {
                             val existing = tbDao.getTbDiagnosticsByBenId(benId)
                             val base = existing ?: TBDiagnosticsCache(benId = benId)
@@ -223,7 +226,15 @@ class DiagnosticOrderRepo @Inject constructor(
                                 !(existing?.hasResultFor(testType) ?: false)
                             fetchResultAfter = !refused && finishedElsewhere && (!sameOrder || resultMissing)
                             val updated = when {
-                                keepResults -> keptOrderRow(base, testType, orderId, statusToKeep, data.id, data.errorMessage)
+                                keepResults -> keptOrderRow(base, testType, orderId, statusToKeep, data.id, data.errorMessage).let { row ->
+                                    val oldId = beforePush?.orderIdFor(testType)
+                                    val replacedByFeed = oldId.isRealOrderId() && oldId != orderId &&
+                                        oldId != data.providerOrderId.asValidOrderId()
+                                    // Sample details entered during the push belong to the new order.
+                                    if (!replacedByFeed || beforePush?.sampleDetails() != base.sampleDetails()) return@let row
+                                    clearServerSample = !statusToKeep.isFinalStatus()
+                                    row.withoutSample(open = clearServerSample)
+                                }
                                 DiagnosticOrderTypes.isXray(testType) -> base.copy(
                                     xrayOrderId = orderId,
                                     xrayOrderStatus = storedStatus,
@@ -267,7 +278,12 @@ class DiagnosticOrderRepo @Inject constructor(
                                     sputumSubmittedAt = base.sputumSubmittedAt ?: "TB Screening Camp",
                                     syncState = SyncState.UNSYNCED,
                                     errorMsgTrueNat = data.errorMessage
-                                )
+                                ).let { row ->
+                                    // Another order replacing a stored one needs its own sample.
+                                    if (refused || sameOrder || !storedId.isRealOrderId()) return@let row
+                                    clearServerSample = !storedStatus.isFinalStatus()
+                                    row.withoutSample(open = clearServerSample)
+                                }
                             }
                             tbDao.saveTbDiagnostics(updated)
                             orderCreatedTimestamps["${benId}_${testType}"] = System.currentTimeMillis()
@@ -293,6 +309,15 @@ class DiagnosticOrderRepo @Inject constructor(
                         } catch (e: Exception) {
                             Timber.e(e, "Failed to call pushUnSyncedRecordsTBSuspected after createOrder")
                         }
+                        if (clearServerSample) {
+                            try {
+                                tbPushRepo.pushUnSyncedRecordsTBDiagnostics()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Timber.e(e, "Failed to call pushUnSyncedRecordsTBDiagnostics after createOrder")
+                            }
+                        }
                         return NetworkResponse.Success(orderId ?: "")
                     } else {
                         val errorMsg = responseBody.errorMessage ?: context.getString(R.string.error_push_order_failed)
@@ -310,6 +335,20 @@ class DiagnosticOrderRepo @Inject constructor(
                 return NetworkResponse.Error(e.message ?: "Unknown error")
             }
     }
+
+    private fun TBDiagnosticsCache.sampleDetails() = listOf(
+        sputumCollectionDate, isSputumCollected, reasonForDenialSputum, reasonForDenialSputumOther, sputumSubmittedAt
+    )
+
+    /** The row without the replaced order's sample details; [open]: the new order still waits for its sample. */
+    private fun TBDiagnosticsCache.withoutSample(open: Boolean) = copy(
+        // false = no sample yet; it makes the server drop the old date.
+        isSputumCollected = if (open) false else null,
+        sputumCollectionDate = null,
+        reasonForDenialSputum = null,
+        reasonForDenialSputumOther = null,
+        sputumSubmittedAt = "TB Screening Camp"
+    )
 
     /** Clears an X-ray referral that never became an order (no real order id). */
     private suspend fun dropUnorderedXray(benId: Long) {
@@ -468,7 +507,7 @@ class DiagnosticOrderRepo @Inject constructor(
             return@withLock existing ?: TBDiagnosticsCache(benId = benId)
         }
         val merged = OrderResultMerger.mergeOrderResult(existing, benId, orderType, responseData, status)
-        val synced = merged.copy(syncState = SyncState.SYNCED)
+        val synced = mergedDiagnosticsRow(merged)
         // Skip the write when nothing changed: every TB_DIAGNOSTICS write re-runs every live
         // query on the table (list badges, dashboard).
         if (synced != existing) tbDao.saveTbDiagnostics(synced)

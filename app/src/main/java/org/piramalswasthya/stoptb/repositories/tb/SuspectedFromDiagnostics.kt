@@ -130,7 +130,13 @@ internal fun suspectedFromDiagnostics(
             ?: if (diag.xrayOrderId.asValidOrderId() != null &&
                 !diag.xrayOrderStatus.equals(OrderStatus.CLOSED.name, ignoreCase = true)
             ) null else existing?.reasonForRefusalXray,
-        reasonForRefusalSputum = diag.reasonForDenialSputum ?: existing?.reasonForRefusalSputum,
+        // A previous order's "sputum not collected" reason stays only while the current MTB order is
+        // CLOSED without a result.
+        reasonForRefusalSputum = diag.reasonForDenialSputum
+            ?: if (diag.trueNatOrderId.asValidOrderId() != null &&
+                (!diag.trueNatOrderStatus.equals(OrderStatus.CLOSED.name, ignoreCase = true) ||
+                    !naatResLocal.isNullOrBlank())
+            ) null else existing?.reasonForRefusalSputum,
         // A previous order's "MTB not conducted" reason stays only while the current MTB order is CLOSED.
         reasonForRefusalMTB = diag.reasonNotConductedNaat
             ?: if (diag.trueNatOrderId.asValidOrderId() != null &&

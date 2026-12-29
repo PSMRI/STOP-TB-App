@@ -488,6 +488,8 @@ data class TBDiagnosticsSaveRequest(
     val reasonForDenialSputumOther: String?,
     val sputumSubmittedAt: String?,
     val sputumCollectionDate: Long? = null,
+    // false makes the server clear its collection date.
+    val isSputumCollected: Boolean? = null,
     // NAAT / TrueNAT
     val isTruenatConducted: Boolean?,
     val reasonNotConductedNaat: String?,
@@ -523,6 +525,7 @@ data class TBDiagnosticsSaveRequest(
                 reasonForDenialSputumOther = cache.reasonForDenialSputumOther,
                 sputumSubmittedAt = cache.sputumSubmittedAt,
                 sputumCollectionDate = cache.sputumCollectionDate,
+                isSputumCollected = if (cache.sputumCollectionDate != null) null else cache.isSputumCollected,
                 isTruenatConducted = cache.isNaatConducted,
                 reasonNotConductedNaat = cache.reasonNotConductedNaat,
                 reasonNotConductedNaatOther = cache.reasonNotConductedNaatOther,

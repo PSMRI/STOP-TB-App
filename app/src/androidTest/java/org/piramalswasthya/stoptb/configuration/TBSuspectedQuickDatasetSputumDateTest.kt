@@ -454,4 +454,34 @@ class TBSuspectedQuickDatasetSputumDateTest {
         assertNull(form.reasonForDenialSputum)
         assertNull(form.reasonForDenialSputumOther)
     }
+
+    /** A new order's row as createOrder leaves it: "no" only means that there is no sample yet. */
+    private fun noSampleYet(status: OrderStatus, mtbResult: String? = null) = notCollected(status, mtbResult).copy(
+        reasonForDenialSputum = null, reasonForDenialSputumOther = null, sputumSubmittedAt = "TB Screening Camp"
+    )
+
+    @Test
+    fun aSavedNoCountsAsNotCollectedOnlyWithAReason() {
+        (openOrderStatuses + OrderStatus.FAILED + OrderStatus.CLOSED).forEach { status ->
+            val ds = openNotCollected(noSampleYet(status))
+
+            assertEquals("$status", ds.yesValue, ds.sputumCollected().value)
+            assertFalse("$status", ds.shows(denialReasonId))
+        }
+
+        val closed = openNotCollected(notCollected(OrderStatus.CLOSED))
+        assertEquals(closed.noValue, closed.sputumCollected().value)
+        closed.assertOldDenialShown("closed with a reason")
+    }
+
+    @Test
+    fun anMtbResultOnANewOrderLeavesTheDateAndCenterEditable() {
+        val ds = openNotCollected(noSampleYet(OrderStatus.MANUAL_ENTRY, mtbResult = "MTB Detected"))
+
+        val date = ds.field(collectionDateId)
+        assertEquals(InputType.DATE_PICKER, date.inputType)
+        assertTrue(date.isEnabled)
+        assertEquals(Dataset.getDateFromLong(day(0)), date.value)
+        assertEditableCenter("TB Screening Camp", ds.field(submissionCenterId))
+    }
 }
