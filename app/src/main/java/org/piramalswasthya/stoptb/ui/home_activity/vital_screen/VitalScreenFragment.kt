@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputLayout
 import androidx.appcompat.app.AlertDialog
@@ -74,6 +75,12 @@ class VitalScreenFragment : Fragment() {
         binding.etBpSystolic.filters = arrayOf(InputFilter.LengthFilter(3))
         binding.etBpDiastolic.filters = arrayOf(InputFilter.LengthFilter(3))
         binding.etRbs.filters = arrayOf(InputFilter.LengthFilter(6))
+        binding.etSpo2.filters = arrayOf(InputFilter.LengthFilter(3))
+        // Rejects a second decimal place; an edit that would break the format keeps the old text.
+        binding.etHaemoglobin.filters = arrayOf(InputFilter { source, start, end, dest, dstart, dend ->
+            val result = dest.replaceRange(dstart, dend, source.subSequence(start, end)).toString()
+            if (VitalInputRules.isHaemoglobinTypingAllowed(result)) null else dest.subSequence(dstart, dend)
+        })
 
         // Clear validation error as soon as user starts correcting the field
         binding.etPulseRate.doAfterTextChanged   { binding.tilPulseRate.error = null }
@@ -112,6 +119,10 @@ class VitalScreenFragment : Fragment() {
                     "Enter Random Blood Sugar between 20 and 600"
         }
 
+        binding.etSpo2.doAfterTextChanged { validateSpo2() }
+
+        binding.etHaemoglobin.doAfterTextChanged { validateHaemoglobin() }
+
         binding.etHivStatus.doAfterTextChanged {
             binding.tilHivStatus.error =
                 if (it.isNullOrBlank())
@@ -119,6 +130,20 @@ class VitalScreenFragment : Fragment() {
                 else
                     null
         }
+    }
+
+    /** Shows or clears the SpO2 error; true when the value is empty or in range. */
+    private fun validateSpo2(): Boolean {
+        val isValid = VitalInputRules.isSpo2Valid(binding.etSpo2.text?.toString())
+        binding.tilSpo2.error = if (isValid) null else getString(R.string.enter_spo2_between_50_100)
+        return isValid
+    }
+
+    /** Shows or clears the Haemoglobin error; true when the value is empty or in range. */
+    private fun validateHaemoglobin(): Boolean {
+        val isValid = VitalInputRules.isHaemoglobinValid(binding.etHaemoglobin.text?.toString())
+        binding.tilHaemoglobin.error = if (isValid) null else getString(R.string.enter_haemoglobin_between_2_20)
+        return isValid
     }
 
     private fun validateBpFieldsLive() {
@@ -187,6 +212,8 @@ class VitalScreenFragment : Fragment() {
             binding.etBpSystolic.setText(vital.bpSystolic?.toString().orEmpty())
             binding.etBpDiastolic.setText(vital.bpDiastolic?.toString().orEmpty())
             binding.etRbs.setText(vital.rbs?.stripTrailingZeros())
+            binding.etSpo2.setText(vital.spo2?.toString().orEmpty())
+            binding.etHaemoglobin.setText(vital.haemoglobin?.stripTrailingZeros())
             setPresentAbsentRadioGroupValue(binding.rgPallor, vital.pallorId, vital.pallor)
             setPresentAbsentRadioGroupValue(binding.rgIcterus, vital.icterusId, vital.icterus)
             setPresentAbsentRadioGroupValue(binding.rgCyanosis, vital.cyanosisId, vital.cyanosis)
@@ -235,6 +262,8 @@ class VitalScreenFragment : Fragment() {
         binding.etBpSystolic.isEnabled = isEditable
         binding.etBpDiastolic.isEnabled = isEditable
         binding.etRbs.isEnabled = isEditable
+        binding.etSpo2.isEnabled = isEditable
+        binding.etHaemoglobin.isEnabled = isEditable
         setRadioGroupEnabled(binding.rgPallor, isEditable)
         setRadioGroupEnabled(binding.rgIcterus, isEditable)
         setRadioGroupEnabled(binding.rgCyanosis, isEditable)
@@ -279,7 +308,26 @@ class VitalScreenFragment : Fragment() {
 
     private fun submitVitals() {
         if (!validateFields()) return
-        saveVitals()
+        if (VitalInputRules.needsLowOxygenAlert(binding.etSpo2.text?.toString())) {
+            showLowOxygenAlertThenSave()
+        } else {
+            saveVitals()
+        }
+    }
+
+    private fun showLowOxygenAlertThenSave() {
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.vital_screen)
+            .setMessage(R.string.low_oxygen_saturation_alert)
+            .setCancelable(false)
+            .setPositiveButton(R.string.ok) { _, _ -> saveVitals() }
+            .show()
+        // The Material layout keeps 48dp for the message and pads the button row, which leaves a
+        // large gap under a one-line message.
+        dialog.findViewById<View>(androidx.appcompat.R.id.contentPanel)?.minimumHeight = 0
+        (dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.parent as? View)?.let { buttonRow ->
+            buttonRow.setPadding(buttonRow.paddingLeft, 0, buttonRow.paddingRight, buttonRow.paddingBottom)
+        }
     }
 
     private fun saveVitals() {
@@ -300,6 +348,8 @@ class VitalScreenFragment : Fragment() {
             weight = null,
             bmi = null,
             rbs = binding.etRbs.text?.toString(),
+            spo2 = binding.etSpo2.text?.toString(),
+            haemoglobin = binding.etHaemoglobin.text?.toString(),
             pallorId = pallor?.id,
             pallor = pallor?.code,
             icterusId = icterus?.id,
@@ -390,6 +440,9 @@ class VitalScreenFragment : Fragment() {
             isValid = false
         }
 
+        if (!validateSpo2()) isValid = false
+        if (!validateHaemoglobin()) isValid = false
+
 //        if (getSelectedRiskFactors().isEmpty()) {
 //            binding.tilRiskFactors.error = getString(R.string.risk_factor_required)
 //            isValid = false
@@ -409,9 +462,11 @@ class VitalScreenFragment : Fragment() {
     private fun scrollToFirstFieldWithError() {
         val fieldsInVisualOrder = listOf(
             binding.tilPulseRate,
+            binding.tilSpo2,
             binding.tilBpSystolic,
             binding.tilBpDiastolic,
             binding.tilRbs,
+            binding.tilHaemoglobin,
             binding.tilRiskFactors,
             binding.tilHivStatus,
         )
@@ -460,6 +515,8 @@ class VitalScreenFragment : Fragment() {
         binding.tilBpSystolic.error = null
         binding.tilBpDiastolic.error = null
         binding.tilRbs.error = null
+        binding.tilSpo2.error = null
+        binding.tilHaemoglobin.error = null
         binding.tilRiskFactors.error = null
         binding.tilHivStatus.error = null
     }

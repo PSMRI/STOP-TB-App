@@ -35,6 +35,7 @@ data class VitalCache(
     var weight: Double? = null,
     var bmi: Double? = null,
     var rbs: Double? = null,
+    var haemoglobin: Double? = null,
     var pallorId: Int? = null,
     var pallor: String? = null,
     var icterusId: Int? = null,

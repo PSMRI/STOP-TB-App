@@ -10,6 +10,8 @@ object VitalHwcReferralRules {
         systolic: Int?,
         diastolic: Int?,
         rbs: Double?,
+        spo2: Int?,
+        haemoglobin: Double?,
         presentExaminationFindings: List<String>
     ): List<String> {
         val triggers = mutableListOf<String>()
@@ -36,6 +38,14 @@ object VitalHwcReferralRules {
 
         if (rbs != null && rbs >= 100.0) {
             triggers += "High RBS: ${rbs.stripTrailingZeros()} mg/dl"
+        }
+
+        // Same limits as the HWC list and dashboard SQL (TbBenSummarySql, TbDashboardQueries).
+        if (spo2 != null && spo2 < 95) {
+            triggers += "Low SpO2: $spo2%"
+        }
+        if (haemoglobin != null && haemoglobin <= 10.0) {
+            triggers += "Low Haemoglobin: ${haemoglobin.stripTrailingZeros()} g/dL"
         }
 
         triggers += presentExaminationFindings.map { finding -> "$finding: Present" }

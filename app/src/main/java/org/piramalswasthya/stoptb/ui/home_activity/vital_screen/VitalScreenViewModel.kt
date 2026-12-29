@@ -111,6 +111,8 @@ class VitalScreenViewModel @Inject constructor(
         weight: String?,
         bmi: String?,
         rbs: String?,
+        spo2: String?,
+        haemoglobin: String?,
         pallorId: Int?,
         pallor: String?,
         icterusId: Int?,
@@ -139,6 +141,8 @@ class VitalScreenViewModel @Inject constructor(
                             height = height,
                             weight = weight,
                             rbs = rbs,
+                            spo2 = spo2,
+                            haemoglobin = haemoglobin,
                             pallorId = pallorId,
                             pallor = pallor,
                             icterusId = icterusId,
@@ -170,6 +174,8 @@ class VitalScreenViewModel @Inject constructor(
                         bpSystolic = bpSystolic,
                         bpDiastolic = bpDiastolic,
                         rbs = rbs,
+                        spo2 = spo2,
+                        haemoglobin = haemoglobin,
                         presentExaminationFindings = VitalHwcReferralRules.getPresentExaminationFindings(
                             pallorId = pallorId,
                             pallor = pallor,
@@ -194,11 +200,12 @@ class VitalScreenViewModel @Inject constructor(
                         bpSystolic = bpSystolic?.trim()?.toIntOrNull(),
                         bpDiastolic = bpDiastolic?.trim()?.toIntOrNull(),
                         respiratoryRate = null,
-                        spo2 = null,
+                        spo2 = spo2?.trim()?.toIntOrNull(),
                         height = height?.trim()?.toDoubleOrNull(),
                         weight = weight?.trim()?.toDoubleOrNull(),
                         bmi = bmi?.trim()?.toDoubleOrNull(),
                         rbs = rbs?.trim()?.toDoubleOrNull(),
+                        haemoglobin = haemoglobin?.trim()?.toDoubleOrNull(),
                         pallorId = pallorId,
                         pallor = pallor?.trim()?.takeIf { it.isNotBlank() },
                         icterusId = icterusId,
@@ -244,6 +251,8 @@ class VitalScreenViewModel @Inject constructor(
         height: String?,
         weight: String?,
         rbs: String?,
+        spo2: String?,
+        haemoglobin: String?,
         pallorId: Int?,
         pallor: String?,
         icterusId: Int?,
@@ -268,6 +277,8 @@ class VitalScreenViewModel @Inject constructor(
                 !height.isNullOrBlank() ||
                 !weight.isNullOrBlank() ||
                 !rbs.isNullOrBlank() ||
+                !spo2.isNullOrBlank() ||
+                !haemoglobin.isNullOrBlank() ||
                 pallorId != null ||
                 !pallor.isNullOrBlank() ||
                 icterusId != null ||
@@ -328,6 +339,8 @@ class VitalScreenViewModel @Inject constructor(
         bpSystolic: String?,
         bpDiastolic: String?,
         rbs: String?,
+        spo2: String?,
+        haemoglobin: String?,
         presentExaminationFindings: List<String>
     ): ThresholdEvaluation {
         val triggers = VitalHwcReferralRules.getReferralTriggers(
@@ -336,6 +349,8 @@ class VitalScreenViewModel @Inject constructor(
             systolic = bpSystolic?.trim()?.toIntOrNull(),
             diastolic = bpDiastolic?.trim()?.toIntOrNull(),
             rbs = rbs?.trim()?.toDoubleOrNull(),
+            spo2 = spo2?.trim()?.toIntOrNull(),
+            haemoglobin = haemoglobin?.trim()?.toDoubleOrNull(),
             presentExaminationFindings = presentExaminationFindings
         )
         val shouldRefer = triggers.isNotEmpty()

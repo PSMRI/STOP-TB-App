@@ -286,6 +286,8 @@ interface TbDashboardBreakdownQueries {
                OR (v.bpDiastolic IS NOT NULL AND v.bpDiastolic < 60)
                OR (v.bpDiastolic IS NOT NULL AND v.bpDiastolic >= 90)
                OR (v.rbs IS NOT NULL AND v.rbs >= 100)
+               OR (v.spo2 IS NOT NULL AND v.spo2 < 95)
+               OR (v.haemoglobin IS NOT NULL AND v.haemoglobin <= 10)
                OR (v.pallorId = 1 OR UPPER(TRIM(IFNULL(v.pallor, ''))) IN ('PRESENT', 'YES'))
                OR (v.icterusId = 1 OR UPPER(TRIM(IFNULL(v.icterus, ''))) IN ('PRESENT', 'YES'))
                OR (v.cyanosisId = 1 OR UPPER(TRIM(IFNULL(v.cyanosis, ''))) IN ('PRESENT', 'YES'))

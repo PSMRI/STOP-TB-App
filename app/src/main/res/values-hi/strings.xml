@@ -175,7 +175,7 @@
     <string name="dashboard_mtb_summary">एमटीबी टेस्ट सारांश</string>
     <string name="dashboard_rif_summary">आरआईएफ टेस्ट सारांश</string>
     <string name="dashboard_liquid_culture_summary">लिक्विड कल्चर नमूना सारांश</string>
-    <string name="dashboard_hwc_summary">एचडब्ल्यूसी रेफरल सारांश</string>
+    <string name="dashboard_hwc_summary">एएएम रेफरल सारांश</string>
     <string name="dashboard_clinical_summary">क्लिनिकल आकलन और निदान सारांश</string>
     <string name="dashboard_confirmed_summary">टीबी पुष्ट मामले सारांश</string>
     <string name="dashboard_tpt_summary">टीपीटी मामले सारांश</string>
@@ -721,7 +721,7 @@
     <string name="tb_suspected_quick_save_failed">टीबी संदिग्ध विवरण सहेजे नहीं जा सके।</string>
     <string name="referral_digital_chest_xray">डिजिटल चेस्ट एक्स-रे</string>
     <string name="referral_true_nat">ट्रू नॉट</string>
-    <string name="referral_hwc">हेल्थ एंड वेलनेस सेंटर</string>
+    <string name="referral_hwc">आयुष्मान आरोग्य मंदिर (एएएम)</string>
     <string name="referral_liquid_culture">लिक्विड कल्चर</string>
     <string name="referral_clinical_assessment">नैदानिक मूल्यांकन और निदान</string>
     <string name="referral_cxr_assessment">सीएक्सआर मूल्यांकन</string>
@@ -755,7 +755,7 @@
     <string name="gender_female">महिला</string>
     <string name="gender_transgender">ट्रांसजेंडर</string>
     <string name="gender_prefer_not_to_say">बताना पसंद नहीं है</string>
-    <string name="refer_to_hwc_alert">हेल्थ एंड वेलनेस सेंटर पर रेफर करें</string>
+    <string name="refer_to_hwc_alert">एएएम पर रेफर करें</string>
     <string name="pulse_rate_bpm">नाड़ी दर (प्रति मिनट धड़कन)</string>
     <string name="systolic_bp_mmhg">सिस्टोलिक ब्लड प्रेशर (mm Hg)</string>
     <string name="diastolic_bp_mmhg">डायस्टोलिक ब्लड प्रेशर (mm Hg)</string>
@@ -763,6 +763,11 @@
     <string name="vital_diastolic">डायस्टोलिक</string>
     <string name="bp_mmhg">बीपी (मिमी पारा)</string>
     <string name="random_blood_sugar">रैंडम ब्लड शुगर</string>
+    <string name="spo2_percent">एसपीओ2 (%)</string>
+    <string name="haemoglobin_g_dl">हीमोग्लोबिन (g/dL)</string>
+    <string name="enter_spo2_between_50_100">एसपीओ2 50 से 100% के बीच दर्ज करें</string>
+    <string name="enter_haemoglobin_between_2_20">हीमोग्लोबिन 2 से 20 g/dL के बीच दर्ज करें</string>
+    <string name="low_oxygen_saturation_alert">ऑक्सीजन का स्तर कम है। तुरंत रेफर करें।</string>
     <string name="vital_referral_reason">वाइटल स्क्रीनिंग रेफरल</string>
     <string name="clinical_examination">क्लिनिकल परीक्षण (वैकल्पिक)</string>
     <string name="pallor">फीकापन</string>
