@@ -440,6 +440,10 @@ class VitalRepo @Inject constructor(
                             bpSystolic = record.systolicBP,
                             bpDiastolic = record.diastolicBP,
                             rbs = record.randomBloodSugar,
+                            // Keep the local value when the server sends none: a backend without
+                            // these fields must not erase what the nurse entered.
+                            spo2 = record.spo2 ?: existing?.spo2,
+                            haemoglobin = record.haemoglobin ?: existing?.haemoglobin,
                             pallorId = record.pallorId,
                             pallor = record.pallor,
                             icterusId = record.icterusId,
@@ -491,6 +495,8 @@ class VitalRepo @Inject constructor(
                     systolicBP = item.optIntOrNull("systolicBP"),
                     diastolicBP = item.optIntOrNull("diastolicBP"),
                     randomBloodSugar = item.optDoubleOrNull("randomBloodSugar"),
+                    spo2 = item.optIntOrNull("spo2"),
+                    haemoglobin = item.optDoubleOrNull("haemoglobin"),
                     pallorId = item.optIntOrNull("pallorId"),
                     pallor = item.optStringOrNull("pallor"),
                     icterusId = item.optIntOrNull("icterusId"),

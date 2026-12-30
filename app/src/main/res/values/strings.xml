@@ -337,7 +337,7 @@
     <string name="no_reasons_specified">No reasons specified</string>
     <string name="referral_digital_chest_xray">Digital Chest X-ray</string>
     <string name="referral_true_nat">True NAT</string>
-    <string name="referral_hwc">Health and Wellness Centre</string>
+    <string name="referral_hwc">Ayushman Arogya Mandir (AAM)</string>
     <string name="referral_liquid_culture">Liquid Culture</string>
     <string name="referral_clinical_assessment">Clinical Assessment &amp; Diagnosis</string>
     <string name="referral_cxr_assessment">CXR Assessment</string>
@@ -388,7 +388,7 @@
     <string name="dashboard_mtb_summary">MTB Test Summary</string>
     <string name="dashboard_rif_summary">RIF Test Summary</string>
     <string name="dashboard_liquid_culture_summary">Samples for Liquid Culture Test Summary</string>
-    <string name="dashboard_hwc_summary">HWC Referral Cases Summary</string>
+    <string name="dashboard_hwc_summary">AAM Referral Cases Summary</string>
     <string name="dashboard_clinical_summary">Clinical Assessment &amp; Diagnosis Cases Summary</string>
     <string name="dashboard_confirmed_summary">TB Confirmed Cases Summary</string>
     <string name="dashboard_tpt_summary">TPT Cases Summary</string>
@@ -947,8 +947,13 @@
     <string name="vital_diastolic">Diastolic</string>
     <string name="bp_mmhg">BP (mm Hg)</string>
     <string name="random_blood_sugar">RBS (mg/dl)</string>
+    <string name="spo2_percent">SpO2 (%)</string>
+    <string name="haemoglobin_g_dl">Haemoglobin (g/dL)</string>
+    <string name="enter_spo2_between_50_100">Enter SpO2 between 50 and 100%</string>
+    <string name="enter_haemoglobin_between_2_20">Enter Haemoglobin between 2 and 20 g/dL</string>
+    <string name="low_oxygen_saturation_alert">Low oxygen saturation. Refer immediately.</string>
     <string name="referred_for">Referred for</string>
-    <string name="refer_to_hwc_alert">Refer to Health and Wellness Centre</string>
+    <string name="refer_to_hwc_alert">Refer to AAM</string>
     <string name="vital_referral_reason">Vital Screening Referral</string>
     <string name="clinical_examination">Clinical Examination (Optional)</string>
     <string name="pallor">Pallor</string>

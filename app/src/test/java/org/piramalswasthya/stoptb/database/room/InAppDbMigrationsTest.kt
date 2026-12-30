@@ -77,4 +77,37 @@ class InAppDbMigrationsTest {
         InAppDb.MIGRATION_81_82.migrate(db)
         verify(db, never()).execSQL(anyString())
     }
+
+    private fun dbWithVitalColumns(vararg columns: String): SupportSQLiteDatabase {
+        val db = mock(SupportSQLiteDatabase::class.java)
+        val vitals = tableInfoCursor(*columns)
+        `when`(db.query("PRAGMA table_info(BEN_VITALS)")).thenReturn(vitals)
+        return db
+    }
+
+    @Test
+    fun migration82To83AddsNullableHaemoglobin() {
+        val db = dbWithVitalColumns("benId", "spo2")
+        InAppDb.MIGRATION_82_83.migrate(db)
+        verify(db).execSQL("ALTER TABLE BEN_VITALS ADD COLUMN haemoglobin REAL")
+    }
+
+    @Test
+    fun migration82To83SkipsAnExistingHaemoglobin() {
+        val db = dbWithVitalColumns("benId", "spo2", "haemoglobin")
+        InAppDb.MIGRATION_82_83.migrate(db)
+        verify(db, never()).execSQL(anyString())
+    }
+
+    /** FILL uses the current rules, which read haemoglobin, so the column must be added first. */
+    @Test
+    fun migration80To81AddsHaemoglobinBeforeFillingTheSummary() {
+        val db = dbWithVitalColumns("benId", "spo2")
+        val noTriggers = tableInfoCursor()
+        `when`(db.query(org.mockito.Mockito.contains("sqlite_master"))).thenReturn(noTriggers)
+        InAppDb.MIGRATION_80_81.migrate(db)
+        val order = org.mockito.Mockito.inOrder(db)
+        order.verify(db).execSQL("ALTER TABLE BEN_VITALS ADD COLUMN haemoglobin REAL")
+        order.verify(db).execSQL(TbBenSummarySql.FILL)
+    }
 }

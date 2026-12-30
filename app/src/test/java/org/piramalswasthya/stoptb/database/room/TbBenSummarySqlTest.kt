@@ -49,6 +49,14 @@ class TbBenSummarySqlTest {
     }
 
     @Test
+    fun hwcReferralReadsSpo2AndHaemoglobinWithTheirLimits() {
+        val hwc = TbBenSummarySql.COLUMNS.getValue("hwc")
+        assertTrue(hwc.contains("v.spo2 < 95"))
+        assertTrue(hwc.contains("v.haemoglobin <= 10)"))
+        assertTrue(TbBenSummarySql.columnsRead("BEN_VITALS").containsAll(listOf("spo2", "haemoglobin")))
+    }
+
+    @Test
     fun beneficiaryTriggerWatchesTheColumnsTheRulesRead() {
         val trigger = TbBenSummarySql.TRIGGERS.single { it.contains("ON `BENEFICIARY`") && it.contains("AFTER UPDATE OF") }
         TbBenSummarySql.columnsRead("BENEFICIARY").filter { it != "beneficiaryId" && it != "benId" }.forEach { col ->

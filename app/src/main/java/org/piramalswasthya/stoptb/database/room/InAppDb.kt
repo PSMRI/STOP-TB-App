@@ -1872,6 +1872,8 @@ abstract class InAppDb : RoomDatabase() {
                 database.execSQL("DROP TABLE IF EXISTS `TB_BEN_SUMMARY`")
                 database.execSQL(TB_BEN_SUMMARY_CREATE_V81)
                 TB_BEN_SUMMARY_INDEXES_V81.forEach { database.execSQL(it) }
+                // The current summary rules read this v83 column, so FILL needs it already here.
+                addVitalHaemoglobinIfMissing(database)
                 TbBenSummarySql.createTriggers(database)
                 database.execSQL(TbBenSummarySql.FILL)
             }
@@ -1887,6 +1889,23 @@ abstract class InAppDb : RoomDatabase() {
                     database.execSQL("ALTER TABLE BENEFICIARY ADD COLUMN tokenId INTEGER")
                 }
                 addTbScreeningVisitCodeIfMissing(database)
+            }
+        }
+
+        /**
+         * v83: BEN_VITALS.haemoglobin, entered in General Examination (STOP-1036). Nullable, no
+         * backfill. The summary triggers that read it are replaced on open (TbBenSummarySql.CALLBACK).
+         */
+        val MIGRATION_82_83 = object : Migration(82, 83) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                addVitalHaemoglobinIfMissing(database)
+            }
+        }
+
+        // Guarded: MIGRATION_80_81 already adds it on an upgrade from v80 or older.
+        private fun addVitalHaemoglobinIfMissing(database: SupportSQLiteDatabase) {
+            if (!columnExists(database, "BEN_VITALS", "haemoglobin")) {
+                database.execSQL("ALTER TABLE BEN_VITALS ADD COLUMN haemoglobin REAL")
             }
         }
 
@@ -2503,7 +2522,7 @@ abstract class InAppDb : RoomDatabase() {
 
 
         // Bump together with a new MIGRATION_x_y added to MIGRATIONS below.
-        const val DB_VERSION = 82
+        const val DB_VERSION = 83
 
         // Oldest schema version that can be migrated in place.
         const val OLDEST_MIGRATABLE_VERSION = 2
@@ -2590,7 +2609,8 @@ abstract class InAppDb : RoomDatabase() {
             MIGRATION_78_79,
             MIGRATION_79_80,
             MIGRATION_80_81,
-            MIGRATION_81_82
+            MIGRATION_81_82,
+            MIGRATION_82_83
         )
 
         fun getInstance(appContext: Context): InAppDb {
